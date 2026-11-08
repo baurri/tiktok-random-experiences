@@ -8,6 +8,7 @@ and keeps every video reproducible from its seed.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Callable
 
 import numpy as np
 
@@ -25,10 +26,10 @@ def safe_arena(width: int, height: int) -> tuple[float, float, float, float]:
 @dataclass
 class Event:
     t: float          # seconds
-    kind: str         # "bounce" | "spawn" | "implode" | "end"
-    x: float          # 0..1 normalized position (for pitch / pan)
+    kind: str         # "bounce" | "spawn" | "lane" | "implode" | "sealed" | "end"
+    x: float          # 0..1 normalized position (pan)
     y: float
-    pitch: float      # 0..1 suggested pitch position
+    pitch: float      # 0..1 suggested pitch; for "lane" events: the lane index
     strength: float = 1.0
 
 
@@ -47,6 +48,8 @@ class Timeline:
     portals: list[list[tuple]] = field(default_factory=list)
     # play area inside TikTok's safe zone (x0, y0, x1, y1) in px; events are normalized to it
     arena: tuple[float, float, float, float] | None = None
+    # optional mechanic-specific drawing: decor(ctx, frame, t, light, k), drawn under the objects
+    decor: Callable | None = None
 
     @property
     def n_frames(self) -> int:

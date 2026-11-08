@@ -30,7 +30,8 @@ def generate_video(style_key: str, mechanic: str, seed: int, duration: float, ou
     t1 = time.perf_counter()
     music = synthesize(tl, style, np.random.default_rng([seed, 2]), str(audio_path))
     t2 = time.perf_counter()
-    hook = pick_hook(style, tl.meta.get("hook_number"), np.random.default_rng([seed, 3]))
+    hook = pick_hook(style, tl.meta.get("hook_number"), np.random.default_rng([seed, 3]),
+                     goal=tl.meta.get("goal"))
     render_video(tl, style, np.random.default_rng([seed, 4]), str(audio_path), str(video_path),
                  hook=hook, preset=preset, progress=progress)
     t3 = time.perf_counter()
@@ -39,7 +40,8 @@ def generate_video(style_key: str, mechanic: str, seed: int, duration: float, ou
     meta = {
         "name": name, "style": style_key, "mechanic": mechanic, "seed": seed,
         "duration": duration, "width": width, "height": height, "fps": fps,
-        "hook": hook, "video": str(video_path), **tl.meta, **music,
+        "hook": hook, "video": str(video_path),
+        **{k: v for k, v in tl.meta.items() if isinstance(v, (int, float, str, list))}, **music,
         "timing": {"simulate": round(t1 - t0, 1), "audio": round(t2 - t1, 1),
                    "render": round(t3 - t2, 1)},
     }

@@ -76,11 +76,13 @@ def tick() -> np.ndarray:
 
 # ----------------------------------------------------------------- theory
 class Harmony:
-    def __init__(self, style: Style, rng: np.random.Generator):
+    def __init__(self, style: Style, rng: np.random.Generator, static: bool = False):
         self.style = style
         self.intervals = MODES[style.musical_mode]
         self.root = int(rng.integers(style.root_midi[0], style.root_midi[1] + 1))
         self.progression = style.progressions[int(rng.integers(len(style.progressions)))]
+        if static:                         # lane rules: fixed notes over a tonic drone
+            self.progression = (0,)
         self.chord_seconds = 2 * 4 * 60.0 / style.bpm
 
         major = self.intervals[2] == 4
@@ -114,6 +116,17 @@ class Harmony:
         d = self.progression[self.chord_index(t)]
         bass = self.degree_midi(d, self.root - 12)
         return [bass] + [self.degree_midi(x, self.root) for x in self.chord_degrees(d)]
+
+    def ladder(self, count: int) -> list[int]:
+        """`count` ascending notes of the melody scale, starting at the root.
+        Used by lane-based rules (pendulums, arcs): each lane owns one note."""
+        pcs = {m % 12 for m in self.melody_notes}
+        notes, m = [], self.root
+        while len(notes) < count:
+            if m % 12 in pcs:
+                notes.append(m)
+            m += 1
+        return notes
 
 
 class Melody:
@@ -298,8 +311,16 @@ def riser(seconds: float, root_hz: float, rng: np.random.Generator) -> np.ndarra
 def synthesize(tl: Timeline, style: Style, rng: np.random.Generator, out_path: str) -> dict:
     n = int(math.ceil(tl.duration * SR)) + SR // 10
     mix = np.zeros((n, 2))
-    h = Harmony(style, rng)
+    lanes = int(tl.meta.get("lanes", 0))
+    h = Harmony(style, rng, static=tl.meta.get("harmony") == "static")
     melody = Melody(h, rng)
+    ladder = h.ladder(lanes) if lanes else []
+    # lane hits landing together (alignments) are played as one balanced chord
+    together: dict[int, int] = {}
+    for ev in tl.events:
+        if ev.kind == "lane":
+            key = int(round(ev.t * 200))
+            together[key] = together.get(key, 0) + 1
     instrument = INSTRUMENTS[style.instrument]
     cache: dict[int, np.ndarray] = {}
     env = np.interp(np.linspace(0, len(tl.intensity) - 1, n), np.arange(len(tl.intensity)), tl.intensity)
@@ -325,8 +346,8 @@ def synthesize(tl: Timeline, style: Style, rng: np.random.Generator, out_path: s
     last_note = -1.0
     for ev in tl.events:
         inten = float(tl.intensity[min(len(tl.intensity) - 1, int(ev.t * fps))])
-        if ev.kind == "spawn":
-            m = melody.next(ev.t, inten)
+        if ev.kind in ("spawn", "pop"):
+            m = melody.next(ev.t, inten) + (12 if ev.kind == "pop" else 0)   # pops ring an octave up
             close = ev.t - last_note < 0.2               # fast passages a bit softer
             g = 0.30 * (0.75 if close else 1.0) * rng.uniform(0.85, 1.0) * ev.strength
             t_note = ev.t
@@ -335,6 +356,11 @@ def synthesize(tl: Timeline, style: Style, rng: np.random.Generator, out_path: s
                 t_note = round(ev.t / grid) * grid
             place(note(m), t_note, g, ev.x)
             last_note = ev.t
+        elif ev.kind == "lane":
+            m = ladder[int(ev.pitch)]
+            k = together.get(int(round(ev.t * 200)), 1)
+            g = 0.24 * ev.strength / math.sqrt(k) * rng.uniform(0.9, 1.0)
+            place(note(m), ev.t, g, ev.x)
         elif ev.kind == "bounce" and tick_sig is not None:
             if ev.t - last_tick > 0.09 and rng.random() < 0.6:
                 place(tick_sig, ev.t, 0.05 * (1 - 0.5 * inten), ev.x)
@@ -355,8 +381,9 @@ def synthesize(tl: Timeline, style: Style, rng: np.random.Generator, out_path: s
                 g = (0.10 if style.finale == "sweep" else 0.20) * (0.6 + 0.4 * u)
                 place(note(m), tt, g, 0.5 + 0.3 * math.sin(i))
 
-    # birth of the very first object = tonic (also where the loop lands)
-    place(note(h.root + 12), 0.0, 0.28, 0.5)
+    if not lanes:
+        # birth of the very first object = tonic (also where the loop lands)
+        place(note(h.root + 12), 0.0, 0.28, 0.5)
 
     pad_sig = pad(h, n, env, rng)
     bed = None

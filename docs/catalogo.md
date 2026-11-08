@@ -15,9 +15,9 @@ O som segue sempre a mesma lógica: só os **eventos importantes** viram notas, 
 |---|---|---|---|---|
 | 1 | **Portal duplica** ✅ | Bateu no portal da parede, vira duas | "até a bolinha N" | implosão em espiral |
 | 2 | **Encontro gera** | Duas se tocam e nasce uma terceira entre elas | "até N" | todas se fundem numa só |
-| 3 | **Divide até sumir** | Um objeto grande se parte em 2 menores a cada batida; os pequenos demais desaparecem | "até sumir tudo" | tela vazia, renasce o grande |
-| 4 | **Onda de pêndulos** | N pêndulos com períodos levemente diferentes formam ondas, serpentes e caos | "até se alinharem de novo" | realinhamento perfeito |
-| 5 | **Arcos de polirritmo** | Bolinhas em arcos concêntricos tocam nota ao cruzar a base, cada uma num ritmo | "até todas baterem juntas" | acorde final em uníssono |
+| 3 | **Divide até sumir** ✅ | Um objeto grande se parte em 2 menores a cada batida; os pequenos demais desaparecem | "até sumir tudo" | tela vazia, renasce o grande |
+| 4 | **Onda de pêndulos** ✅ | N pêndulos com períodos levemente diferentes formam ondas, serpentes e caos | "até se alinharem de novo" | realinhamento perfeito |
+| 5 | **Arcos de polirritmo** ✅ | Bolinhas em arcos concêntricos tocam nota ao cruzar a base, cada uma num ritmo | "até todas baterem juntas" | acorde final em uníssono |
 | 6 | **Órbitas harmônicas** | Planetas em órbitas com razões inteiras desenham rosáceas | "até fechar o desenho" | alinhamento planetário |
 | 7 | **Cresce a cada batida** | Uma bola dentro do círculo cresce a cada toque na borda | "até encher o círculo" | explode em partículas |
 | 8 | **Fuga dos anéis** | Bola presa em anéis giratórios com uma abertura; ao escapar, o anel se quebra | "escapa dos N anéis?" | último anel estoura |

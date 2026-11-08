@@ -227,7 +227,16 @@ def draw_overlay(ctx: cairo.Context, tl: Timeline, f: int, style: Style, hook: s
     # hook: first ~3.2 s, gentle pop-in and fade
     if t < 3.4:
         a = min(1.0, t / 0.25) * (1.0 if t < 2.9 else max(0.0, (3.4 - t) / 0.5))
-        lines = hook.split("\n")
+        lines = []
+        for raw in hook.split("\n"):                 # word-wrap long lines (~20 chars)
+            cur = ""
+            for word in raw.split():
+                if cur and len(cur) + 1 + len(word) > 20:
+                    lines.append(cur)
+                    cur = word
+                else:
+                    cur = f"{cur} {word}".strip()
+            lines.append(cur)
         size = 88 * k
         ctx.select_font_face(style.font, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         ctx.set_font_size(size)
@@ -239,7 +248,8 @@ def draw_overlay(ctx: cairo.Context, tl: Timeline, f: int, style: Style, hook: s
     count = tl.counts[f]
     if count > 0 and t >= 3.0:
         a = 0.92 * min(1.0, (t - 3.0) / 0.4)
-        _text_centered(ctx, f"{count}", w / 2, 300 * k, 96 * k * (1 + 0.35 * pulse), style, a)    # "+1" where a split happens (only the first ones: they teach the rule)
+        _text_centered(ctx, f"{count}", w / 2, 300 * k, 96 * k * (1 + 0.35 * pulse), style, a)
+    # "+1" where a split happens (only the first ones: they teach the rule)
     for (t0, x, y) in pops:
         u = (t - t0) / 0.9
         if 0 <= u <= 1:
@@ -280,9 +290,10 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
     arena = tl.arena or (0, 0, w, h)
     ax0, ay0, ax1, ay1 = arena
     spawns = [(e.t, ax0 + e.x * (ax1 - ax0), ay0 + e.y * (ay1 - ay0))
-              for e in tl.events if e.kind == "spawn"]
+              for e in tl.events if e.kind in ("spawn", "pop")]
     text_rgb = style.rgb("accent") if dark else style.rgb("text_color")
-    pops = spawns[:10]
+    pops = [(e.t, ax0 + e.x * (ax1 - ax0), ay0 + e.y * (ay1 - ay0))
+            for e in tl.events if e.kind == "spawn"][:10]
     spawn_i = 0
     accent = style.rgb("accent")
     last_count, last_change = tl.counts[0], -10.0
@@ -331,6 +342,8 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
                 frame_surf.mark_dirty()
                 if tl.arena:
                     draw_arena(frame_ctx, arena, text_rgb, k, light=False)
+                if tl.decor:
+                    tl.decor(frame_ctx, f, t, False, k)
                 draw_objects(frame_ctx, rows, style, pal, part="core")
             else:
                 np.copyto(frame, bg)
@@ -340,6 +353,8 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
                 if tl.arena:
                     draw_arena(frame_ctx, arena, text_rgb, k, light=True)
                 draw_portals(frame_ctx, portals, accent, arena, k, t, light=True)
+                if tl.decor:
+                    tl.decor(frame_ctx, f, t, True, k)
                 draw_objects(frame_ctx, rows, style, pal)
 
             draw_overlay(frame_ctx, tl, f, style, hook, pulse, pops)
