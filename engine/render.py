@@ -84,7 +84,7 @@ def make_background(style: Style, w: int, h: int, rng: np.random.Generator) -> n
             ctx.stroke()
     elif style.decor == "mist":
         rg = cairo.RadialGradient(w / 2, h * 1.05, 0, w / 2, h * 1.05, h * 0.7)
-        r, g, b = pal[1]
+        r, g, b = style.rgb("accent")
         rg.add_color_stop_rgba(0, r, g, b, 0.35)
         rg.add_color_stop_rgba(1, r, g, b, 0.0)
         ctx.set_source(rg)
