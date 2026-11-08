@@ -1,0 +1,392 @@
+"""Procedural music driven by the simulation.
+
+- Each style has a fixed musical mode; the video picks a root + progression.
+- A chord pad follows the progression (2 bars per chord).
+- Only *births* play melody notes: a random walk through the scale that
+  prefers chord tones and climbs as the scene intensifies. This makes the
+  growth audible as an accelerating melody instead of noise.
+- Ordinary bounces are silent or a very soft, throttled tick.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from scipy.io import wavfile
+from scipy.signal import butter, fftconvolve, sosfilt
+
+from .mechanics.base import Timeline
+from .styles import MODES, Style
+
+SR = 44100
+
+
+def mtof(m: float) -> float:
+    return 440.0 * 2 ** ((m - 69) / 12)
+
+
+def _t(seconds: float) -> np.ndarray:
+    return np.arange(int(seconds * SR)) / SR
+
+
+def _attack(sig: np.ndarray, ms: float) -> np.ndarray:
+    n = min(len(sig), max(1, int(SR * ms / 1000)))
+    sig[:n] *= np.linspace(0, 1, n)
+    return sig
+
+
+# ------------------------------------------------------------ instruments
+def neon_pluck(f: float) -> np.ndarray:
+    """Saw-like pluck; high harmonics decay faster = closing filter feel."""
+    t = _t(1.2)
+    sig = np.zeros_like(t)
+    kmax = int(min(16, (SR / 2 - 500) // f))
+    for k in range(1, kmax + 1):
+        for det in (1.0, 1.005):
+            sig += (1 / k) * np.sin(2 * math.pi * k * f * det * t) * np.exp(-t * (3 + k * 2.2))
+    sig += 0.3 * np.sin(2 * math.pi * f / 2 * t) * np.exp(-t * 4)
+    return _attack(sig / 3.2, 3)
+
+
+def kalimba(f: float) -> np.ndarray:
+    t = _t(2.8)
+    sig = (np.sin(2 * math.pi * f * t) * np.exp(-t * 1.8)
+           + 0.10 * np.sin(2 * math.pi * 2 * f * t) * np.exp(-t * 5)
+           + 0.05 * np.sin(2 * math.pi * 5.9 * f * t) * np.exp(-t * 14))
+    return _attack(sig * 0.6, 6)
+
+
+def marimba(f: float) -> np.ndarray:
+    t = _t(1.6)
+    sig = (np.sin(2 * math.pi * f * t) * np.exp(-t * 3.5)
+           + 0.22 * np.sin(2 * math.pi * 4 * f * t) * np.exp(-t * 11)
+           + 0.05 * np.sin(2 * math.pi * 9.9 * f * t) * np.exp(-t * 30))
+    return _attack(sig * 0.6, 2)
+
+
+INSTRUMENTS = {"neon_pluck": neon_pluck, "kalimba": kalimba, "marimba": marimba}
+
+
+def tick() -> np.ndarray:
+    rng = np.random.default_rng(7)
+    t = _t(0.04)
+    noise = rng.standard_normal(len(t)) * np.exp(-t * 140)
+    return sosfilt(butter(2, 7000, "highpass", fs=SR, output="sos"), noise) * 0.5
+
+
+# ----------------------------------------------------------------- theory
+class Harmony:
+    def __init__(self, style: Style, rng: np.random.Generator):
+        self.style = style
+        self.intervals = MODES[style.musical_mode]
+        self.root = int(rng.integers(style.root_midi[0], style.root_midi[1] + 1))
+        self.progression = style.progressions[int(rng.integers(len(style.progressions)))]
+        self.chord_seconds = 2 * 4 * 60.0 / style.bpm
+
+        major = self.intervals[2] == 4
+        if style.melody == "pentatonic":
+            degrees = (0, 1, 2, 4, 5) if major else (0, 2, 3, 4, 6)
+        else:
+            degrees = tuple(range(7))
+        lo, hi = self.root + 12, self.root + 12 + 24
+        self.melody_notes = [m for m in range(lo, hi + 1)
+                             if (m - self.root) % 12 in {self.intervals[d] for d in degrees}]
+
+    def degree_midi(self, d: int, base: int) -> int:
+        return base + 12 * (d // 7) + self.intervals[d % 7]
+
+    def chord_degrees(self, d: int) -> tuple[int, ...]:
+        kind = self.style.chord
+        if kind == "seventh":
+            return (d, d + 2, d + 4, d + 6)
+        if kind == "open":
+            return (d, d + 4, d + 8)
+        return (d, d + 2, d + 4)
+
+    def chord_index(self, t: float) -> int:
+        return int(t / self.chord_seconds) % len(self.progression)
+
+    def chord_pcs(self, t: float) -> set[int]:
+        d = self.progression[self.chord_index(t)]
+        return {self.degree_midi(x, self.root) % 12 for x in self.chord_degrees(d)}
+
+    def pad_voicing(self, t: float) -> list[int]:
+        d = self.progression[self.chord_index(t)]
+        bass = self.degree_midi(d, self.root - 12)
+        return [bass] + [self.degree_midi(x, self.root) for x in self.chord_degrees(d)]
+
+
+class Melody:
+    """Random walk over the melody notes, preferring chord tones."""
+
+    def __init__(self, harmony: Harmony, rng: np.random.Generator):
+        self.h = harmony
+        self.rng = rng
+        notes = harmony.melody_notes
+        self.i = min(range(len(notes)), key=lambda k: abs(notes[k] - (harmony.root + 12)))
+
+    def next(self, t: float, intensity: float) -> int:
+        notes = self.h.melody_notes
+        pcs = self.h.chord_pcs(t)
+        center = (len(notes) - 1) * (0.15 + 0.6 * intensity)
+        best, weights = [], []
+        for step, w in ((-2, 0.5), (-1, 1.0), (1, 1.0), (2, 0.5), (0, 0.15), (3, 0.15), (-3, 0.15)):
+            j = self.i + step
+            if not 0 <= j < len(notes):
+                continue
+            w *= 2.6 if notes[j] % 12 in pcs else 1.0
+            w *= math.exp(-abs(j - center) / 4.0)
+            best.append(j)
+            weights.append(w)
+        p = np.array(weights) / sum(weights)
+        self.i = int(self.rng.choice(best, p=p))
+        return notes[self.i]
+
+
+# ---------------------------------------------------------------- the pad
+def _pad_tone(kind: str, freqs: list[float], n: int, rng: np.random.Generator) -> np.ndarray:
+    t = np.arange(n) / SR
+    out = np.zeros((n, 2))
+    for j, f in enumerate(freqs):
+        amp = 1.0 if j == 0 else 0.55
+        for ch, det in ((0, 0.998), (1, 1.002)):
+            ph = rng.uniform(0, 2 * math.pi)
+            if kind == "saw_pad":
+                s = sum((1 / k) * np.sin(2 * math.pi * k * f * det * t + ph * k) for k in range(1, 7))
+                s *= 0.6
+            elif kind == "warm_pad":
+                s = np.sin(2 * math.pi * f * det * t + ph) + 0.25 * np.sin(4 * math.pi * f * det * t + ph)
+            else:
+                s = np.sin(2 * math.pi * f * det * t + ph)
+            out[:, ch] += amp * s
+    return out
+
+
+def pad(h: Harmony, n: int, intensity_env: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    out = np.zeros((n, 2))
+    seg = int(h.chord_seconds * SR)
+    xf = int(min(0.8, h.chord_seconds / 3) * SR)
+    start = 0
+    while start < n:
+        length = min(seg + xf, n - start)
+        voicing = h.pad_voicing(start / SR + 0.01)
+        tone = _pad_tone(h.style.pad, [mtof(m) for m in voicing], length, rng)
+        win = np.ones(length)
+        k = min(xf, length)
+        win[:k] = 0.5 - 0.5 * np.cos(np.linspace(0, math.pi, k))
+        if length == seg + xf:
+            win[-xf:] = 0.5 + 0.5 * np.cos(np.linspace(0, math.pi, xf))
+        out[start:start + length] += tone * win[:, None]
+        start += seg
+    level = 0.035 * h.style.pad_level * (0.4 + 0.6 * intensity_env)
+    out *= level[:, None]
+    if h.style.pad == "saw_pad":                      # tame the buzz
+        out = sosfilt(butter(2, 1400, "lowpass", fs=SR, output="sos"), out, axis=0)
+    return out
+
+
+# ----------------------------------------------------------------- groove
+def _bass(f: float) -> np.ndarray:
+    t = _t(0.32)
+    sig = np.zeros_like(t)
+    for k in range(1, 9):
+        sig += (1 / k) * np.sin(2 * math.pi * k * f * t) * np.exp(-t * (7 + 5 * k))
+    return _attack(sig * 0.8, 2)
+
+
+def _kick() -> np.ndarray:
+    t = _t(0.35)
+    f = 45 + 75 * np.exp(-t * 35)
+    sig = np.sin(2 * math.pi * np.cumsum(f) / SR) * np.exp(-t * 9)
+    return _attack(sig, 1)
+
+
+def _hat() -> np.ndarray:
+    rng = np.random.default_rng(11)
+    t = _t(0.05)
+    noise = rng.standard_normal(len(t)) * np.exp(-t * 90)
+    return sosfilt(butter(2, 8000, "highpass", fs=SR, output="sos"), noise) * 0.4
+
+
+def _blip(f: float) -> np.ndarray:
+    t = _t(0.16)
+    sig = (np.sin(2 * math.pi * f * t) + 0.3 * np.sin(2 * math.pi * 3 * f * t)) * np.exp(-t * 22)
+    return _attack(sig * 0.5, 2)
+
+
+def _gate(x: float, threshold: float, width: float = 0.15) -> float:
+    return float(np.clip((x - threshold) / width, 0.0, 1.0))
+
+
+def groove(h: "Harmony", n: int, intensity: np.ndarray, fps: int, stop_t: float,
+           rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """Synthwave bed on a 16th grid. Layers enter as the scene intensifies:
+    bass (always, soft at first) -> kick -> offbeat hats -> 16th arpeggio -> 16th hats.
+    Returns (stereo groove, pad sidechain gain curve)."""
+    out = np.zeros((n, 2))
+    pump = np.ones(n)
+    beat = 60.0 / h.style.bpm
+    step = beat / 4
+    bass_cache: dict[int, np.ndarray] = {}
+    blip_cache: dict[int, np.ndarray] = {}
+    kick, hat = _kick(), _hat()
+    duck = 1 - 0.45 * np.exp(-np.arange(int(beat * SR)) / SR * 7)
+
+    def add(sig: np.ndarray, t0: float, gain: float, pan: float = 0.5) -> None:
+        i0 = int(t0 * SR)
+        if i0 >= n:
+            return
+        i1 = min(n, i0 + len(sig))
+        a = pan * math.pi / 2
+        out[i0:i1, 0] += sig[: i1 - i0] * gain * math.cos(a)
+        out[i0:i1, 1] += sig[: i1 - i0] * gain * math.sin(a)
+
+    arp_i = 0
+    s = 0
+    while True:
+        t = s * step
+        if t >= stop_t:
+            break
+        inten = float(intensity[min(len(intensity) - 1, int(t * fps))])
+        voicing = h.pad_voicing(t + 1e-3)
+        root = voicing[0]
+        pos16 = s % 16
+        # bass: 8ths, octave jump on the "and" of 2 and 4
+        if pos16 % 2 == 0:
+            m = root + (12 if pos16 in (6, 14) else 0)
+            if m not in bass_cache:
+                bass_cache[m] = _bass(mtof(m))
+            add(bass_cache[m], t, 0.20 * (0.6 + 0.4 * inten))
+        g_kick = 0.45 + 0.55 * _gate(inten, 0.10)          # soft pulse from the first second
+        if pos16 % 4 == 0 and g_kick > 0:
+            add(kick, t, 0.55 * g_kick)
+            i0 = int(t * SR)
+            i1 = min(n, i0 + len(duck))
+            pump[i0:i1] = np.minimum(pump[i0:i1], 1 - (1 - duck[: i1 - i0]) * g_kick)
+        g_hat8 = _gate(inten, 0.30)
+        if pos16 % 4 == 2 and g_hat8 > 0:
+            add(hat, t, 0.22 * g_hat8, 0.65)
+        g_hat16 = _gate(inten, 0.65)
+        if pos16 % 2 == 1 and g_hat16 > 0:
+            add(hat, t, 0.10 * g_hat16, 0.35)
+        g_arp = _gate(inten, 0.45)
+        if g_arp > 0:
+            tones = [m + 12 for m in voicing[1:]] + [m + 24 for m in voicing[1:]]
+            m = tones[arp_i % len(tones)]
+            arp_i += 1
+            if m not in blip_cache:
+                blip_cache[m] = _blip(mtof(m))
+            add(blip_cache[m], t, 0.07 * g_arp, 0.5 + 0.35 * math.sin(arp_i * 0.7))
+        s += 1
+    return out, pump
+
+
+def riser(seconds: float, root_hz: float, rng: np.random.Generator) -> np.ndarray:
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    u = t / seconds
+    f = root_hz * 2 ** (u * 3)
+    phase = 2 * math.pi * np.cumsum(f) / SR
+    tone = np.sin(phase) + 0.4 * np.sin(2 * phase)
+    noise = sosfilt(butter(2, [900, 6000], "bandpass", fs=SR, output="sos"), rng.standard_normal(n))
+    env = u ** 2.2 * (1 - np.clip((u - 0.93) / 0.07, 0, 1))
+    mono = (0.18 * tone + 0.25 * noise) * env
+    return np.stack([mono, mono], axis=1)
+
+
+# ------------------------------------------------------------------ mixer
+def synthesize(tl: Timeline, style: Style, rng: np.random.Generator, out_path: str) -> dict:
+    n = int(math.ceil(tl.duration * SR)) + SR // 10
+    mix = np.zeros((n, 2))
+    h = Harmony(style, rng)
+    melody = Melody(h, rng)
+    instrument = INSTRUMENTS[style.instrument]
+    cache: dict[int, np.ndarray] = {}
+    env = np.interp(np.linspace(0, len(tl.intensity) - 1, n), np.arange(len(tl.intensity)), tl.intensity)
+
+    def note(m: int) -> np.ndarray:
+        if m not in cache:
+            cache[m] = instrument(mtof(m))
+        return cache[m]
+
+    def place(sig: np.ndarray, t0: float, gain: float, x: float) -> None:
+        i0 = int(t0 * SR)
+        if i0 >= n:
+            return
+        i1 = min(n, i0 + len(sig))
+        pan = (0.2 + 0.6 * x) * math.pi / 2
+        seg = sig[: i1 - i0] * gain
+        mix[i0:i1, 0] += seg * math.cos(pan)
+        mix[i0:i1, 1] += seg * math.sin(pan)
+
+    fps = tl.fps
+    tick_sig = tick() if style.bounce_sound == "tick" else None
+    last_tick = -1.0
+    last_note = -1.0
+    for ev in tl.events:
+        inten = float(tl.intensity[min(len(tl.intensity) - 1, int(ev.t * fps))])
+        if ev.kind == "spawn":
+            m = melody.next(ev.t, inten)
+            close = ev.t - last_note < 0.2               # fast passages a bit softer
+            g = 0.30 * (0.75 if close else 1.0) * rng.uniform(0.85, 1.0) * ev.strength
+            t_note = ev.t
+            if style.quantize:                           # lock to the groove's grid
+                grid = 60.0 / style.bpm / style.quantize
+                t_note = round(ev.t / grid) * grid
+            place(note(m), t_note, g, ev.x)
+            last_note = ev.t
+        elif ev.kind == "bounce" and tick_sig is not None:
+            if ev.t - last_tick > 0.09 and rng.random() < 0.6:
+                place(tick_sig, ev.t, 0.05 * (1 - 0.5 * inten), ev.x)
+                last_tick = ev.t
+        elif ev.kind == "implode":
+            seconds = tl.duration - ev.t
+            if style.finale == "sweep":
+                r = riser(seconds, mtof(h.root + 12), rng)
+                i0 = int(ev.t * SR)
+                i1 = min(n, i0 + len(r))
+                mix[i0:i1] += r[: i1 - i0]
+            # ascending shimmer through the current chord (all styles; quieter on sweep)
+            pcs_chord = h.pad_voicing(ev.t)[1:]
+            arp = [m + 12 * o for o in (1, 2) for m in pcs_chord] + [h.root + 36]
+            for i, m in enumerate(arp):
+                u = i / (len(arp) - 1)
+                tt = ev.t + seconds * 0.85 * (1 - (1 - u) ** 1.7)
+                g = (0.10 if style.finale == "sweep" else 0.20) * (0.6 + 0.4 * u)
+                place(note(m), tt, g, 0.5 + 0.3 * math.sin(i))
+
+    # birth of the very first object = tonic (also where the loop lands)
+    place(note(h.root + 12), 0.0, 0.28, 0.5)
+
+    pad_sig = pad(h, n, env, rng)
+    bed = None
+    if style.groove == "synthwave":
+        implode = next((e.t for e in tl.events if e.kind == "implode"), tl.duration)
+        bed, pump = groove(h, n, tl.intensity, fps, implode, rng)
+        pad_sig *= pump[:, None]                         # sidechain "breathing"
+    mix += pad_sig
+
+    # reverb: decaying stereo noise impulse response
+    rt = style.reverb_seconds
+    ir_n = int(rt * SR)
+    decay = np.exp(-np.arange(ir_n) / SR * 6.9 / rt)
+    lp = butter(1, 4500, "lowpass", fs=SR, output="sos")
+    wet = np.zeros_like(mix)
+    for ch in range(2):
+        ir = sosfilt(lp, rng.standard_normal(ir_n)) * decay
+        ir /= np.sqrt(np.sum(ir ** 2))
+        wet[:, ch] = fftconvolve(mix[:, ch], ir)[:n]
+    mix = mix * (1 - style.reverb * 0.4) + wet * style.reverb * 0.6
+    if bed is not None:
+        mix += bed                                       # rhythm stays dry and punchy
+
+    mix = sosfilt(butter(2, 35, "highpass", fs=SR, output="sos"), mix, axis=0)
+    peak = np.max(np.abs(mix)) or 1.0
+    mix = np.tanh(mix / peak * 1.2) / math.tanh(1.2) * 0.9
+    fade = int(0.02 * SR)
+    mix[:fade] *= np.linspace(0, 1, fade)[:, None]
+    mix = mix[: int(tl.duration * SR)]
+    mix[-fade:] *= np.linspace(1, 0, fade)[:, None]
+    wavfile.write(out_path, SR, (mix * 32767).astype(np.int16))
+    names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+    return {"key": f"{names[h.root % 12]} {style.musical_mode}", "progression": list(h.progression)}

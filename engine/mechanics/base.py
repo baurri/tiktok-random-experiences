@@ -1,0 +1,53 @@
+"""Shared types for mechanics (the "physics" of a video).
+
+A mechanic simulates the whole video up front and returns a Timeline:
+per-frame object states for the renderer + a list of sound events for the
+synthesizer. Simulating first lets audio and video be produced independently
+and keeps every video reproducible from its seed.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+# Columns of a frame-state row.
+X, Y, R, COLOR, ALPHA, FLASH = range(6)
+N_COLS = 6
+
+
+def safe_arena(width: int, height: int) -> tuple[float, float, float, float]:
+    """Area clear of TikTok's UI: counter on top, caption at the bottom, buttons on the right."""
+    sx, sy = width / 1080, height / 1920
+    return (70 * sx, 420 * sy, width - 70 * sx, height - 330 * sy)
+
+
+@dataclass
+class Event:
+    t: float          # seconds
+    kind: str         # "bounce" | "spawn" | "implode" | "end"
+    x: float          # 0..1 normalized position (for pitch / pan)
+    y: float
+    pitch: float      # 0..1 suggested pitch position
+    strength: float = 1.0
+
+
+@dataclass
+class Timeline:
+    width: int
+    height: int
+    fps: int
+    duration: float
+    frames: list[np.ndarray]          # each (n, N_COLS) float32
+    counts: list[int]                 # visible object count per frame (for the counter)
+    events: list[Event]
+    intensity: np.ndarray             # per-frame 0..1 "how much is happening" (drives drone, glow)
+    meta: dict = field(default_factory=dict)
+    # per-frame mechanic-specific decorations, e.g. portals: [(wall, center, half_len, flash)]
+    portals: list[list[tuple]] = field(default_factory=list)
+    # play area inside TikTok's safe zone (x0, y0, x1, y1) in px; events are normalized to it
+    arena: tuple[float, float, float, float] | None = None
+
+    @property
+    def n_frames(self) -> int:
+        return len(self.frames)
