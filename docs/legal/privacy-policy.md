@@ -1,8 +1,8 @@
-# Privacy Policy: Random Video Studio
+# Privacy Policy: Quiabo Mocassim
 
 _Last updated: November 2026_
 
-Random Video Studio ("the app") is a personal tool, run by its owner on their own computer, that generates abstract, algorithmic videos (moving shapes and synthesized sound) and publishes them to the owner's own TikTok account through the official TikTok Content Posting API.
+Quiabo Mocassim ("the app") is a personal tool, run by its owner on their own computer, that generates abstract, algorithmic videos (moving shapes and synthesized sound) and publishes them to the owner's own TikTok account through the official TikTok Content Posting API.
 
 ## What data the app accesses
 - **TikTok account information:** basic profile information (`user.info.basic`), used only to confirm which account is connected and which privacy options are available for posting.
