@@ -6,8 +6,10 @@ Gerador autônomo de vídeos verticais (1080×1920) com imagem e som procedurais
 
 - [x] **Etapa 1**: motor generativo (mecânica `multiply` + estilos `cyberpunk`, `zen`, `clean`), som sintetizado e exportação MP4
 - [ ] **Etapa 2**: ~20 estilos e novas mecânicas (10 regras: `multiply`, `pendulum`, `arcs`, `shatter`, `orbits`, `grow`, `escape`, `spiro`, `chain`, `drops`; 13 estilos)
-- [ ] **Etapa 3**: banco de dados, agendador em background e TikTok Content Posting API
-- [ ] **Etapa 4**: painel web (timeline passado/presente/futuro) com acesso via Tailscale
+- [x] **Etapa 3**: banco SQLite, planejador (6 posts/dia), workers de render e postagem, cliente da TikTok Content Posting API (pronto, aguardando o app de desenvolvedor)
+- [x] **Etapa 4**: painel web com timeline passado/presente/futuro e player, desktop e celular (via Tailscale)
+
+**Operação, TikTok e Tailscale:** veja [docs/operacao.md](docs/operacao.md). Para subir tudo: `.venv/Scripts/python run.py` e abrir http://localhost:8000.
 
 ## Rodando
 

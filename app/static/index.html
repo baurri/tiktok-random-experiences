@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b12">
+  <title>Random Video Studio</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <div>
+        <h1>Random Video Studio</h1>
+        <p class="sub" id="clock">—</p>
+      </div>
+    </div>
+    <div class="conn" id="conn">…</div>
+  </header>
+
+  <section class="hero" id="hero"></section>
+  <div class="banner hidden" id="banner"></div>
+
+  <nav class="filters" id="filters" aria-label="Filtrar por status">
+    <button data-f="all" class="on">Tudo</button>
+    <button data-f="posted">Postados</button>
+    <button data-f="ready">Prontos</button>
+    <button data-f="planned">Na fila</button>
+    <button data-f="problem">Problemas</button>
+  </nav>
+
+  <main id="timeline" class="timeline" aria-live="polite"></main>
+
+  <button class="jump hidden" id="jump">↓ Agora</button>
+
+  <dialog id="modal">
+    <div class="modal-body">
+      <div class="player"><video id="player" controls playsinline loop></video><div id="noplayer" class="noplayer"></div></div>
+      <div class="details" id="details"></div>
+    </div>
+    <button class="close" id="close" aria-label="Fechar">✕</button>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
