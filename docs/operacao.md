@@ -6,13 +6,22 @@
 .venv\Scripts\python run.py
 ```
 
+(Isso é para rodar manualmente. Com a tarefa agendada ativa, não rode junto, porque os dois disputam a porta 80.)
+
 O painel fica em **http://studio.localhost**. Funciona direto no Chrome, Edge e Firefox, sem configurar nada, porque todo endereço `*.localhost` aponta para o próprio PC. Se a porta 80 estiver ocupada, troque `server_port` em `data/settings.json` e use `http://studio.localhost:PORTA`.
 
 Para manter o estúdio sempre ligado:
 
-1. **Iniciar com o Windows:** rode uma vez `powershell -ExecutionPolicy Bypass -File scripts\install_autostart.ps1`. Isso cria a tarefa "RandomVideoStudio" no login, sem janela.
-2. **Não hibernar na tomada:** Configurações → Sistema → Energia → Tela e suspensão → "Quando conectado, suspender após: **Nunca**". A tela pode apagar à vontade.
-3. **Logs:** ficam em `data/studio.log`.
+1. **Iniciar com o Windows** (já instalado): `scripts\install_autostart.ps1` cria a tarefa agendada "RandomVideoStudio". Ela inicia no seu login, sem janela, reinicia sozinha se o processo cair (a cada 1 min) e roda também na bateria.
+   - Iniciar agora: `Start-ScheduledTask -TaskName RandomVideoStudio`
+   - Parar: `Stop-ScheduledTask -TaskName RandomVideoStudio`
+   - Ver o estado: `Get-ScheduledTask -TaskName RandomVideoStudio`
+   - Remover: `Unregister-ScheduledTask -TaskName RandomVideoStudio -Confirm:$false`
+   - Depois de atualizar o código, pare e inicie a tarefa para carregar a versão nova.
+2. **Não suspender na tomada:** Configurações → Sistema → Energia → Tela e suspensão → "Quando conectado, suspender após: **Nunca**". A tela pode apagar à vontade.
+3. **Tampa do notebook:** Painel de Controle → Opções de energia → "Escolher a função do fechamento da tampa" → na tomada: **Não fazer nada**.
+4. **Precisa estar logado:** a tarefa roda na sua sessão do Windows. Ligado e logado (mesmo com a tela bloqueada) funciona; na tela de login após reiniciar, não.
+5. **Logs:** ficam em `data/studio.log`.
 
 Se o PC estiver desligado no horário de um post, ele ainda sai se o atraso for de até 3 h (`late_post_grace_hours`). Passando disso, o vídeo fica marcado como "Perdido" e o planejador segue a agenda.
 
