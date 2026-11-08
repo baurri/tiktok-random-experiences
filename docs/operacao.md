@@ -40,19 +40,45 @@ Com o `tailscale serve` não é preciso abrir porta no firewall.
 
 ## Conectar o TikTok (API oficial)
 
-1. Crie uma conta em https://developers.tiktok.com e um **app**.
-2. Adicione os produtos **Login Kit** e **Content Posting API**, e ative o **Direct Post**.
-3. Escopos: `user.info.basic`, `video.upload`, `video.publish`.
-4. Cadastre o redirect URI `http://localhost:8765/callback/`. Se o TikTok exigir outro formato, troque também em `data/settings.json`.
-5. Crie `data/settings.json` com as chaves do app:
-   ```json
-   {
-     "tiktok_client_key": "SUA_CLIENT_KEY",
-     "tiktok_client_secret": "SEU_CLIENT_SECRET"
-   }
-   ```
-6. Rode `.venv\Scripts\python scripts\tiktok_login.py`. O navegador abre o TikTok; **você** entra na conta e autoriza. O token fica salvo em `data/tiktok_token.json`, que não vai para o git.
-7. Enquanto o TikTok não aprovar o app (auditoria), os posts saem como **privados** (`SELF_ONLY`). Depois da aprovação, ponha `"tiktok_privacy": "PUBLIC_TO_EVERYONE"` no `settings.json`.
+Leva uns 20 minutos. Tudo que envolve login e chaves é feito por você.
+
+### 1. Publicar a Política de Privacidade e os Termos
+O TikTok exige dois links públicos para criar o app. Os textos estão prontos em `docs/legal/privacy-policy.md` e `docs/legal/terms-of-service.md`. Publique cada um como página pública, por exemplo no Notion ("Share → Publish to web") ou no Google Docs ("Arquivo → Compartilhar → Publicar na Web"), e guarde os dois links.
+
+### 2. Criar o app
+1. Entre em https://developers.tiktok.com com a **conta do TikTok do projeto** e aceite os termos de desenvolvedor.
+2. **Manage apps → Connect an app**, com o tipo *Individual*.
+3. Preencha: nome (ex.: "Random Video Studio"), ícone (qualquer imagem quadrada, até uma miniatura de vídeo serve), categoria (*Entertainment*), descrição curta e os dois links do passo 1.
+4. Em **Platforms**, marque **Desktop**.
+
+### 3. Produtos e permissões
+1. **Add products → Login Kit.** Em *Redirect URI* (Desktop), cadastre `http://localhost:8765/callback/`. Se o portal recusar `localhost`, use `http://127.0.0.1:8765/callback/` e troque `tiktok_redirect_uri` em `data/settings.json`.
+2. **Add products → Content Posting API**, e ative **Direct Post**.
+3. **Scopes:** `user.info.basic`, `video.upload`, `video.publish`.
+
+### 4. Sandbox (testar sem esperar aprovação)
+Crie um **Sandbox** do app e, em **Target users**, adicione a conta do TikTok do projeto. O Sandbox tem as próprias chaves: use as dele para testar.
+
+### 5. Colar as chaves
+Abra `data/settings.json` e cole o **Client key** e o **Client secret** entre as aspas. Esse arquivo nunca vai para o git.
+
+### 6. Deixar a conta do TikTok privada (por enquanto)
+Enquanto o app não for auditado, o TikTok só aceita posts de **contas privadas**, e os vídeos saem visíveis só para você (`SELF_ONLY`). No app: Perfil → ☰ → Configurações e privacidade → Privacidade → **Conta privada**.
+
+### 7. Autorizar
+```bash
+.venv\Scripts\python scripts\tiktok_login.py
+```
+O navegador abre o TikTok; **você** entra e autoriza. Ao ver "Pronto!", o painel passa a mostrar "TikTok conectado", sem reiniciar nada.
+
+### 8. Testar
+No painel, abra um vídeo "Pronto" ou "Aguardando TikTok" e clique em **Postar agora**. Ele deve aparecer no seu perfil, visível só para você. Se der erro, a mensagem aparece no próprio card.
+
+### 9. Ficar público (auditoria)
+No portal: **Content Posting API → Direct Post → Apply for audit**. Depois de aprovado:
+1. volte a conta para pública;
+2. troque as chaves pelas de produção;
+3. ponha `"tiktok_privacy": "PUBLIC_TO_EVERYONE"` no `settings.json`.
 
 ## Ajustes (`data/settings.json`)
 
