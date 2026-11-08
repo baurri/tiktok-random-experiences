@@ -13,7 +13,7 @@ import math
 
 import numpy as np
 from scipy.io import wavfile
-from scipy.signal import butter, fftconvolve, sosfilt
+from scipy.signal import butter, fftconvolve, lfilter, sosfilt
 
 from .mechanics.base import Timeline
 from .styles import MODES, Style
@@ -107,8 +107,59 @@ def chip(f: float) -> np.ndarray:
     return _attack(sig * 0.45 * np.exp(-t * 5), 1)
 
 
+def ping(f: float) -> np.ndarray:
+    """Long shimmering sine ping (two detuned voices beating slowly)."""
+    t = _t(3.6)
+    sig = (np.sin(2 * math.pi * f * t) + np.sin(2 * math.pi * f * 1.0035 * t)) * 0.5 * np.exp(-t * 1.1)
+    sig += 0.15 * np.sin(2 * math.pi * 3 * f * t) * np.exp(-t * 3)
+    return _attack(sig * 0.6, 8)
+
+
+def flute(f: float) -> np.ndarray:
+    """Breathy wooden flute: soft attack, vibrato, a little air noise."""
+    t = _t(1.7)
+    vib = 1 + 0.004 * np.sin(2 * math.pi * 5.2 * t) * np.clip(t / 0.3, 0, 1)
+    phase = 2 * math.pi * np.cumsum(f * vib) / SR
+    rng = np.random.default_rng(int(f))
+    air = sosfilt(butter(2, [min(f * 1.5, 8000), min(f * 3, 12000)], "bandpass", fs=SR, output="sos"),
+                  rng.standard_normal(len(t)))
+    env = np.clip(t / 0.06, 0, 1) * np.exp(-t * 1.6)
+    sig = (np.sin(phase) + 0.18 * np.sin(2 * phase) + 0.05 * air) * env
+    return sig * 0.55
+
+
+def bleep(f: float) -> np.ndarray:
+    """Bit-crushed digital bleep."""
+    t = _t(0.35)
+    sig = np.sign(np.sin(2 * math.pi * f * t)) * 0.6 + 0.4 * np.sin(2 * math.pi * 2 * f * t)
+    sig = np.round(sig * 4) / 4                                   # 3-bit amplitude
+    hold = 3
+    sig = np.repeat(sig[::hold], hold)[: len(t)]                  # sample-rate crush
+    return _attack(sig * 0.32 * np.exp(-t * 9), 1)
+
+
+def harp(f: float) -> np.ndarray:
+    """Soft plucked string (Karplus-Strong with a dark excitation)."""
+    n = int(2.6 * SR)
+    period = SR / f
+    L = max(2, int(period - 0.5))
+    rng = np.random.default_rng(int(f * 10))
+    exc = np.zeros(n)
+    burst = sosfilt(butter(2, min(2500, SR / 2 - 100), "lowpass", fs=SR, output="sos"), rng.uniform(-1, 1, L * 2))
+    exc[: len(burst)] = burst
+    g = 0.996
+    a = np.zeros(L + 2)
+    a[0] = 1.0
+    a[L] = -0.5 * g
+    a[L + 1] = -0.5 * g
+    sig = lfilter([1.0], a, exc) * np.exp(-_t(2.6) * 0.7)
+    peak = np.max(np.abs(sig)) or 1.0
+    return _attack(sig / peak * 0.5, 2)
+
+
 INSTRUMENTS = {"neon_pluck": neon_pluck, "kalimba": kalimba, "marimba": marimba,
-               "organ_bell": organ_bell, "epiano": epiano, "glass": glass, "chip": chip}
+               "organ_bell": organ_bell, "epiano": epiano, "glass": glass, "chip": chip,
+               "ping": ping, "flute": flute, "bleep": bleep, "harp": harp}
 
 
 def tick() -> np.ndarray:
@@ -342,6 +393,49 @@ def groove(h: "Harmony", n: int, intensity: np.ndarray, fps: int, stop_t: float,
     return out, pump
 
 
+def lofi_groove(h: "Harmony", n: int, intensity: np.ndarray, fps: int, stop_t: float,
+                rng: np.random.Generator) -> np.ndarray:
+    """Lazy swung boom-bap: soft kick, rim on 2 and 4, swung hats, vinyl crackle."""
+    out = np.zeros((n, 2))
+    beat = 60.0 / h.style.bpm
+    kick = sosfilt(butter(2, 180, "lowpass", fs=SR, output="sos"), _kick())
+    t_r = _t(0.12)
+    rim = sosfilt(butter(2, [900, 4200], "bandpass", fs=SR, output="sos"),
+                  np.random.default_rng(5).standard_normal(len(t_r))) * np.exp(-t_r * 30)
+    hat = _hat()
+
+    def add(sig, t0, gain, pan=0.5):
+        i0 = int(t0 * SR)
+        if i0 >= n:
+            return
+        i1 = min(n, i0 + len(sig))
+        a = pan * math.pi / 2
+        out[i0:i1, 0] += sig[: i1 - i0] * gain * math.cos(a)
+        out[i0:i1, 1] += sig[: i1 - i0] * gain * math.sin(a)
+
+    b = 0
+    while b * beat < stop_t:
+        t = b * beat
+        inten = float(intensity[min(len(intensity) - 1, int(t * fps))])
+        pos = b % 4
+        if pos in (0, 2) or (pos == 1 and b % 8 == 5):
+            add(kick, t, 0.42)
+        if pos in (1, 3):
+            add(rim, t + rng.normal(0, 0.006), 0.22, 0.55)
+        if inten > 0.15:
+            g = 0.06 * min(1.0, (inten - 0.15) / 0.2)
+            add(hat, t, g, 0.4)
+            add(hat, t + beat * 0.62, g * 0.7, 0.6)                # swing
+        b += 1
+    # vinyl: low hiss + sparse crackles over the whole video
+    hiss = sosfilt(butter(1, [300, 5000], "bandpass", fs=SR, output="sos"), rng.standard_normal(n)) * 0.006
+    out += hiss[:, None]
+    for _ in range(int(n / SR * 6)):
+        i = int(rng.integers(0, n - 50))
+        out[i:i + 30] += rng.uniform(-1, 1) * 0.05 * np.exp(-np.arange(30) / 6)[:, None]
+    return out
+
+
 def riser(seconds: float, root_hz: float, rng: np.random.Generator) -> np.ndarray:
     n = int(seconds * SR)
     t = np.arange(n) / SR
@@ -439,6 +533,9 @@ def synthesize(tl: Timeline, style: Style, rng: np.random.Generator, out_path: s
         implode = next((e.t for e in tl.events if e.kind == "implode"), tl.duration)
         bed, pump = groove(h, n, tl.intensity, fps, implode, rng)
         pad_sig *= pump[:, None]                         # sidechain "breathing"
+    elif style.groove == "lofi":
+        implode = next((e.t for e in tl.events if e.kind == "implode"), tl.duration)
+        bed = lofi_groove(h, n, tl.intensity, fps, implode, rng)
     mix += pad_sig
 
     # reverb: decaying stereo noise impulse response

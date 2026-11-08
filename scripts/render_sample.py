@@ -33,7 +33,7 @@ def main() -> None:
 
     meta = generate_video(a.style, a.mechanic, seed, a.duration, a.out, progress=progress, **kw)
     print(f"\r  {a.style}: done -> {meta['video']}  timing={meta['timing']}  "
-          f"target={meta['target']} reached={meta['reached']}")
+          f"hook={meta['hook']!r}")
 
 
 if __name__ == "__main__":

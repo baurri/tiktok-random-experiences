@@ -28,9 +28,9 @@ O som segue sempre a mesma lógica: só os **eventos importantes** viram notas, 
 | 13 | **Árvore fractal** | Galhos se ramificam e flores nascem a cada ramo | "até a flor N" | pétalas caem e somem |
 | 14 | **Revoada** | Partículas caóticas se organizam aos poucos numa forma (círculo, coração, estrela) | "até formar a figura" | figura pulsa e se desfaz |
 | 15 | **Dominó em espiral** | Peças caem em cadeia numa espiral, acelerando | "até o último dominó" | última peça cai no centro |
-| 16 | **Gotas no lago** | Gotas caem e as ondas se cruzam, criando padrões de interferência | "até a gota N" | lago fica espelhado |
-| 17 | **Espirógrafo** | Engrenagens desenham uma figura que só se revela no fim | "adivinha a figura" | figura completa brilha |
-| 18 | **Reação em cadeia** | Um ponto explode em anel; quem é tocado também explode | "até tomar a tela" | flash total, volta ao 1º ponto |
+| 16 | **Gotas no lago** ✅ | Gotas caem e as ondas se cruzam, criando padrões de interferência | "até a gota N" | lago fica espelhado |
+| 17 | **Espirógrafo** ✅ | Engrenagens desenham uma figura que só se revela no fim | "adivinha a figura" | figura completa brilha |
+| 18 | **Reação em cadeia** ✅ | Um ponto explode em anel; quem é tocado também explode | "até tomar a tela" | flash total, volta ao 1º ponto |
 | 19 | **Atratores** | Partículas dançam entre 2 ou 3 ímãs, deixando rastros | "até N voltas" | colapso no centro |
 | 20 | **Torre que sobe** | Blocos caem e empilham até tocar o topo | "chega no topo?" | torre desaba e recomeça |
 
@@ -45,11 +45,11 @@ O som segue sempre a mesma lógica: só os **eventos importantes** viram notas, 
 | 5 | Vaporwave ✅ | Dórico | rosa/ciano pastel, sol em listras | piano elétrico lo-fi |
 | 6 | Synthwave 80s ✅ | Mixolídio | pôr do sol, montanhas wireframe | arpejo synth brilhante |
 | 7 | Oceano Profundo ✅ | Dórico | azuis, bolhas, cáusticas de luz | sinos líquidos + drone grave |
-| 8 | Cósmico | Lídio | galáxias, estrelas, nebulosa | pads etéreos + pings |
-| 9 | Floresta Encantada | Mixolídio | verdes, vaga-lumes | flauta suave + kalimba |
-| 10 | Glitch Digital | Lócrio | RGB deslocado, scanlines | bitcrush + bleeps |
-| 11 | Lo-fi Café | Dórico | tons quentes, grão de filme | rhodes + chiado de vinil |
-| 12 | Aurora Boreal | Jônio | verdes e roxos fluindo | pads cristalinos |
+| 8 | Cósmico ✅ | Lídio | galáxias, estrelas, nebulosa | pads etéreos + pings |
+| 9 | Floresta Encantada ✅ | Mixolídio | verdes, vaga-lumes | flauta suave + kalimba |
+| 10 | Glitch Digital ✅ | Lócrio | RGB deslocado, scanlines | bitcrush + bleeps |
+| 11 | Lo-fi Café ✅ | Dórico | tons quentes, grão de filme | rhodes + chiado de vinil |
+| 12 | Aurora Boreal ✅ | Jônio | verdes e roxos fluindo | pads cristalinos |
 | 13 | Deserto Místico | Frígio | areia, dourado, céu noturno | dedilhado tipo oud |
 | 14 | Tóquio à Noite | Eólio | neon + chuva + reflexos | koto suave + synth |
 | 15 | Arcade 8-bit ✅ | Jônio | pixels, paleta retrô | onda quadrada (chiptune) |

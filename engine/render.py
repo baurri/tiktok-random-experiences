@@ -82,6 +82,79 @@ def make_background(style: Style, w: int, h: int, rng: np.random.Generator) -> n
             ctx.set_line_width(1.5 * k)
             ctx.arc(rng.uniform(0, w), rng.uniform(0, h), rng.uniform(3, 12) * k, 0, TAU)
             ctx.stroke()
+    elif style.decor == "stars":
+        k = w / 1080
+        for c in rng.choice(len(pal), 3, replace=False):          # nebula clouds
+            x, y = rng.uniform(0.1, 0.9) * w, rng.uniform(0.15, 0.85) * h
+            rg = cairo.RadialGradient(x, y, 0, x, y, rng.uniform(300, 600) * k)
+            r, g, b = pal[int(c)]
+            rg.add_color_stop_rgba(0, r, g, b, 0.13)
+            rg.add_color_stop_rgba(1, r, g, b, 0.0)
+            ctx.set_source(rg)
+            ctx.paint()
+        for _ in range(420):                                        # star field
+            a = rng.uniform(0.15, 0.9) ** 2
+            ctx.set_source_rgba(1, 1, 1, a)
+            ctx.arc(rng.uniform(0, w), rng.uniform(0, h), rng.uniform(0.6, 2.2) * k, 0, TAU)
+            ctx.fill()
+        for _ in range(9):                                          # a few bright crosses
+            x, y, s = rng.uniform(0, w), rng.uniform(0, h), rng.uniform(8, 16) * k
+            ctx.set_source_rgba(1, 1, 1, 0.5)
+            ctx.set_line_width(1.2 * k)
+            ctx.move_to(x - s, y)
+            ctx.line_to(x + s, y)
+            ctx.move_to(x, y - s)
+            ctx.line_to(x, y + s)
+            ctx.stroke()
+    elif style.decor == "forest":
+        k = w / 1080
+        br, bgc, bb = style.rgb("bg_bottom")
+        for layer, (alpha, base, height) in enumerate(((0.5, 0.80, 0.30), (0.8, 0.86, 0.24), (1.0, 0.92, 0.18))):
+            shade = 0.55 - layer * 0.2
+            ctx.set_source_rgba(br * shade, bgc * shade, bb * shade, alpha)
+            x = -rng.uniform(0, 80) * k
+            while x < w + 100 * k:                                  # pine silhouettes
+                tw, th = rng.uniform(150, 280) * k, h * height * rng.uniform(0.9, 1.4)
+                yb = h * base
+                ctx.move_to(x, yb)
+                for tier in range(4):
+                    yy = yb - th * (tier + 1) / 4
+                    ww = tw * (1 - tier * 0.22)
+                    ctx.line_to(x + tw / 2 - ww / 2, yy + th * 0.12)
+                    ctx.line_to(x + tw / 2, yy)
+                    ctx.line_to(x + tw / 2 + ww / 2, yy + th * 0.12)
+                ctx.line_to(x + tw, yb)
+                ctx.close_path()
+                ctx.fill()
+                x += tw * rng.uniform(0.55, 0.9)
+            ctx.rectangle(0, h * base, w, h * (1 - base))
+            ctx.fill()
+        for _ in range(60):                                         # far fireflies
+            r, g, b = pal[int(rng.integers(len(pal)))]
+            ctx.set_source_rgba(r, g, b, rng.uniform(0.08, 0.3))
+            ctx.arc(rng.uniform(0, w), rng.uniform(0.2, 0.9) * h, rng.uniform(1, 3) * k, 0, TAU)
+            ctx.fill()
+    elif style.decor == "glitch":
+        for _ in range(14):                                         # displaced RGB bars
+            r, g, b = pal[int(rng.integers(2))]
+            ctx.set_source_rgba(r, g, b, rng.uniform(0.03, 0.08))
+            y = rng.uniform(0, h)
+            ctx.rectangle(rng.uniform(-0.2, 0.3) * w, y, rng.uniform(0.3, 1.0) * w, rng.uniform(3, 40) * w / 1080)
+            ctx.fill()
+    elif style.decor == "grain":
+        k = w / 1080
+        for _ in range(3):                                          # soft window light
+            x = rng.uniform(0.1, 0.9) * w
+            lg = cairo.LinearGradient(x, 0, x + 300 * k, h)
+            lg.add_color_stop_rgba(0, 1.0, 0.85, 0.6, 0.06)
+            lg.add_color_stop_rgba(1, 1.0, 0.85, 0.6, 0.0)
+            ctx.set_source(lg)
+            ctx.move_to(x, 0)
+            ctx.line_to(x + 160 * k, 0)
+            ctx.line_to(x + 560 * k, h)
+            ctx.line_to(x + 300 * k, h)
+            ctx.close_path()
+            ctx.fill()
     elif style.decor == "mist":
         rg = cairo.RadialGradient(w / 2, h * 1.05, 0, w / 2, h * 1.05, h * 0.7)
         r, g, b = style.rgb("accent")
@@ -108,6 +181,27 @@ def make_background(style: Style, w: int, h: int, rng: np.random.Generator) -> n
         fog = np.clip((fog - fog.mean()) * 3 + 0.5, 0, 1)[..., None]
         tint = np.array([60, 55, 70], np.float32)               # BGR, cold grey-violet
         arr[..., :3] = np.clip(arr[..., :3] + fog * tint * 0.35, 0, 255).astype(np.uint8)
+    if style.decor == "aurora":                   # flowing curtains of light
+        sh, sw = h // 4, w // 4
+        yy = np.arange(sh, dtype=np.float32)[:, None]
+        xx = np.arange(sw, dtype=np.float32)[None, :]
+        acc = np.zeros((sh, sw, 3), np.float32)
+        for c in range(3):
+            r, g, b = pal[(c * 2) % len(pal)]
+            top = sh * rng.uniform(0.12, 0.35) + sh * 0.06 * np.sin(xx / sw * rng.uniform(3, 7) + rng.uniform(0, 6)) \
+                + sh * 0.03 * np.sin(xx / sw * rng.uniform(11, 17))
+            length = sh * rng.uniform(0.18, 0.32)
+            d = yy - top
+            m = np.where(d >= 0, np.exp(-d / length), np.exp(d / (length * 0.08)))
+            m *= 0.6 + 0.4 * np.sin(xx / sw * rng.uniform(20, 40)) ** 2       # vertical rays
+            acc += m[..., None] * np.array([b, g, r], np.float32) * 255 * 0.2
+        acc = cv2.resize(cv2.GaussianBlur(acc, (0, 0), 1.5), (w, h), interpolation=cv2.INTER_LINEAR)
+        arr[..., :3] = np.clip(arr[..., :3] + acc, 0, 255).astype(np.uint8)
+    if style.decor in ("grain", "glitch"):        # film grain / digital noise
+        noise = rng.normal(0, 5 if style.decor == "grain" else 3, (h, w, 1))
+        arr[..., :3] = np.clip(arr[..., :3].astype(np.float32) + noise, 0, 255).astype(np.uint8)
+    if style.decor == "glitch":
+        arr[::3, :, :3] = (arr[::3, :, :3] * 0.75).astype(np.uint8)
     if style.decor == "pixels":                   # pixel grid + CRT scanlines
         k = max(1, w // 270)
         arr[::4 * k, :, :3] = (arr[::4 * k, :, :3] * 0.6).astype(np.uint8)
