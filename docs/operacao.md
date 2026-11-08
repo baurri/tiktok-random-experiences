@@ -12,12 +12,13 @@ O painel fica em **http://studio.localhost**. Funciona direto no Chrome, Edge e 
 
 Para manter o estúdio sempre ligado:
 
-1. **Iniciar com o Windows** (já instalado): `scripts\install_autostart.ps1` cria a tarefa agendada "RandomVideoStudio". Ela inicia no seu login, sem janela, reinicia sozinha se o processo cair (a cada 1 min) e roda também na bateria.
+1. **Iniciar com o Windows** (já instalado): `scripts\install_autostart.ps1` cria a tarefa agendada "RandomVideoStudio". Ela roda **sem nenhuma janela** (usa o `pythonw.exe` da instalação do Python), inicia no seu login e tem um **vigia**: dispara a cada 2 minutos e, se o estúdio tiver caído por qualquer motivo, sobe de novo. Se já estiver rodando, o Windows ignora o disparo.
    - Iniciar agora: `Start-ScheduledTask -TaskName RandomVideoStudio`
-   - Parar: `Stop-ScheduledTask -TaskName RandomVideoStudio`
+   - Desligar de vez: `Disable-ScheduledTask -TaskName RandomVideoStudio` e depois `Stop-ScheduledTask -TaskName RandomVideoStudio`. Só parar não basta, porque o vigia religa em até 2 min.
+   - Religar: `Enable-ScheduledTask -TaskName RandomVideoStudio`
    - Ver o estado: `Get-ScheduledTask -TaskName RandomVideoStudio`
    - Remover: `Unregister-ScheduledTask -TaskName RandomVideoStudio -Confirm:$false`
-   - Depois de atualizar o código, pare e inicie a tarefa para carregar a versão nova.
+   - Depois de atualizar o código: `Stop-ScheduledTask -TaskName RandomVideoStudio`; o vigia sobe a versão nova em até 2 min (ou rode `Start-ScheduledTask` na hora).
 2. **Não suspender na tomada:** Configurações → Sistema → Energia → Tela e suspensão → "Quando conectado, suspender após: **Nunca**". A tela pode apagar à vontade.
 3. **Tampa do notebook:** Painel de Controle → Opções de energia → "Escolher a função do fechamento da tampa" → na tomada: **Não fazer nada**.
 4. **Precisa estar logado:** a tarefa roda na sua sessão do Windows. Ligado e logado (mesmo com a tela bloqueada) funciona; na tela de login após reiniciar, não.

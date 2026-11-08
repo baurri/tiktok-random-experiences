@@ -12,6 +12,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
 sys.path.insert(0, str(ROOT))
+if sys.prefix == sys.base_prefix:
+    # Started by the base interpreter (the autostart task uses the base pythonw.exe so
+    # no console window ever appears): load the project's .venv packages ourselves.
+    import site
+    site.addsitedir(str(ROOT / ".venv" / "Lib" / "site-packages"))
 
 import uvicorn  # noqa: E402
 
