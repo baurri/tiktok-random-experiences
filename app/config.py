@@ -29,7 +29,7 @@ DEFAULTS = {
     # until the app passes TikTok's audit, only private (SELF_ONLY) posts are allowed
     "tiktok_privacy": "SELF_ONLY",
     "server_host": "0.0.0.0",
-    "server_port": 8000,
+    "server_port": 80,              # http://studio.localhost (any *.localhost name works)
 }
 
 

@@ -6,7 +6,9 @@
 .venv\Scripts\python run.py
 ```
 
-O painel fica em http://localhost:8000. Para manter o estúdio sempre ligado:
+O painel fica em **http://studio.localhost**. Funciona direto no Chrome, Edge e Firefox, sem configurar nada, porque todo endereço `*.localhost` aponta para o próprio PC. Se a porta 80 estiver ocupada, troque `server_port` em `data/settings.json` e use `http://studio.localhost:PORTA`.
+
+Para manter o estúdio sempre ligado:
 
 1. **Iniciar com o Windows:** rode uma vez `powershell -ExecutionPolicy Bypass -File scripts\install_autostart.ps1`. Isso cria a tarefa "RandomVideoStudio" no login, sem janela.
 2. **Não hibernar na tomada:** Configurações → Sistema → Energia → Tela e suspensão → "Quando conectado, suspender após: **Nunca**". A tela pode apagar à vontade.
@@ -19,7 +21,7 @@ Se o PC estiver desligado no horário de um post, ele ainda sai se o atraso for 
 1. Instale o Tailscale no PC e no celular (https://tailscale.com/download) e entre com a **mesma conta** nos dois.
 2. No PC, rode:
    ```bash
-   tailscale serve --bg 8000
+   tailscale serve --bg 80
    ```
    Ele mostra um endereço `https://<nome-do-pc>.<tailnet>.ts.net`, que só abre nos seus aparelhos.
 3. No celular, abra esse endereço. Dica: "Adicionar à tela inicial" deixa o painel com cara de app.

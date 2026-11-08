@@ -5,7 +5,8 @@
       "name": "studio",
       "runtimeExecutable": ".venv/Scripts/python.exe",
       "runtimeArgs": ["run.py"],
-      "port": 8000
+      "port": 80,
+      "url": "http://studio.localhost"
     }
   ]
 }

@@ -1,7 +1,7 @@
 r"""Start everything: background workers + dashboard.
 
     .venv\Scripts\python run.py
-Then open http://localhost:8000 (or your Tailscale address from the phone).
+Then open http://studio.localhost (or your Tailscale address from the phone).
 Works from any working directory (e.g. a Windows logon task with pythonw).
 """
 import logging
