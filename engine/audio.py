@@ -64,7 +64,51 @@ def marimba(f: float) -> np.ndarray:
     return _attack(sig * 0.6, 2)
 
 
-INSTRUMENTS = {"neon_pluck": neon_pluck, "kalimba": kalimba, "marimba": marimba}
+def organ_bell(f: float) -> np.ndarray:
+    """Dark church bell: slow, slightly inharmonic partials."""
+    t = _t(3.2)
+    sig = np.zeros_like(t)
+    for ratio, amp, dec in ((1.0, 1.0, 1.1), (2.0, 0.45, 1.8), (2.4, 0.25, 2.6),
+                            (3.0, 0.2, 2.4), (4.2, 0.12, 4.0)):
+        if f * ratio < SR / 2 - 500:
+            sig += amp * np.sin(2 * math.pi * f * ratio * t) * np.exp(-t * dec)
+    return _attack(sig * 0.45, 4)
+
+
+def epiano(f: float) -> np.ndarray:
+    """Rhodes-like electric piano with a soft tine and slow tremolo."""
+    t = _t(2.2)
+    trem = 1 + 0.08 * np.sin(2 * math.pi * 4.5 * t)
+    sig = (np.sin(2 * math.pi * f * t) * np.exp(-t * 1.6)
+           + 0.22 * np.sin(2 * math.pi * 2 * f * t) * np.exp(-t * 3)
+           + 0.06 * np.sin(2 * math.pi * 14 * f * t) * np.exp(-t * 40)) * trem
+    return _attack(sig * 0.6, 4)
+
+
+def glass(f: float) -> np.ndarray:
+    """Glassy, watery chime."""
+    t = _t(2.6)
+    sig = np.zeros_like(t)
+    for ratio, amp, dec in ((1.0, 1.0, 1.8), (2.32, 0.35, 3.5), (4.25, 0.15, 6.0), (6.63, 0.06, 9.0)):
+        if f * ratio < SR / 2 - 500:
+            sig += amp * np.sin(2 * math.pi * f * ratio * t) * np.exp(-t * dec)
+    return _attack(sig * 0.5, 5)
+
+
+def chip(f: float) -> np.ndarray:
+    """8-bit square lead with a tiny pitch blip at the start."""
+    t = _t(0.45)
+    fr = f * (1 + 0.03 * np.exp(-t * 60))
+    phase = 2 * math.pi * np.cumsum(fr) / SR
+    sig = np.zeros_like(t)
+    for k in range(1, 16, 2):
+        if f * k < SR / 2 - 500:
+            sig += np.sin(k * phase) / k
+    return _attack(sig * 0.45 * np.exp(-t * 5), 1)
+
+
+INSTRUMENTS = {"neon_pluck": neon_pluck, "kalimba": kalimba, "marimba": marimba,
+               "organ_bell": organ_bell, "epiano": epiano, "glass": glass, "chip": chip}
 
 
 def tick() -> np.ndarray:
@@ -167,6 +211,10 @@ def _pad_tone(kind: str, freqs: list[float], n: int, rng: np.random.Generator) -
             if kind == "saw_pad":
                 s = sum((1 / k) * np.sin(2 * math.pi * k * f * det * t + ph * k) for k in range(1, 7))
                 s *= 0.6
+            elif kind == "organ_pad":
+                vib = 0.002 * np.sin(2 * math.pi * 5.5 * t)
+                s = sum(a * np.sin(2 * math.pi * hk * f * det * (t + vib) + ph)
+                        for hk, a in ((1, 0.6), (2, 0.4), (3, 0.22), (4, 0.12)))
             elif kind == "warm_pad":
                 s = np.sin(2 * math.pi * f * det * t + ph) + 0.25 * np.sin(4 * math.pi * f * det * t + ph)
             else:

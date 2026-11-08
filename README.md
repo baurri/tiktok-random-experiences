@@ -5,7 +5,7 @@ Gerador autônomo de vídeos verticais (1080×1920) com imagem e som procedurais
 ## Status
 
 - [x] **Etapa 1**: motor generativo (mecânica `multiply` + estilos `cyberpunk`, `zen`, `clean`), som sintetizado e exportação MP4
-- [ ] **Etapa 2**: ~20 estilos e novas mecânicas (feitas: `multiply`, `pendulum`, `arcs`, `shatter`)
+- [ ] **Etapa 2**: ~20 estilos e novas mecânicas (7 regras: `multiply`, `pendulum`, `arcs`, `shatter`, `orbits`, `grow`, `escape`; 8 estilos)
 - [ ] **Etapa 3**: banco de dados, agendador em background e TikTok Content Posting API
 - [ ] **Etapa 4**: painel web (timeline passado/presente/futuro) com acesso via Tailscale
 

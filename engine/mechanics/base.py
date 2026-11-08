@@ -50,6 +50,9 @@ class Timeline:
     arena: tuple[float, float, float, float] | None = None
     # optional mechanic-specific drawing: decor(ctx, frame, t, light, k), drawn under the objects
     decor: Callable | None = None
+    # optional drawing into the persistent light/trail layer (webs, ink): same signature
+    trail_decor: Callable | None = None
+    counter_suffix: str = ""          # e.g. "%" for fill-percentage counters
 
     @property
     def n_frames(self) -> int:

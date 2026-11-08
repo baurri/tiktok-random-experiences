@@ -96,7 +96,8 @@ def _plural(noun: str) -> str:
 def goal_phrase(style: Style, goal: str) -> str:
     """Goal phrases for rules without a counter. {as} = plural article, {coisas} = plural noun."""
     art, noun = style.noun
-    return goal.format(**{"as": ("as" if art == "a" else "os"), "coisas": _plural(noun)})
+    return goal.format(**{"as": ("as" if art == "a" else "os"), "coisas": _plural(noun),
+                          "a": art, "coisa": noun})
 
 
 def pick_hook(style: Style, n: int | None, rng: np.random.Generator, goal: str | None = None) -> str:

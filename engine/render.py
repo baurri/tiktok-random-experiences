@@ -59,6 +59,36 @@ def make_background(style: Style, w: int, h: int, rng: np.random.Generator) -> n
             ctx.set_source_rgba(r, g, b, 0.012)
             ctx.arc(w / 2, h / 2, w * 0.36 + rng.normal(0, 3), start, start + TAU * 0.88)
             ctx.stroke()
+    elif style.decor in ("sun", "sunset"):
+        _draw_sun(ctx, style, w, h, pal, perspective=style.decor == "sunset")
+    elif style.decor == "caustics":
+        k = w / 1080
+        for _ in range(7):                        # god rays from the surface
+            x = rng.uniform(-0.1, 1.1) * w
+            spread = rng.uniform(60, 160) * k
+            tilt = rng.uniform(-0.25, 0.25) * w
+            lg = cairo.LinearGradient(0, 0, 0, h * 0.9)
+            lg.add_color_stop_rgba(0, 0.7, 0.95, 1.0, rng.uniform(0.05, 0.09))
+            lg.add_color_stop_rgba(1, 0.7, 0.95, 1.0, 0.0)
+            ctx.set_source(lg)
+            ctx.move_to(x - spread * 0.3, 0)
+            ctx.line_to(x + spread * 0.3, 0)
+            ctx.line_to(x + tilt + spread, h * 0.9)
+            ctx.line_to(x + tilt - spread, h * 0.9)
+            ctx.close_path()
+            ctx.fill()
+        for _ in range(40):                       # drifting specks / far bubbles
+            ctx.set_source_rgba(0.8, 0.95, 1.0, rng.uniform(0.03, 0.10))
+            ctx.set_line_width(1.5 * k)
+            ctx.arc(rng.uniform(0, w), rng.uniform(0, h), rng.uniform(3, 12) * k, 0, TAU)
+            ctx.stroke()
+    elif style.decor == "mist":
+        rg = cairo.RadialGradient(w / 2, h * 1.05, 0, w / 2, h * 1.05, h * 0.7)
+        r, g, b = pal[1]
+        rg.add_color_stop_rgba(0, r, g, b, 0.35)
+        rg.add_color_stop_rgba(1, r, g, b, 0.0)
+        ctx.set_source(rg)
+        ctx.paint()
 
     # vignette
     vg = cairo.RadialGradient(w / 2, h / 2, w * 0.3, w / 2, h / 2, h * 0.75)
@@ -72,15 +102,68 @@ def make_background(style: Style, w: int, h: int, rng: np.random.Generator) -> n
     ctx.paint()
 
     arr = np.ndarray((h, w, 4), np.uint8, surf.get_data()).copy()
+    if style.decor == "mist":                     # slow rolling fog bands
+        fog = rng.random((h // 32, w // 32)).astype(np.float32)
+        fog = cv2.resize(cv2.GaussianBlur(fog, (0, 0), 2.5), (w, h), interpolation=cv2.INTER_CUBIC)
+        fog = np.clip((fog - fog.mean()) * 3 + 0.5, 0, 1)[..., None]
+        tint = np.array([60, 55, 70], np.float32)               # BGR, cold grey-violet
+        arr[..., :3] = np.clip(arr[..., :3] + fog * tint * 0.35, 0, 255).astype(np.uint8)
+    if style.decor == "pixels":                   # pixel grid + CRT scanlines
+        k = max(1, w // 270)
+        arr[::4 * k, :, :3] = (arr[::4 * k, :, :3] * 0.6).astype(np.uint8)
+        cell = max(8, int(36 * w / 1080))
+        arr[:, ::cell, :3] = np.clip(arr[:, ::cell, :3].astype(np.int16) + 10, 0, 255).astype(np.uint8)
+        arr[::cell, :, :3] = np.clip(arr[::cell, :, :3].astype(np.int16) + 10, 0, 255).astype(np.uint8)
     if style.look == "light":                     # subtle paper grain
         grain = rng.normal(0, 2.2, (h, w, 1))
         arr[..., :3] = np.clip(arr[..., :3].astype(np.float32) + grain, 0, 255).astype(np.uint8)
     return arr
 
 
+def _draw_sun(ctx: cairo.Context, style: Style, w: int, h: int, pal, perspective: bool) -> None:
+    """Retro striped sun (vaporwave / synthwave), dimmed so the action stays on top."""
+    k = w / 1080
+    cx, cy, rad = w / 2, h * (0.46 if perspective else 0.40), 300 * k
+    sun = cairo.LinearGradient(0, cy - rad, 0, cy + rad)
+    top = hex_rgb(style.palette[3]) if len(style.palette) > 3 else pal[0]
+    sun.add_color_stop_rgba(0, *top, 0.55)
+    sun.add_color_stop_rgba(1, *pal[0], 0.45)
+    ctx.save()
+    ctx.arc(cx, cy, rad, 0, TAU)
+    ctx.clip()
+    ctx.set_source(sun)
+    ctx.paint()
+    ctx.restore()
+    br, bgc, bb = style.rgb("bg_bottom")              # horizontal cut-outs, thicker downwards
+    for i in range(7):
+        y = cy + rad * (0.1 + i * 0.13)
+        th = (4 + i * 3.2) * k
+        ctx.set_source_rgb(br, bgc, bb)
+        ctx.rectangle(cx - rad, y, 2 * rad, th)
+        ctx.fill()
+    if perspective:                                    # neon floor grid to the horizon
+        horizon = cy + rad * 0.95
+        r, g, b = pal[1]
+        ctx.set_source_rgb(br, bgc, bb)
+        ctx.rectangle(0, horizon, w, h - horizon)
+        ctx.fill()
+        ctx.set_line_width(2 * k)
+        ctx.set_source_rgba(r, g, b, 0.35)
+        for i in range(-12, 13):
+            ctx.move_to(cx + i * 40 * k, horizon)
+            ctx.line_to(cx + i * 260 * k, h)
+        y, step = horizon, 10 * k
+        while y < h:
+            ctx.move_to(0, y)
+            ctx.line_to(w, y)
+            y += step
+            step *= 1.28
+        ctx.stroke()
+
+
 # ----------------------------------------------------------------- shapes
 def draw_streaks(ctx: cairo.Context, rows: np.ndarray, prev: np.ndarray | None,
-                 pal: list[tuple[float, float, float]], max_jump: float) -> None:
+                 pal: list[tuple[float, float, float]], max_jump: float, alpha: float = 0.8) -> None:
     """Motion streak from last frame's position: continuous light trails, no beads."""
     if prev is None or len(prev) == 0:
         return
@@ -92,7 +175,7 @@ def draw_streaks(ctx: cairo.Context, rows: np.ndarray, prev: np.ndarray | None,
         if r <= 0.3 or abs(x1 - x0) + abs(y1 - y0) > max_jump:
             continue
         cr, cg, cb = pal[int(rows[i, COLOR]) % len(pal)]
-        ctx.set_source_rgba(cr, cg, cb, 0.8 * rows[i, ALPHA])
+        ctx.set_source_rgba(cr, cg, cb, alpha * rows[i, ALPHA])
         ctx.set_line_width(r * 1.8)
         ctx.move_to(x0, y0)
         ctx.line_to(x1, y1)
@@ -132,6 +215,30 @@ def draw_objects(ctx: cairo.Context, rows: np.ndarray, style: Style,
                 ctx.set_source_rgba(cr, cg, cb, a * (0.35 + 0.6 * fl))
                 ctx.arc(x, y, rr * 0.35, 0, TAU)
                 ctx.fill()
+        elif style.shape == "square":
+            if body:
+                ctx.set_source_rgba(cr, cg, cb, a)
+                ctx.rectangle(round(x - rr), round(y - rr), round(2 * rr), round(2 * rr))
+                ctx.fill()
+            if core:
+                ctx.set_source_rgba(1, 1, 1, a * (0.35 + 0.5 * fl))
+                q = rr * 0.45
+                ctx.rectangle(round(x - rr + q * 0.4), round(y - rr + q * 0.4), round(q), round(q))
+                ctx.fill()
+        elif style.shape == "bubble":
+            if body:
+                ctx.set_source_rgba(cr, cg, cb, a * 0.18)
+                ctx.arc(x, y, rr, 0, TAU)
+                ctx.fill()
+                ctx.set_line_width(max(1.5, rr * 0.12))
+                ctx.set_source_rgba(cr, cg, cb, a * 0.9)
+                ctx.arc(x, y, rr, 0, TAU)
+                ctx.stroke()
+            if core:
+                ctx.set_line_width(max(1.5, rr * 0.14))
+                ctx.set_source_rgba(1, 1, 1, a * (0.55 + 0.4 * fl))
+                ctx.arc(x, y, rr * 0.68, math.pi * 1.1, math.pi * 1.45)
+                ctx.stroke()
         elif body:  # dot
             ctx.set_source_rgba(0, 0, 0, 0.10 * a)                 # soft shadow
             ctx.arc(x + rr * 0.12, y + rr * 0.22, rr, 0, TAU)
@@ -248,14 +355,16 @@ def draw_overlay(ctx: cairo.Context, tl: Timeline, f: int, style: Style, hook: s
     count = tl.counts[f]
     if count > 0 and t >= 3.0:
         a = 0.92 * min(1.0, (t - 3.0) / 0.4)
-        _text_centered(ctx, f"{count}", w / 2, 300 * k, 96 * k * (1 + 0.35 * pulse), style, a)
+        _text_centered(ctx, f"{count}{tl.counter_suffix}", w / 2, 300 * k, 96 * k * (1 + 0.35 * pulse),
+                       style, a)
     # "+1" where a split happens (only the first ones: they teach the rule)
     for (t0, x, y) in pops:
         u = (t - t0) / 0.9
         if 0 <= u <= 1:
             px = min(max(x, 90 * k), w - 90 * k)
             py = min(max(y, 160 * k), h - 120 * k) - 60 * k * u
-            _text_centered(ctx, "+1", px, py, 64 * k * (1 + 0.3 * (1 - u) ** 3), style, (1 - u) ** 1.5)
+            _text_centered(ctx, tl.meta.get("pop_label", "+1"), px, py,
+                           64 * k * (1 + 0.3 * (1 - u) ** 3), style, (1 - u) ** 1.5)
 
 
 # --------------------------------------------------------------- pipeline
@@ -293,7 +402,7 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
               for e in tl.events if e.kind in ("spawn", "pop")]
     text_rgb = style.rgb("accent") if dark else style.rgb("text_color")
     pops = [(e.t, ax0 + e.x * (ax1 - ax0), ay0 + e.y * (ay1 - ay0))
-            for e in tl.events if e.kind == "spawn"][:10]
+            for e in tl.events if e.kind == "spawn"][:10] if tl.meta.get("pop_label", "+1") else []
     spawn_i = 0
     accent = style.rgb("accent")
     last_count, last_change = tl.counts[0], -10.0
@@ -322,12 +431,16 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
                 light_ctx.set_operator(cairo.OPERATOR_OVER)
                 # shorter trails when crowded, so the climax stays readable
                 fade = style.trail_fade + (0.45 - style.trail_fade) * inten ** 1.5
+                fade = max(fade, tl.meta.get("trail_fade_min", 0.0))   # big objects: short trails
                 light_ctx.set_source_rgba(0, 0, 0, fade)
                 light_ctx.paint()
                 if style.ripple:
                     draw_ripples(light_ctx, ripples, t, pal, light=False, k=k)
                 draw_portals(light_ctx, portals, accent, arena, k, t, light=False)
-                draw_streaks(light_ctx, rows, prev, pal, max_jump)
+                if tl.trail_decor:
+                    tl.trail_decor(light_ctx, f, t, False, k)
+                draw_streaks(light_ctx, rows, prev, pal, max_jump,
+                             {"bubble": 0.22, "square": 0.55}.get(style.shape, 0.8))
                 draw_objects(light_ctx, rows, style, pal, part="body")
                 light_surf.flush()
                 np.copyto(frame, bg)
@@ -337,7 +450,7 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
                     # sigma is in quarter-resolution pixels (x4 on screen)
                     sm = cv2.GaussianBlur(sm, (0, 0), style.glow_sigma)
                     big = cv2.resize(sm, (w, h), interpolation=cv2.INTER_LINEAR)
-                    boost = style.glow * (1.0 - 0.6 * inten)
+                    boost = style.glow * (1.0 - 0.6 * inten) * tl.meta.get("glow_scale", 1.0)
                     cv2.add(frame, cv2.convertScaleAbs(big, alpha=boost), dst=frame)
                 frame_surf.mark_dirty()
                 if tl.arena:
@@ -355,6 +468,8 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
                 draw_portals(frame_ctx, portals, accent, arena, k, t, light=True)
                 if tl.decor:
                     tl.decor(frame_ctx, f, t, True, k)
+                if tl.trail_decor:
+                    tl.trail_decor(frame_ctx, f, t, True, k)
                 draw_objects(frame_ctx, rows, style, pal)
 
             draw_overlay(frame_ctx, tl, f, style, hook, pulse, pops)
