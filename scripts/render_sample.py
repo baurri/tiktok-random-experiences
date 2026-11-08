@@ -21,12 +21,12 @@ def main() -> None:
     ap.add_argument("--style", choices=sorted(STYLES), default="cyberpunk")
     ap.add_argument("--mechanic", default="multiply")
     ap.add_argument("--seed", type=int, default=None)
-    ap.add_argument("--duration", type=float, default=60)
+    ap.add_argument("--duration", type=float, default=66, help="62-90 s (monetizable); any value with --preview")
     ap.add_argument("--preview", action="store_true", help="540x960, ultrafast")
     ap.add_argument("--out", default="output/samples")
     a = ap.parse_args()
     seed = a.seed if a.seed is not None else random.randrange(1_000_000)
-    kw = dict(width=540, height=960, preset="ultrafast") if a.preview else {}
+    kw = dict(width=540, height=960, preset="ultrafast", allow_short=True) if a.preview else {}
 
     def progress(f, n):
         print(f"\r  {a.style}: {f * 100 // n:3d}%", end="", flush=True)

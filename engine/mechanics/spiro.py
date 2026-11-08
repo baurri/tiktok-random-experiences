@@ -1,7 +1,7 @@
 """Mechanic: "spirograph".
 
 A small gear rolls inside a big ring; a pen on the gear traces a rosette
-that only reveals itself at the end (the counter shows % drawn). Rule shown
+that only reveals itself at the end. Rule shown
 to the viewer: every time the pen reaches a petal tip it rings a note (and
 the inner turns ring softer, lower ones). The figure closes exactly, glows,
 fades, and the empty ring is frame 0 again: a seamless loop.
@@ -91,8 +91,7 @@ def simulate(style: Style, rng: np.random.Generator, *, width: int, height: int,
         last_tip = tips[np.searchsorted(tips, t, side="right") - 1] if t >= tips[0] else -9
         out[0, FLASH] = math.exp(-(t - last_tip) * 8)
         frames.append(out)
-        pct = int(round(100 * prog[i]))
-        counts.append(max(1, pct) if 3.0 <= t < fade_start else 0)
+        counts.append(0)                                  # no counter: the figure is the reveal
         intensity[f] = prog[i]
 
     colors = style.palette_rgb()
@@ -136,4 +135,4 @@ def simulate(style: Style, rng: np.random.Generator, *, width: int, height: int,
                     meta={"mechanic": "spiro", "lanes": lanes, "harmony": "static",
                           "goal": "a figura se completar", "rule": "spirograph",
                           "petals": p, "turns": q, "pop_label": ""},
-                    arena=(ax0, ay0, ax1, ay1), decor=decor, counter_suffix="%")
+                    arena=(ax0, ay0, ax1, ay1), decor=decor)

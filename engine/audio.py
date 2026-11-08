@@ -428,11 +428,11 @@ def lofi_groove(h: "Harmony", n: int, intensity: np.ndarray, fps: int, stop_t: f
             add(hat, t + beat * 0.62, g * 0.7, 0.6)                # swing
         b += 1
     # vinyl: low hiss + sparse crackles over the whole video
-    hiss = sosfilt(butter(1, [300, 5000], "bandpass", fs=SR, output="sos"), rng.standard_normal(n)) * 0.006
+    hiss = sosfilt(butter(1, [300, 3500], "bandpass", fs=SR, output="sos"), rng.standard_normal(n)) * 0.0012
     out += hiss[:, None]
-    for _ in range(int(n / SR * 6)):
+    for _ in range(int(n / SR * 2)):                                 # sparse, soft crackles
         i = int(rng.integers(0, n - 50))
-        out[i:i + 30] += rng.uniform(-1, 1) * 0.05 * np.exp(-np.arange(30) / 6)[:, None]
+        out[i:i + 30] += rng.uniform(-1, 1) * 0.012 * np.exp(-np.arange(30) / 6)[:, None]
     return out
 
 

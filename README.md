@@ -20,6 +20,8 @@ python -m venv .venv
 
 Os vídeos são gravados em `output/samples/`, junto com um `.json` de metadados. A *seed* reproduz o mesmo vídeo.
 
+**Duração:** de 62 a 90s. O Creator Rewards do TikTok só paga vídeos com mais de 1 minuto, e o motor recusa durações fora dessa faixa (exceto com `--preview`).
+
 ## Arquitetura do motor
 
 | Arquivo | Papel |

@@ -14,9 +14,17 @@ from .render import render_video
 from .styles import STYLES
 
 
+# TikTok Creator Rewards only pays for videos LONGER than one minute; keep a safety margin.
+MIN_DURATION = 62.0
+MAX_DURATION = 90.0
+
+
 def generate_video(style_key: str, mechanic: str, seed: int, duration: float, out_dir: str | Path,
                    width: int = 1080, height: int = 1920, fps: int = 30,
-                   preset: str = "medium", progress=None) -> dict:
+                   preset: str = "medium", progress=None, allow_short: bool = False) -> dict:
+    if not allow_short and not MIN_DURATION <= duration <= MAX_DURATION:
+        raise ValueError(f"duration {duration}s outside the monetizable range "
+                         f"{MIN_DURATION:.0f}-{MAX_DURATION:.0f}s (pass allow_short for drafts)")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     style = STYLES[style_key]
