@@ -92,9 +92,18 @@ def access_token(cfg: dict) -> str:
 
 # ------------------------------------------------------------------ posting
 def _api(cfg: dict, path: str, payload: dict) -> dict:
-    r = requests.post(f"{API}{path}", timeout=60, json=payload,
-                      headers={"Authorization": f"Bearer {access_token(cfg)}",
-                               "Content-Type": "application/json; charset=UTF-8"})
+    # Transient network/DNS hiccups (e.g. getaddrinfo failed) are retried with backoff.
+    # These are JSON API calls made before or after the upload, so retrying never double-posts.
+    for attempt in range(5):
+        try:
+            r = requests.post(f"{API}{path}", timeout=60, json=payload,
+                              headers={"Authorization": f"Bearer {access_token(cfg)}",
+                                       "Content-Type": "application/json; charset=UTF-8"})
+            break
+        except (requests.ConnectionError, requests.Timeout):
+            if attempt == 4:
+                raise
+            time.sleep(3 * (attempt + 1))                 # 3, 6, 9, 12 s
     body = r.json()
     err = body.get("error", {})
     if r.status_code != 200 or err.get("code", "ok") != "ok":
