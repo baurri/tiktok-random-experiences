@@ -274,7 +274,7 @@ function batchForm(info, v) {
   const options = info.privacy_options.map((x) => `<option value="${esc(x)}">${esc(labels[x] || x)}</option>`).join("");
   const toggle = (name, label, unavailable) => `<label class="toggle"><input type="checkbox" name="${name}" ${unavailable ? "disabled" : ""}><span>${label}${unavailable ? " · disabled" : ""}</span></label>`;
   return `<form class="approval-form batch-form" data-video-id="${v.id}">
-    <div class="batch-card-head"><div><strong>${fmtTime(v.scheduled_at)} · ${esc(v.style_name)}</strong><div class="sub">${esc(v.rule_name)} · ${v.duration}s</div></div></div>
+    <div class="batch-card-head"><div><strong>${fmtDay(dayKey(v.scheduled_at)).replace(/<[^>]+>/g, "")} · ${fmtTime(v.scheduled_at)}</strong><div class="sub">${esc(v.style_name)}</div><div class="sub">${esc(v.rule_name)} · ${v.duration}s</div></div></div>
     <video class="batch-preview" src="${v.video_url}" poster="${v.thumb_url}" controls playsinline preload="none"></video>
     <label class="field"><span>Caption</span><textarea name="caption" maxlength="2200" required>${esc(v.caption || "")}</textarea></label>
     <label class="field"><span>Who can watch this video?</span><select name="privacy" required><option value="" selected disabled>Choose…</option>${options}</select></label>
@@ -289,7 +289,7 @@ function batchForm(info, v) {
 
 async function renderBatchDay(info) {
   const day = $("#batch-day").value;
-  const videos = state.videos.filter((v) => dayKey(v.scheduled_at) === day && v.status === "ready" && v.video_url);
+  const videos = state.videos.filter((v) => (day === "week" || dayKey(v.scheduled_at) === day) && v.status === "ready" && v.video_url);
   $("#batch-list").innerHTML = videos.length ? videos.map((v) => batchForm(info, v)).join("") : `<p class="sub">No videos awaiting approval on this day.</p>`;
   updateBatchButton();
 }
@@ -304,7 +304,9 @@ async function openBatch() {
     const info = await r.json();
     dlg._creatorInfo = info;
     const days = [...new Set(state.videos.filter((v) => v.status === "ready" && v.video_url).map((v) => dayKey(v.scheduled_at)))].sort();
-    $("#batch-day").innerHTML = days.map((d) => `<option value="${d}">${fmtDay(d).replace(/<[^>]+>/g, "")}</option>`).join("");
+    const pending = state.videos.filter((v) => v.status === "ready" && v.video_url).length;
+    $("#batch-day").innerHTML = `<option value="week">Whole week · ${pending} post${pending === 1 ? "" : "s"}</option>`
+      + days.map((d) => `<option value="${d}">${fmtDay(d).replace(/<[^>]+>/g, "")}</option>`).join("");
     await renderBatchDay(info);
   } catch (e) { $("#batch-list").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }

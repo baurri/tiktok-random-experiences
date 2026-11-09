@@ -76,7 +76,7 @@ def index():
 
 
 @app.get("/api/timeline")
-def timeline(days_back: int = 7, days_ahead: int = 3):
+def timeline(days_back: int = 7, days_ahead: int = 10):  # covers the whole week to approve
     now = db.now_utc()
     rows = db.query("SELECT * FROM videos WHERE scheduled_at BETWEEN ? AND ? ORDER BY scheduled_at",
                     (db.iso(now - timedelta(days=days_back)), db.iso(now + timedelta(days=days_ahead))))

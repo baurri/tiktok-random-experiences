@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0b12">
   <title>Quiabo Mocassim</title>
-  <link rel="stylesheet" href="/static/style.css?v=5">
+  <link rel="stylesheet" href="/static/style.css?v=6">
 </head>
 <body>
   <header class="top">
@@ -29,7 +29,7 @@
     <button data-f="approved">Approved</button>
     <button data-f="planned">Queued</button>
     <button data-f="problem">Issues</button>
-    <button type="button" id="batch-open">Daily approval</button>
+    <button type="button" id="batch-open">Weekly approval</button>
   </nav>
 
   <main id="timeline" class="timeline" aria-live="polite"></main>
@@ -45,12 +45,12 @@
   </dialog>
 
   <dialog id="batch-modal">
-    <div class="batch-head"><div><h2>Daily approval</h2><p class="sub">Review each post and tick its consent box. Only ticked posts are approved; the others stay waiting.</p></div><button class="close" id="batch-close" aria-label="Close">✕</button></div>
-    <div class="batch-toolbar"><label>Day <select id="batch-day"></select></label></div>
+    <div class="batch-head"><div><h2>Weekly approval</h2><p class="sub">Review each post and tick its consent box. Only ticked posts are approved; the others stay waiting.</p></div><button class="close" id="batch-close" aria-label="Close">✕</button></div>
+    <div class="batch-toolbar"><label>Show <select id="batch-day"></select></label></div>
     <div id="batch-list" class="batch-list"></div>
     <div class="batch-footer"><div class="err hidden" id="batch-error"></div><button class="primary" id="batch-submit">Approve selected posts</button></div>
   </dialog>
 
-  <script src="/static/app.js?v=5"></script>
+  <script src="/static/app.js?v=6"></script>
 </body>
 </html>
