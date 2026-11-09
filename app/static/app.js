@@ -263,7 +263,8 @@ function batchForm(info, v) {
   const options = info.privacy_options.map((x) => `<option value="${esc(x)}">${esc(labels[x] || x)}</option>`).join("");
   const toggle = (name, label, unavailable) => `<label class="toggle"><input type="checkbox" name="${name}" ${unavailable ? "disabled" : ""}><span>${label}${unavailable ? " · disabled" : ""}</span></label>`;
   return `<form class="approval-form batch-form" data-video-id="${v.id}">
-    <div class="batch-card-head"><img src="${v.thumb_url}" alt=""><div><strong>${fmtTime(v.scheduled_at)} · ${esc(v.style_name)}</strong><div class="sub">${esc(v.rule_name)} · ${v.duration}s</div></div></div>
+    <div class="batch-card-head"><div><strong>${fmtTime(v.scheduled_at)} · ${esc(v.style_name)}</strong><div class="sub">${esc(v.rule_name)} · ${v.duration}s</div></div></div>
+    <video class="batch-preview" src="${v.video_url}" poster="${v.thumb_url}" controls playsinline preload="none"></video>
     <label class="field"><span>Caption</span><textarea name="caption" maxlength="2200" required>${esc(v.caption || "")}</textarea></label>
     <label class="field"><span>Who can watch this video?</span><select name="privacy" required><option value="" selected disabled>Choose…</option>${options}</select></label>
     <fieldset><legend>Allow users to · tick manually to allow</legend>${toggle("allow_comment", "Comment", info.comment_disabled)}${toggle("allow_duet", "Duet", info.duet_disabled)}${toggle("allow_stitch", "Stitch", info.stitch_disabled)}</fieldset>
@@ -279,6 +280,7 @@ async function renderBatchDay(info) {
   const day = $("#batch-day").value;
   const videos = state.videos.filter((v) => dayKey(v.scheduled_at) === day && v.status === "ready" && v.video_url);
   $("#batch-list").innerHTML = videos.length ? videos.map((v) => batchForm(info, v)).join("") : `<p class="sub">No videos awaiting approval on this day.</p>`;
+  updateBatchButton();
 }
 
 async function openBatch() {
@@ -307,11 +309,28 @@ function payloadFromForm(form) {
   };
 }
 
+function selectedBatchForms() {
+  return [...document.querySelectorAll(".batch-form")].filter((f) => f.elements.consent.checked);
+}
+
+function updateBatchButton() {
+  const n = selectedBatchForms().length;
+  const btn = $("#batch-submit");
+  btn.textContent = n ? `Approve ${n} selected post${n > 1 ? "s" : ""}` : "Approve selected posts";
+  btn.disabled = n === 0;
+}
+
 async function submitBatch() {
-  const forms = [...document.querySelectorAll(".batch-form")];
+  // Only the posts the creator reviewed and consented to are approved; the rest stay untouched.
+  const forms = selectedBatchForms();
   const error = $("#batch-error");
   error.classList.add("hidden");
-  if (!forms.length || forms.some((f) => !f.reportValidity())) return;
+  if (!forms.length) {
+    error.textContent = "Tick the consent box on the posts you want to approve.";
+    error.classList.remove("hidden");
+    return;
+  }
+  if (forms.some((f) => !f.reportValidity())) return;
   $("#batch-submit").disabled = true;
   for (const form of forms) {
     const r = await fetch(`/api/videos/${form.dataset.videoId}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payloadFromForm(form)) });
@@ -363,6 +382,7 @@ document.addEventListener("submit", (e) => { if (e.target.id === "approval-form"
 document.addEventListener("change", (e) => {
   const form = e.target.closest(".approval-form");
   if (form && ["commercial", "brand_content", "brand_organic", "privacy"].includes(e.target.name)) updateCommercial(form);
+  if (form && form.classList.contains("batch-form") && e.target.name === "consent") updateBatchButton();
 });
 $("#close").addEventListener("click", () => $("#modal").close());
 $("#modal").addEventListener("close", () => { $("#player").pause(); state.openId = null; });
@@ -377,6 +397,12 @@ $("#filters").addEventListener("click", (e) => {
 $("#jump").addEventListener("click", () => document.getElementById("now")?.scrollIntoView({ behavior: "smooth", block: "center" }));
 $("#batch-open").addEventListener("click", openBatch);
 $("#batch-close").addEventListener("click", () => $("#batch-modal").close());
+$("#batch-modal").addEventListener("close", () => document.querySelectorAll(".batch-preview").forEach((p) => p.pause()));
+// one preview at a time
+document.addEventListener("play", (e) => {
+  if (!e.target.classList?.contains("batch-preview")) return;
+  document.querySelectorAll(".batch-preview").forEach((p) => { if (p !== e.target) p.pause(); });
+}, true);
 $("#batch-day").addEventListener("change", () => renderBatchDay($("#batch-modal")._creatorInfo));
 $("#batch-submit").addEventListener("click", submitBatch);
 window.addEventListener("scroll", () => {
