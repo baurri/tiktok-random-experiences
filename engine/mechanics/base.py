@@ -18,9 +18,9 @@ N_COLS = 6
 
 
 def safe_arena(width: int, height: int) -> tuple[float, float, float, float]:
-    """Area clear of TikTok's UI: counter on top, caption at the bottom, buttons on the right."""
+    """Area clear of TikTok's UI: top tabs, caption at the bottom (no on-screen counter anymore)."""
     sx, sy = width / 1080, height / 1920
-    return (70 * sx, 420 * sy, width - 70 * sx, height - 330 * sy)
+    return (60 * sx, 230 * sy, width - 60 * sx, height - 330 * sy)
 
 
 @dataclass

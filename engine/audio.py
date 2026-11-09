@@ -13,6 +13,7 @@ import math
 
 import numpy as np
 from scipy.io import wavfile
+from scipy.ndimage import maximum_filter1d, minimum_filter1d
 from scipy.signal import butter, fftconvolve, lfilter, sosfilt
 
 from .mechanics.base import Timeline
@@ -290,11 +291,44 @@ def pad(h: Harmony, n: int, intensity_env: np.ndarray, rng: np.random.Generator)
             win[-xf:] = 0.5 + 0.5 * np.cos(np.linspace(0, math.pi, xf))
         out[start:start + length] += tone * win[:, None]
         start += seg
-    level = 0.035 * h.style.pad_level * (0.4 + 0.6 * intensity_env)
+    # The pad is a bed, not the lead: it used to carry ~95% of the energy (60-400 Hz),
+    # which muddied the mix and made phone speakers distort. Keep it low and lean.
+    level = 0.012 * h.style.pad_level * (0.45 + 0.55 * intensity_env)
     out *= level[:, None]
+    out = sosfilt(butter(2, 170, "highpass", fs=SR, output="sos"), out, axis=0)
     if h.style.pad == "saw_pad":                      # tame the buzz
         out = sosfilt(butter(2, 1400, "lowpass", fs=SR, output="sos"), out, axis=0)
     return out
+
+
+def master(mix: np.ndarray) -> np.ndarray:
+    """Clean master: EQ, gentle RMS compression, loudness target, peak ceiling.
+    (Replaces a tanh soft-clipper that squashed the mix and added intermodulation hiss.)"""
+    mix = sosfilt(butter(2, 45, "highpass", fs=SR, output="sos"), mix, axis=0)
+    mix = sosfilt(butter(2, 15000, "lowpass", fs=SR, output="sos"), mix, axis=0)
+    mono_sq = (mix ** 2).mean(axis=1)
+    a = math.exp(-1.0 / (0.08 * SR))                       # 80 ms RMS detector
+    env = np.sqrt(lfilter([1 - a], [1, -a], mono_sq)) + 1e-9
+    env_db = 20 * np.log10(env)
+    thr_db = np.percentile(env_db[env_db > -70], 75) + 3  # only the loudest moments
+    gain_db = np.minimum(0.0, (thr_db - env_db) * (1 - 1 / 2.5))
+    g = math.exp(-1.0 / (0.05 * SR))                       # smooth gain changes (no pumping)
+    gain = 10 ** (lfilter([1 - g], [1, -g], gain_db) / 20)
+    mix = mix * gain[:, None]
+    rms = math.sqrt(float((mix ** 2).mean())) or 1.0
+    mix *= 10 ** (-18 / 20) / rms                          # comfortable loudness
+    # Look-ahead peak limiter. AAC encoding overshoots sample peaks (we measured
+    # true peaks of 1.14 after encoding = audible crackle), so the ceiling sits at
+    # -3 dBFS and only the rare transients are turned down, not the whole track.
+    ceiling = 10 ** (-3 / 20)
+    look = int(0.005 * SR)
+    peak_env = maximum_filter1d(np.abs(mix).max(axis=1), size=2 * look + 1)
+    g = np.minimum(1.0, ceiling / np.maximum(peak_env, 1e-9))
+    g = minimum_filter1d(g, size=2 * look + 1)             # start reducing before the peak
+    rel = math.exp(-1.0 / (0.08 * SR))
+    g = np.minimum(g, lfilter([1 - rel], [1, -rel], g))    # smooth release, never above target
+    mix *= g[:, None]
+    return np.clip(mix, -ceiling, ceiling)
 
 
 # ----------------------------------------------------------------- groove
@@ -368,10 +402,10 @@ def groove(h: "Harmony", n: int, intensity: np.ndarray, fps: int, stop_t: float,
             m = root + (12 if pos16 in (6, 14) else 0)
             if m not in bass_cache:
                 bass_cache[m] = _bass(mtof(m))
-            add(bass_cache[m], t, 0.20 * (0.6 + 0.4 * inten))
+            add(bass_cache[m], t, 0.085 * (0.6 + 0.4 * inten))
         g_kick = 0.45 + 0.55 * _gate(inten, 0.10)          # soft pulse from the first second
         if pos16 % 4 == 0 and g_kick > 0:
-            add(kick, t, 0.55 * g_kick)
+            add(kick, t, 0.26 * g_kick)
             i0 = int(t * SR)
             i1 = min(n, i0 + len(duck))
             pump[i0:i1] = np.minimum(pump[i0:i1], 1 - (1 - duck[: i1 - i0]) * g_kick)
@@ -388,7 +422,7 @@ def groove(h: "Harmony", n: int, intensity: np.ndarray, fps: int, stop_t: float,
             arp_i += 1
             if m not in blip_cache:
                 blip_cache[m] = _blip(mtof(m))
-            add(blip_cache[m], t, 0.07 * g_arp, 0.5 + 0.35 * math.sin(arp_i * 0.7))
+            add(blip_cache[m], t, 0.09 * g_arp, 0.5 + 0.35 * math.sin(arp_i * 0.7))
         s += 1
     return out, pump
 
@@ -419,7 +453,7 @@ def lofi_groove(h: "Harmony", n: int, intensity: np.ndarray, fps: int, stop_t: f
         inten = float(intensity[min(len(intensity) - 1, int(t * fps))])
         pos = b % 4
         if pos in (0, 2) or (pos == 1 and b % 8 == 5):
-            add(kick, t, 0.42)
+            add(kick, t, 0.22)
         if pos in (1, 3):
             add(rim, t + rng.normal(0, 0.006), 0.22, 0.55)
         if inten > 0.15:
@@ -552,9 +586,7 @@ def synthesize(tl: Timeline, style: Style, rng: np.random.Generator, out_path: s
     if bed is not None:
         mix += bed                                       # rhythm stays dry and punchy
 
-    mix = sosfilt(butter(2, 35, "highpass", fs=SR, output="sos"), mix, axis=0)
-    peak = np.max(np.abs(mix)) or 1.0
-    mix = np.tanh(mix / peak * 1.2) / math.tanh(1.2) * 0.9
+    mix = master(mix)
     fade = int(0.02 * SR)
     mix[:fade] *= np.linspace(0, 1, fade)[:, None]
     mix = mix[: int(tl.duration * SR)]

@@ -186,7 +186,10 @@ def simulate(style: Style, rng: np.random.Generator, *, width: int, height: int,
                     target = _quietest_spot(inc, p["L"], p["len"], r)
                 acc = 36.0 * (target - p["c"]) - 12.0 * p["v"]     # critically damped spring
                 p["v"] = float(np.clip(p["v"] + acc / fps, -vmax, vmax))  # calm, readable motion
-                p["c"] = float(np.clip(p["c"] + p["v"] / fps, r, p["len"] - r))
+                # the whole portal stays on its own wall, clear of the corners: a ball
+                # bouncing off the side wall in a corner must never graze a portal
+                edge = min(p["L"] + 2.5 * r, p["len"] / 2)
+                p["c"] = float(np.clip(p["c"] + p["v"] / fps, edge, p["len"] - edge))
                 want_open = 0.0 if (sealed or t < portals_open_t or err < -0.3) else 1.0
                 p["open"] += (want_open - p["open"]) * 0.18
                 if p["open"] < 0.02:

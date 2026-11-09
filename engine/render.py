@@ -255,6 +255,11 @@ def _draw_sun(ctx: cairo.Context, style: Style, w: int, h: int, pal, perspective
         ctx.stroke()
 
 
+def _tint(r: float, g: float, b: float, amount: float = 0.6) -> tuple[float, float, float]:
+    """Highlight in the object's own hue (lighter), never a foreign pure white."""
+    return r + (1 - r) * amount, g + (1 - g) * amount, b + (1 - b) * amount
+
+
 # ----------------------------------------------------------------- shapes
 def draw_streaks(ctx: cairo.Context, rows: np.ndarray, prev: np.ndarray | None,
                  pal: list[tuple[float, float, float]], max_jump: float, alpha: float = 0.8) -> None:
@@ -296,7 +301,7 @@ def draw_objects(ctx: cairo.Context, rows: np.ndarray, style: Style,
                 ctx.arc(x, y, rr, 0, TAU)
                 ctx.fill()
             if core:
-                ctx.set_source_rgba(1, 1, 1, a * (0.55 + 0.45 * fl))
+                ctx.set_source_rgba(*_tint(cr, cg, cb), a * (0.55 + 0.45 * fl))
                 ctx.arc(x, y, rr * 0.45, 0, TAU)
                 ctx.fill()
         elif style.shape == "ring":
@@ -315,7 +320,7 @@ def draw_objects(ctx: cairo.Context, rows: np.ndarray, style: Style,
                 ctx.rectangle(round(x - rr), round(y - rr), round(2 * rr), round(2 * rr))
                 ctx.fill()
             if core:
-                ctx.set_source_rgba(1, 1, 1, a * (0.35 + 0.5 * fl))
+                ctx.set_source_rgba(*_tint(cr, cg, cb), a * (0.35 + 0.5 * fl))
                 q = rr * 0.45
                 ctx.rectangle(round(x - rr + q * 0.4), round(y - rr + q * 0.4), round(q), round(q))
                 ctx.fill()
@@ -330,7 +335,7 @@ def draw_objects(ctx: cairo.Context, rows: np.ndarray, style: Style,
                 ctx.stroke()
             if core:
                 ctx.set_line_width(max(1.5, rr * 0.14))
-                ctx.set_source_rgba(1, 1, 1, a * (0.55 + 0.4 * fl))
+                ctx.set_source_rgba(*_tint(cr, cg, cb), a * (0.55 + 0.4 * fl))
                 ctx.arc(x, y, rr * 0.68, math.pi * 1.1, math.pi * 1.45)
                 ctx.stroke()
         elif body:  # dot
@@ -401,9 +406,14 @@ def draw_ripples(ctx: cairo.Context, ripples: list[tuple[float, float, float, in
 
 
 # ------------------------------------------------------------------- text
+def _font_for(text: str, style: Style) -> str:
+    """Style fonts have no Hangul: Korean hooks use Malgun Gothic (ships with Windows)."""
+    return "Malgun Gothic" if any("가" <= c <= "힣" for c in text) else style.font
+
+
 def _text_centered(ctx: cairo.Context, text: str, cx: float, y: float, size: float,
                    style: Style, alpha: float, bold: bool = True) -> None:
-    ctx.select_font_face(style.font, cairo.FONT_SLANT_NORMAL,
+    ctx.select_font_face(_font_for(text, style), cairo.FONT_SLANT_NORMAL,
                          cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
     ctx.set_font_size(size)
     ext = ctx.text_extents(text)
@@ -429,36 +439,24 @@ def draw_overlay(ctx: cairo.Context, tl: Timeline, f: int, style: Style, hook: s
     if t < 3.4:
         a = min(1.0, t / 0.25) * (1.0 if t < 2.9 else max(0.0, (3.4 - t) / 0.5))
         lines = []
-        for raw in hook.split("\n"):                 # word-wrap long lines (~20 chars)
+        limit = 11 if _font_for(hook, style) == "Malgun Gothic" else 20   # Hangul glyphs are wider
+        for raw in hook.split("\n"):                 # word-wrap long lines
             cur = ""
             for word in raw.split():
-                if cur and len(cur) + 1 + len(word) > 20:
+                if cur and len(cur) + 1 + len(word) > limit:
                     lines.append(cur)
                     cur = word
                 else:
                     cur = f"{cur} {word}".strip()
             lines.append(cur)
         size = 88 * k
-        ctx.select_font_face(style.font, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        ctx.select_font_face(_font_for(hook, style), cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         ctx.set_font_size(size)
         widest = max(ctx.text_extents(line).width for line in lines)
         size *= min(1.0, 0.84 * w / max(1.0, widest))          # auto-fit long lines
         for i, line in enumerate(lines):
             _text_centered(ctx, line, w / 2, h * 0.30 + i * size * 1.12, size, style, a)
-    # live counter, kept inside TikTok's safe area
-    count = tl.counts[f]
-    if count > 0 and t >= 3.0:
-        a = 0.92 * min(1.0, (t - 3.0) / 0.4)
-        _text_centered(ctx, f"{count}{tl.counter_suffix}", w / 2, 300 * k, 96 * k * (1 + 0.35 * pulse),
-                       style, a)
-    # "+1" where a split happens (only the first ones: they teach the rule)
-    for (t0, x, y) in pops:
-        u = (t - t0) / 0.9
-        if 0 <= u <= 1:
-            px = min(max(x, 90 * k), w - 90 * k)
-            py = min(max(y, 160 * k), h - 120 * k) - 60 * k * u
-            _text_centered(ctx, tl.meta.get("pop_label", "+1"), px, py,
-                           64 * k * (1 + 0.3 * (1 - u) ** 3), style, (1 - u) ** 1.5)
+    # No numbers on screen (counters, %, "+1"): the animation alone carries the story.
 
 
 # --------------------------------------------------------------- pipeline
