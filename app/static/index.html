@@ -25,9 +25,11 @@
   <nav class="filters" id="filters" aria-label="Filtrar por status">
     <button data-f="all" class="on">Tudo</button>
     <button data-f="posted">Postados</button>
-    <button data-f="ready">Prontos</button>
+    <button data-f="ready">Para aprovar</button>
+    <button data-f="approved">Aprovados</button>
     <button data-f="planned">Na fila</button>
     <button data-f="problem">Problemas</button>
+    <button type="button" id="batch-open">Aprovar em lote</button>
   </nav>
 
   <main id="timeline" class="timeline" aria-live="polite"></main>
@@ -40,6 +42,13 @@
       <div class="details" id="details"></div>
     </div>
     <button class="close" id="close" aria-label="Fechar">✕</button>
+  </dialog>
+
+  <dialog id="batch-modal">
+    <div class="batch-head"><div><h2>Aprovação diária</h2><p class="sub">Revise e preencha cada publicação separadamente.</p></div><button class="close" id="batch-close" aria-label="Fechar">✕</button></div>
+    <div class="batch-toolbar"><label>Dia <select id="batch-day"></select></label></div>
+    <div id="batch-list" class="batch-list"></div>
+    <div class="batch-footer"><div class="err hidden" id="batch-error"></div><button class="primary" id="batch-submit">Aprovar todos os cards completos</button></div>
   </dialog>
 
   <script src="/static/app.js"></script>

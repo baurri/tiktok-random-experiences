@@ -2,7 +2,7 @@
 
 Two threads so a long render never delays a post:
 - render thread: earliest planned video inside the render window -> mp4 + thumbnail
-- post thread: ready videos whose time has come -> TikTok (or needs_auth)
+- post thread: approved videos whose time has come -> TikTok (or needs_auth)
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def render_one(row: dict) -> None:
         video = Path(meta["video"])
         thumb = THUMBS / f"{video.stem}.jpg"
         thumbnail(video, thumb, row["duration"] * 0.55)
-        caption = make_caption(meta["hook"], row["style"], row["mechanic"], row["seed"])
+        caption = make_caption(meta["hook"], row["style"], row["mechanic"], row["seed"], meta.get("lang", "pt"))
         db.update(vid, status="ready", video_path=video.name, thumb_path=thumb.name, hook=meta["hook"],
                   caption=caption, meta_json=json.dumps(meta, ensure_ascii=False),
                   render_seconds=round(time.perf_counter() - t0, 1), rendered_at=db.iso(db.now_utc()))
@@ -82,9 +82,12 @@ def post_loop() -> None:
             cfg = load()
             now = db.now_utc()
             grace = timedelta(hours=cfg["late_post_grace_hours"])
-            due = db.query("SELECT * FROM videos WHERE status IN ('ready', 'needs_auth', 'planned') "
+            due = db.query("SELECT * FROM videos WHERE status IN ('approved', 'needs_auth', 'planned') "
                            "AND scheduled_at <= ? ORDER BY scheduled_at", (db.iso(now),))
             for row in due:
+                if row["status"] == "approved" and row.get("consent_version") != db.CONSENT_VERSION:
+                    db.update(row["id"], status="ready", error="revise e aprove novamente com o fluxo atual")
+                    continue
                 late = now - datetime.fromisoformat(row["scheduled_at"])
                 if late > grace:
                     db.update(row["id"], status="missed",
@@ -92,13 +95,25 @@ def post_loop() -> None:
                     continue
                 if row["status"] == "planned":
                     continue                       # still waiting for its render
+                if row["status"] == "needs_auth" and not row.get("approved_at"):
+                    db.update(row["id"], status="ready", error=None)
+                    continue
                 if not tiktok.is_connected(cfg):
                     if row["status"] != "needs_auth":
                         db.update(row["id"], status="needs_auth", error="TikTok não conectado")
                     continue
                 db.update(row["id"], status="posting", error=None)
                 try:
-                    result = tiktok.post_video(cfg, VIDEOS / row["video_path"], row["caption"] or "")
+                    result = tiktok.post_video(
+                        cfg, VIDEOS / row["video_path"], row["caption"] or "",
+                        privacy=row["privacy"],
+                        disable_comment=bool(row["disable_comment"]),
+                        disable_duet=bool(row["disable_duet"]),
+                        disable_stitch=bool(row["disable_stitch"]),
+                        brand_content=bool(row["brand_content_toggle"]),
+                        brand_organic=bool(row["brand_organic_toggle"]),
+                        is_aigc=bool(row["is_aigc"]),
+                    )
                     db.update(row["id"], status="posted", posted_at=db.iso(db.now_utc()),
                               publish_id=result.get("publish_id"), privacy=result.get("privacy"))
                 except Exception as exc:

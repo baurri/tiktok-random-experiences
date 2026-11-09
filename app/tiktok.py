@@ -10,7 +10,6 @@ developer app credentials first.
 """
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import secrets
@@ -50,7 +49,9 @@ def is_connected(cfg: dict) -> bool:
 
 def pkce_pair() -> tuple[str, str]:
     verifier = secrets.token_urlsafe(64)[:96]
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    # TikTok Desktop Login Kit expects the SHA-256 digest as lowercase hex,
+    # rather than the base64url encoding used by RFC 7636's usual S256 flow.
+    challenge = hashlib.sha256(verifier.encode()).hexdigest()
     return verifier, challenge
 
 
@@ -101,17 +102,26 @@ def _api(cfg: dict, path: str, payload: dict) -> dict:
     return body.get("data", {})
 
 
-def post_video(cfg: dict, video: Path, caption: str) -> dict:
-    info = _api(cfg, "/post/publish/creator_info/query/", {})
-    options = info.get("privacy_level_options") or ["SELF_ONLY"]
-    privacy = cfg.get("tiktok_privacy", "SELF_ONLY")
+def creator_info(cfg: dict) -> dict:
+    return _api(cfg, "/post/publish/creator_info/query/", {})
+
+
+def post_video(cfg: dict, video: Path, caption: str, *, privacy: str,
+               disable_comment: bool, disable_duet: bool, disable_stitch: bool,
+               brand_content: bool, brand_organic: bool, is_aigc: bool) -> dict:
+    info = creator_info(cfg)
+    options = info.get("privacy_level_options") or []
     if privacy not in options:
-        privacy = "SELF_ONLY" if "SELF_ONLY" in options else options[0]
+        raise RuntimeError(f"privacidade '{privacy}' não está disponível para esta conta")
     size = video.stat().st_size
     # files under 64 MB go up as a single chunk (ours are ~10-20 MB)
     data = _api(cfg, "/post/publish/video/init/", {
         "post_info": {"title": caption[:2200], "privacy_level": privacy,
-                      "disable_duet": False, "disable_comment": False, "disable_stitch": False,
+                      "disable_duet": disable_duet, "disable_comment": disable_comment,
+                      "disable_stitch": disable_stitch,
+                      "brand_content_toggle": brand_content,
+                      "brand_organic_toggle": brand_organic,
+                      "is_aigc": is_aigc,
                       "video_cover_timestamp_ms": 1500},
         "source_info": {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": size,
                         "total_chunk_count": 1},

@@ -71,8 +71,20 @@ Enquanto o app não for auditado, o TikTok só aceita posts de **contas privadas
 ```
 O navegador abre o TikTok; **você** entra e autoriza. Ao ver "Pronto!", o painel passa a mostrar "TikTok conectado", sem reiniciar nada.
 
-### 8. Testar
-No painel, abra um vídeo "Pronto" ou "Aguardando TikTok" e clique em **Postar agora**. Ele deve aparecer no seu perfil, visível só para você. Se der erro, a mensagem aparece no próprio card.
+### 8. Aprovar e testar
+Todo vídeo renderizado fica em **Aguardando aprovação** e nunca é enviado automaticamente sem essa etapa:
+
+1. abra o vídeo e assista à prévia;
+2. clique em **Revisar e aprovar publicação**;
+3. edite a legenda, escolha a privacidade (não há valor pré-selecionado) e ative manualmente as interações desejadas;
+4. declare conteúdo comercial ou gerado por IA quando aplicável e marque o consentimento de música explícito;
+5. escolha **Aprovar para o horário** ou **Aprovar e postar agora**.
+
+No Sandbox, use `Somente eu`. O vídeo deve aparecer no perfil visível só para você. Se der erro, a mensagem aparece no próprio card.
+
+Uma aprovação vale somente para aquele vídeo. Gerar outro vídeo apaga a aprovação anterior.
+
+Para preparar vários posts, use **Aprovar em lote**, escolha o dia e preencha cada card. Privacidade, interações, declaração comercial e consentimento continuam sendo escolhas individuais; o botão final apenas registra de uma vez os cards já revisados.
 
 ### 9. Ficar público (auditoria)
 No portal: **Content Posting API → Direct Post → Apply for audit**. Depois de aprovado:

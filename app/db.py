@@ -9,10 +9,11 @@ from datetime import datetime, timezone
 
 from .config import DB_PATH, ensure_dirs
 
-# planned -> rendering -> ready -> posting -> posted
-#                     \-> failed        \-> failed | needs_auth | missed
-STATUSES = ("planned", "rendering", "ready", "posting", "posted", "failed", "needs_auth",
-            "missed", "skipped")
+# planned -> rendering -> ready -> approved -> posting -> posted
+#                     \-> failed                    \-> failed | needs_auth | missed
+STATUSES = ("planned", "rendering", "ready", "approved", "posting", "posted", "failed",
+            "needs_auth", "missed", "skipped")
+CONSENT_VERSION = "direct-post-v2"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS videos (
@@ -30,6 +31,14 @@ CREATE TABLE IF NOT EXISTS videos (
     meta_json     TEXT,
     error         TEXT,
     privacy       TEXT,
+    disable_comment INTEGER,
+    disable_duet  INTEGER,
+    disable_stitch INTEGER,
+    brand_content_toggle INTEGER,
+    brand_organic_toggle INTEGER,
+    is_aigc      INTEGER,
+    approved_at   TEXT,
+    consent_version TEXT,
     publish_id    TEXT,
     render_seconds REAL,
     created_at    TEXT NOT NULL,
@@ -67,6 +76,21 @@ def connect():
 def init() -> None:
     with connect() as con:
         con.executescript(SCHEMA)
+        # Additive migration for databases created before per-post approval.
+        columns = {row[1] for row in con.execute("PRAGMA table_info(videos)")}
+        additions = {
+            "disable_comment": "INTEGER",
+            "disable_duet": "INTEGER",
+            "disable_stitch": "INTEGER",
+            "brand_content_toggle": "INTEGER",
+            "brand_organic_toggle": "INTEGER",
+            "is_aigc": "INTEGER",
+            "approved_at": "TEXT",
+            "consent_version": "TEXT",
+        }
+        for name, kind in additions.items():
+            if name not in columns:
+                con.execute(f"ALTER TABLE videos ADD COLUMN {name} {kind}")
 
 
 def insert(**fields) -> int:

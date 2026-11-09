@@ -19,7 +19,7 @@ from engine.styles import STYLES
 from . import db
 from .config import load, tz
 
-OCCUPIED = ("planned", "rendering", "ready", "posting", "posted", "needs_auth")
+OCCUPIED = ("planned", "rendering", "ready", "approved", "posting", "posted", "needs_auth")
 
 
 def valid_pairs() -> list[tuple[str, str]]:

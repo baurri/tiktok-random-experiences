@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from engine.styles import STYLES
 
@@ -23,6 +24,20 @@ RULE_NAMES = {
     "escape": "Fuga dos anéis", "spiro": "Espirógrafo", "chain": "Reação em cadeia",
     "drops": "Gotas no lago",
 }
+
+
+class Approval(BaseModel):
+    caption: str
+    privacy: str
+    disable_comment: bool
+    disable_duet: bool
+    disable_stitch: bool
+    commercial: bool = False
+    brand_content: bool = False
+    brand_organic: bool = False
+    is_aigc: bool = False
+    consent: bool
+    post_now: bool = False
 
 
 @asynccontextmanager
@@ -65,7 +80,7 @@ def timeline(days_back: int = 7, days_ahead: int = 3):
 def status():
     cfg = load()
     counts = {r["status"]: r["n"] for r in db.query("SELECT status, COUNT(*) n FROM videos GROUP BY status")}
-    nxt = db.query("SELECT * FROM videos WHERE status IN ('ready','planned','rendering','needs_auth') "
+    nxt = db.query("SELECT * FROM videos WHERE status IN ('ready','approved','planned','rendering','needs_auth') "
                    "AND scheduled_at >= ? ORDER BY scheduled_at LIMIT 1", (db.iso(db.now_utc()),))
     return {
         "now": db.iso(db.now_utc()),
@@ -94,7 +109,7 @@ def _require(video_id: int) -> dict:
 @app.post("/api/videos/{video_id}/skip")
 def skip(video_id: int):
     row = _require(video_id)
-    if row["status"] not in ("planned", "ready", "needs_auth", "failed"):
+    if row["status"] not in ("planned", "ready", "approved", "needs_auth", "failed"):
         raise HTTPException(409, f"não dá para pular um vídeo '{row['status']}'")
     db.update(video_id, status="skipped")
     planner.ensure_plan()                      # its slot gets a fresh video
@@ -107,14 +122,90 @@ def rerender(video_id: int):
     if row["status"] in ("rendering", "posting", "posted"):
         raise HTTPException(409, f"não dá para re-gerar um vídeo '{row['status']}'")
     db.update(video_id, status="planned", seed=random.randrange(10**9), video_path=None, thumb_path=None,
-              hook=None, caption=None, meta_json=None, error=None)
+              hook=None, caption=None, meta_json=None, error=None, privacy=None,
+              disable_comment=None, disable_duet=None, disable_stitch=None,
+              brand_content_toggle=None, brand_organic_toggle=None, is_aigc=None,
+              approved_at=None, consent_version=None)
     return {"ok": True}
+
+
+@app.get("/api/tiktok/creator-info")
+def creator_info():
+    cfg = load()
+    if not tiktok.is_connected(cfg):
+        raise HTTPException(409, "TikTok não conectado")
+    try:
+        info = tiktok.creator_info(cfg)
+    except Exception as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return {
+        "nickname": info.get("creator_nickname") or "—",
+        "privacy_options": info.get("privacy_level_options") or [],
+        "comment_disabled": bool(info.get("comment_disabled")),
+        "duet_disabled": bool(info.get("duet_disabled")),
+        "stitch_disabled": bool(info.get("stitch_disabled")),
+        "max_duration": info.get("max_video_post_duration_sec"),
+    }
+
+
+@app.post("/api/videos/{video_id}/approve")
+def approve(video_id: int, approval: Approval):
+    row = _require(video_id)
+    if row["status"] not in ("ready", "approved", "needs_auth", "failed") or not row.get("video_path"):
+        raise HTTPException(409, "o vídeo precisa estar pronto")
+    if not approval.consent:
+        raise HTTPException(422, "confirme o consentimento antes de aprovar")
+    if len(approval.caption.encode("utf-16-le")) // 2 > 2200:
+        raise HTTPException(422, "a legenda excede 2.200 caracteres")
+    cfg = load()
+    if not tiktok.is_connected(cfg):
+        raise HTTPException(409, "TikTok não conectado")
+    try:
+        info = tiktok.creator_info(cfg)
+    except Exception as exc:
+        raise HTTPException(502, str(exc)) from exc
+    options = info.get("privacy_level_options") or []
+    if approval.privacy not in options:
+        raise HTTPException(422, "selecione uma privacidade disponível para esta conta")
+    max_duration = info.get("max_video_post_duration_sec")
+    if max_duration and row["duration"] > max_duration:
+        raise HTTPException(422, f"o vídeo excede o limite de {max_duration} segundos desta conta")
+    if approval.commercial and not (approval.brand_content or approval.brand_organic):
+        raise HTTPException(422, "indique se o conteúdo promove sua marca, terceiros ou ambos")
+    if not approval.commercial and (approval.brand_content or approval.brand_organic):
+        raise HTTPException(422, "ative a divulgação de conteúdo comercial")
+    if approval.brand_content and approval.privacy == "SELF_ONLY":
+        raise HTTPException(422, "conteúdo de terceiros não pode usar a privacidade Somente eu")
+    if info.get("comment_disabled") and not approval.disable_comment:
+        raise HTTPException(422, "comentários estão desativados nas configurações da conta")
+    if info.get("duet_disabled") and not approval.disable_duet:
+        raise HTTPException(422, "dueto está desativado nas configurações da conta")
+    if info.get("stitch_disabled") and not approval.disable_stitch:
+        raise HTTPException(422, "stitch está desativado nas configurações da conta")
+    fields = {
+        "status": "approved",
+        "caption": approval.caption,
+        "privacy": approval.privacy,
+        "disable_comment": int(approval.disable_comment),
+        "disable_duet": int(approval.disable_duet),
+        "disable_stitch": int(approval.disable_stitch),
+        "brand_content_toggle": int(approval.brand_content),
+        "brand_organic_toggle": int(approval.brand_organic),
+        "is_aigc": int(approval.is_aigc),
+        "approved_at": db.iso(db.now_utc()),
+        "consent_version": db.CONSENT_VERSION,
+        "error": None,
+    }
+    if approval.post_now:
+        fields["scheduled_at"] = db.iso(db.now_utc())
+    db.update(video_id, **fields)
+    return {"ok": True, "status": "approved"}
 
 
 @app.post("/api/videos/{video_id}/post-now")
 def post_now(video_id: int):
     row = _require(video_id)
-    if row["status"] not in ("ready", "needs_auth"):
-        raise HTTPException(409, "o vídeo precisa estar pronto")
-    db.update(video_id, scheduled_at=db.iso(db.now_utc()), status="ready")
+    if row["status"] != "approved" or not row.get("approved_at"):
+        raise HTTPException(409, "aprove as opções da publicação primeiro")
+    db.update(video_id, scheduled_at=db.iso(db.now_utc()))
     return {"ok": True}

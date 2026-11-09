@@ -1,7 +1,7 @@
 "use strict";
 
 const STATUS = {
-  posted: "Postado", ready: "Pronto", planned: "Na fila", rendering: "Renderizando",
+  posted: "Postado", ready: "Aguardando aprovação", approved: "Aprovado", planned: "Na fila", rendering: "Renderizando",
   posting: "Postando", failed: "Falhou", needs_auth: "Aguardando TikTok", missed: "Perdido",
   skipped: "Pulado",
 };
@@ -111,7 +111,8 @@ function renderHeader() {
         <div class="what">${fmtTime(n.scheduled_at)} · ${esc(n.style_name)} · ${esc(n.rule_name)}</div></div></div>`
     : `<div class="next"><div><div class="label">Próximo post</div><div class="big">—</div></div></div>`;
   const stat = (num, label, cls) => `<div class="card-stat"><div class="n ${cls}">${num || 0}</div><div class="l">${label}</div></div>`;
-  $("#hero").innerHTML = nextHtml + stat(c.posted, "Postados", "s-posted") + stat(c.ready, "Prontos", "s-ready")
+  $("#hero").innerHTML = nextHtml + stat(c.posted, "Postados", "s-posted") + stat(c.ready, "Para aprovar", "s-ready")
+    + stat(c.approved, "Aprovados", "s-approved")
     + stat((c.planned || 0) + (c.rendering || 0), "Na fila", "s-planned")
     + stat((c.failed || 0) + (c.missed || 0) + (c.needs_auth || 0), "Problemas", "s-failed");
   const banner = $("#banner");
@@ -139,9 +140,10 @@ function openModal(id) {
   }
   const m = v.meta || {};
   const when = new Date(v.scheduled_at).toLocaleString("pt-BR", { timeZone: state.tz, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-  const canSkip = ["planned", "ready", "needs_auth", "failed"].includes(v.status);
+  const canSkip = ["planned", "ready", "approved", "needs_auth", "failed"].includes(v.status);
   const canRe = !["rendering", "posting", "posted"].includes(v.status);
-  const canPost = ["ready", "needs_auth"].includes(v.status) && state.status?.tiktok_connected;
+  const canApprove = ["ready", "approved", "needs_auth", "failed"].includes(v.status) && v.video_url && state.status?.tiktok_connected;
+  const canPost = v.status === "approved";
   $("#details").innerHTML = `
     <span class="pill s-${v.status}" style="position:static">${STATUS[v.status] || v.status}</span>
     <h3 style="margin-top:10px">${esc(v.style_name)} · ${esc(v.rule_name)}</h3>
@@ -153,16 +155,176 @@ function openModal(id) {
       <dt>Seed</dt><dd>${v.seed}</dd>
       ${v.render_seconds ? `<dt>Render</dt><dd>${v.render_seconds}s</dd>` : ""}
       ${v.posted_at ? `<dt>Postado</dt><dd>${new Date(v.posted_at).toLocaleString("pt-BR", { timeZone: state.tz })}${v.privacy ? " · " + esc(v.privacy) : ""}</dd>` : ""}
+      ${v.approved_at ? `<dt>Aprovado</dt><dd>${new Date(v.approved_at).toLocaleString("pt-BR", { timeZone: state.tz })} · ${esc(v.privacy)}</dd>` : ""}
       <dt>ID</dt><dd>#${v.id}</dd>
     </dl>
     ${v.error ? `<div class="err">${esc(v.error)}</div>` : ""}
+    ${canApprove ? `<section class="approval" id="approval"><button class="primary" data-act="review">Revisar e aprovar publicação</button></section>` : ""}
     <div class="actions">
-      ${canPost ? `<button class="primary" data-act="post-now">Postar agora</button>` : ""}
+      ${canPost ? `<button data-act="post-now">Postar aprovado agora</button>` : ""}
       ${canRe ? `<button data-act="rerender">Gerar outro vídeo</button>` : ""}
       ${canSkip ? `<button data-act="skip">Pular este horário</button>` : ""}
     </div>`;
   const dlg = $("#modal");
   if (!dlg.open) dlg.showModal();
+}
+
+async function showApproval() {
+  const box = $("#approval");
+  if (!box) return;
+  box.innerHTML = `<p class="sub">Consultando as opções da conta…</p>`;
+  try {
+    const r = await fetch("/api/tiktok/creator-info");
+    if (!r.ok) throw new Error((await r.json()).detail || "Não foi possível consultar o TikTok");
+    const info = await r.json();
+    const labels = {
+      PUBLIC_TO_EVERYONE: "Público para todos",
+      MUTUAL_FOLLOW_FRIENDS: "Amigos que se seguem mutuamente",
+      FOLLOWER_OF_CREATOR: "Seguidores",
+      SELF_ONLY: "Somente eu",
+    };
+    const v = state.videos.find((x) => x.id === state.openId);
+    const options = info.privacy_options.map((x) => `<option value="${esc(x)}">${esc(labels[x] || x)}</option>`).join("");
+    const toggle = (name, label, unavailable) => `<label class="toggle"><input type="checkbox" name="${name}" ${unavailable ? "disabled" : ""}><span>${label}${unavailable ? " · indisponível na conta" : ""}</span></label>`;
+    box.innerHTML = `<form id="approval-form" class="approval-form">
+      <div class="approval-title">Publicar como <strong>@${esc(info.nickname)}</strong></div>
+      <div class="limit-ok">${v.duration}s de ${info.max_duration}s permitidos</div>
+      <label class="field"><span>Legenda</span><textarea name="caption" maxlength="2200" required>${esc(v.caption || "")}</textarea></label>
+      <label class="field"><span>Quem pode assistir?</span><select name="privacy" required><option value="" selected disabled>Escolha a privacidade…</option>${options}</select></label>
+      <fieldset><legend>Interações</legend>
+        ${toggle("allow_comment", "Permitir comentários", info.comment_disabled)}
+        ${toggle("allow_duet", "Permitir dueto", info.duet_disabled)}
+        ${toggle("allow_stitch", "Permitir stitch", info.stitch_disabled)}
+      </fieldset>
+      <label class="toggle"><input type="checkbox" name="commercial"><span>Este conteúdo promove uma marca, produto ou serviço</span></label>
+      <div class="commercial-options hidden">
+        ${toggle("brand_organic", "Sua marca · conteúdo promocional", false)}
+        ${toggle("brand_content", "Conteúdo de terceiros · parceria paga", false)}
+        <p class="sub commercial-note"></p>
+      </div>
+      <label class="toggle aigc"><input type="checkbox" name="is_aigc"><span>Marcar como conteúdo gerado por IA</span></label>
+      <label class="consent"><input type="checkbox" name="consent" required><span>Ao publicar, você concorda com a Confirmação de Uso de Música do TikTok e autoriza o envio deste vídeo.</span></label>
+      <div class="approval-actions"><button type="submit" class="primary" data-post-now="false">Aprovar para o horário</button><button type="submit" data-post-now="true">Aprovar e postar agora</button></div>
+      <div class="err hidden" id="approval-error"></div>
+    </form>`;
+  } catch (e) {
+    box.innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  }
+}
+
+async function submitApproval(e) {
+  e.preventDefault();
+  const submitter = e.submitter;
+  const err = $("#approval-error");
+  const form = e.target;
+  const payload = {
+    caption: form.elements.caption.value,
+    privacy: form.elements.privacy.value,
+    disable_comment: !form.elements.allow_comment.checked,
+    disable_duet: !form.elements.allow_duet.checked,
+    disable_stitch: !form.elements.allow_stitch.checked,
+    commercial: form.elements.commercial.checked,
+    brand_content: form.elements.commercial.checked && form.elements.brand_content.checked,
+    brand_organic: form.elements.commercial.checked && form.elements.brand_organic.checked,
+    is_aigc: form.elements.is_aigc.checked,
+    consent: form.elements.consent.checked,
+    post_now: submitter?.dataset.postNow === "true",
+  };
+  document.querySelectorAll("#approval-form button").forEach((b) => b.disabled = true);
+  const r = await fetch(`/api/videos/${state.openId}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  if (!r.ok) {
+    err.textContent = (await r.json()).detail || "Não foi possível aprovar";
+    err.classList.remove("hidden");
+    document.querySelectorAll("#approval-form button").forEach((b) => b.disabled = false);
+    return;
+  }
+  await refresh();
+  openModal(state.openId);
+}
+
+function updateCommercial(form) {
+  const on = form.elements.commercial.checked;
+  form.querySelector(".commercial-options").classList.toggle("hidden", !on);
+  const branded = form.elements.brand_content.checked;
+  const organic = form.elements.brand_organic.checked;
+  const privateOption = [...form.elements.privacy.options].find((o) => o.value === "SELF_ONLY");
+  if (privateOption) privateOption.disabled = on && branded;
+  if (on && branded && form.elements.privacy.value === "SELF_ONLY") form.elements.privacy.value = "";
+  const note = form.querySelector(".commercial-note");
+  note.textContent = branded ? "O vídeo será identificado como parceria paga." : organic ? "O vídeo será identificado como conteúdo promocional." : "Selecione ao menos uma opção comercial.";
+  const consent = form.querySelector(".consent span");
+  consent.textContent = on && branded
+    ? "Ao publicar, você concorda com a Política de Conteúdo de Marca e a Confirmação de Uso de Música do TikTok, e autoriza o envio deste vídeo."
+    : "Ao publicar, você concorda com a Confirmação de Uso de Música do TikTok e autoriza o envio deste vídeo.";
+}
+
+function batchForm(info, v) {
+  const labels = { PUBLIC_TO_EVERYONE: "Público para todos", MUTUAL_FOLLOW_FRIENDS: "Amigos mútuos", FOLLOWER_OF_CREATOR: "Seguidores", SELF_ONLY: "Somente eu" };
+  const options = info.privacy_options.map((x) => `<option value="${esc(x)}">${esc(labels[x] || x)}</option>`).join("");
+  const toggle = (name, label, unavailable) => `<label class="toggle"><input type="checkbox" name="${name}" ${unavailable ? "disabled" : ""}><span>${label}${unavailable ? " · indisponível" : ""}</span></label>`;
+  return `<form class="approval-form batch-form" data-video-id="${v.id}">
+    <div class="batch-card-head"><img src="${v.thumb_url}" alt=""><div><strong>${fmtTime(v.scheduled_at)} · ${esc(v.style_name)}</strong><div class="sub">${esc(v.rule_name)} · ${v.duration}s</div></div></div>
+    <label class="field"><span>Legenda</span><textarea name="caption" maxlength="2200" required>${esc(v.caption || "")}</textarea></label>
+    <label class="field"><span>Quem pode assistir?</span><select name="privacy" required><option value="" selected disabled>Escolha…</option>${options}</select></label>
+    <fieldset><legend>Interações · marque manualmente se quiser permitir</legend>${toggle("allow_comment", "Comentários", info.comment_disabled)}${toggle("allow_duet", "Dueto", info.duet_disabled)}${toggle("allow_stitch", "Stitch", info.stitch_disabled)}</fieldset>
+    <label class="toggle"><input type="checkbox" name="commercial"><span>Conteúdo comercial</span></label>
+    <div class="commercial-options hidden">${toggle("brand_organic", "Sua marca", false)}${toggle("brand_content", "Conteúdo de terceiros", false)}<p class="sub commercial-note"></p></div>
+    <label class="toggle aigc"><input type="checkbox" name="is_aigc"><span>Conteúdo gerado por IA</span></label>
+    <label class="consent"><input type="checkbox" name="consent" required><span>Ao publicar, você concorda com a Confirmação de Uso de Música do TikTok e autoriza o envio deste vídeo.</span></label>
+    <div class="err hidden form-error"></div>
+  </form>`;
+}
+
+async function renderBatchDay(info) {
+  const day = $("#batch-day").value;
+  const videos = state.videos.filter((v) => dayKey(v.scheduled_at) === day && v.status === "ready" && v.video_url);
+  $("#batch-list").innerHTML = videos.length ? videos.map((v) => batchForm(info, v)).join("") : `<p class="sub">Nenhum vídeo aguardando aprovação neste dia.</p>`;
+}
+
+async function openBatch() {
+  const dlg = $("#batch-modal");
+  $("#batch-list").innerHTML = `<p class="sub">Consultando a conta e os vídeos…</p>`;
+  dlg.showModal();
+  try {
+    const r = await fetch("/api/tiktok/creator-info");
+    if (!r.ok) throw new Error((await r.json()).detail || "Não foi possível consultar o TikTok");
+    const info = await r.json();
+    dlg._creatorInfo = info;
+    const days = [...new Set(state.videos.filter((v) => v.status === "ready" && v.video_url).map((v) => dayKey(v.scheduled_at)))].sort();
+    $("#batch-day").innerHTML = days.map((d) => `<option value="${d}">${fmtDay(d).replace(/<[^>]+>/g, "")}</option>`).join("");
+    await renderBatchDay(info);
+  } catch (e) { $("#batch-list").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+function payloadFromForm(form) {
+  return {
+    caption: form.elements.caption.value, privacy: form.elements.privacy.value,
+    disable_comment: !form.elements.allow_comment.checked, disable_duet: !form.elements.allow_duet.checked,
+    disable_stitch: !form.elements.allow_stitch.checked, commercial: form.elements.commercial.checked,
+    brand_content: form.elements.commercial.checked && form.elements.brand_content.checked,
+    brand_organic: form.elements.commercial.checked && form.elements.brand_organic.checked,
+    is_aigc: form.elements.is_aigc.checked, consent: form.elements.consent.checked, post_now: false,
+  };
+}
+
+async function submitBatch() {
+  const forms = [...document.querySelectorAll(".batch-form")];
+  const error = $("#batch-error");
+  error.classList.add("hidden");
+  if (!forms.length || forms.some((f) => !f.reportValidity())) return;
+  $("#batch-submit").disabled = true;
+  for (const form of forms) {
+    const r = await fetch(`/api/videos/${form.dataset.videoId}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payloadFromForm(form)) });
+    if (!r.ok) {
+      const msg = (await r.json()).detail || "Não foi possível aprovar";
+      const formError = form.querySelector(".form-error"); formError.textContent = msg; formError.classList.remove("hidden");
+      error.textContent = `A aprovação parou no vídeo #${form.dataset.videoId}. Os anteriores permaneceram aprovados.`; error.classList.remove("hidden");
+      $("#batch-submit").disabled = false;
+      return;
+    }
+  }
+  await refresh();
+  $("#batch-modal").close();
 }
 
 async function act(name) {
@@ -192,7 +354,15 @@ document.addEventListener("click", (e) => {
   const v = e.target.closest("[data-id]");
   if (v && !e.target.closest("dialog")) { openModal(Number(v.dataset.id)); return; }
   const a = e.target.closest("[data-act]");
-  if (a) act(a.dataset.act);
+  if (a) {
+    if (a.dataset.act === "review") showApproval();
+    else act(a.dataset.act);
+  }
+});
+document.addEventListener("submit", (e) => { if (e.target.id === "approval-form") submitApproval(e); });
+document.addEventListener("change", (e) => {
+  const form = e.target.closest(".approval-form");
+  if (form && ["commercial", "brand_content", "brand_organic", "privacy"].includes(e.target.name)) updateCommercial(form);
 });
 $("#close").addEventListener("click", () => $("#modal").close());
 $("#modal").addEventListener("close", () => { $("#player").pause(); state.openId = null; });
@@ -205,6 +375,10 @@ $("#filters").addEventListener("click", (e) => {
   renderTimeline();
 });
 $("#jump").addEventListener("click", () => document.getElementById("now")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+$("#batch-open").addEventListener("click", openBatch);
+$("#batch-close").addEventListener("click", () => $("#batch-modal").close());
+$("#batch-day").addEventListener("change", () => renderBatchDay($("#batch-modal")._creatorInfo));
+$("#batch-submit").addEventListener("click", submitBatch);
 window.addEventListener("scroll", () => {
   const n = document.getElementById("now");
   if (!n) return;

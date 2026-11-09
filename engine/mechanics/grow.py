@@ -3,9 +3,8 @@
 A small ball falls inside a big circle under gravity. Rule shown to the
 viewer: EVERY bounce on the circle makes it grow (and plays a note). As it
 grows there is less room, so bounces come faster and faster: a natural
-crescendo. The counter shows how full the circle is (%). At 100% it bursts,
-the circle stays empty for a beat, and frame 0 (a tiny ball appearing)
-closes the loop.
+crescendo. Near full size it bursts, the circle stays empty for a beat, and
+frame 0 (a tiny ball appearing) closes the loop.
 
 Pacing never touches the rule: the growth per bounce is tuned by binary
 search on the deterministic simulation so the burst lands near the end.
@@ -122,8 +121,9 @@ def simulate(style: Style, rng: np.random.Generator, *, width: int, height: int,
         out[0, COLOR] = color_i
         out[0, FLASH] = fl
         frames.append(out)
-        pct = int(round(100 * (r - r0) / (rc * 0.94 - r0)))
-        counts.append(0 if (bt is not None and t >= bt + 0.6) else max(1, min(100, pct)) if t >= 3 else 0)
+        # Growth is already clear from the animation itself. Keep the generic
+        # top counter disabled so it does not compete with the focal motion.
+        counts.append(0)
         intensity[f] = r / rc
     flash_ring = np.array([s[3] for s in states])
     contact = np.array([s[4] for s in states])
@@ -159,4 +159,4 @@ def simulate(style: Style, rng: np.random.Generator, *, width: int, height: int,
                           "rule": "grow_on_bounce", "bounces": sum(e.kind == "spawn" for e in events),
                           "burst_t": round(burst or -1, 2), "pop_label": "",
                           "glow_scale": 0.35, "trail_fade_min": 0.35},
-                    arena=(ax0, ay0, ax1, ay1), decor=decor, counter_suffix="%")
+                    arena=(ax0, ay0, ax1, ay1), decor=decor)
