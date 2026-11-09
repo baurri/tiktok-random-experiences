@@ -206,6 +206,8 @@ def approve(video_id: int, approval: Approval):
     if approval.post_now:
         fields["scheduled_at"] = db.iso(db.now_utc())
     db.update(video_id, **fields)
+    if approval.post_now:
+        worker.wake()
     return {"ok": True, "status": "approved"}
 
 
@@ -215,4 +217,5 @@ def post_now(video_id: int):
     if row["status"] != "approved" or not row.get("approved_at"):
         raise HTTPException(409, "approve the post options first")
     db.update(video_id, scheduled_at=db.iso(db.now_utc()))
+    worker.wake()
     return {"ok": True}

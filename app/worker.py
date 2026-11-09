@@ -27,6 +27,7 @@ log = logging.getLogger("worker")
 state = {"rendering": None, "last_render_tick": None, "last_post_tick": None, "started": None,
          "last_error": None}
 _stop = threading.Event()
+_wake = threading.Event()      # set by the API on "post now" so we don't wait for the next tick
 
 
 def thumbnail(video: Path, out: Path, at: float) -> None:
@@ -122,7 +123,8 @@ def post_loop() -> None:
         except Exception:
             state["last_error"] = traceback.format_exc()
             log.exception("post loop")
-        _stop.wait(15)
+        _wake.wait(15)
+        _wake.clear()
 
 
 def start() -> None:
@@ -136,6 +138,11 @@ def start() -> None:
     state["started"] = db.iso(db.now_utc())
     for target in (render_loop, post_loop):
         threading.Thread(target=target, daemon=True, name=target.__name__).start()
+
+
+def wake() -> None:
+    """Run the post loop now (used by \"Approve and post now\")."""
+    _wake.set()
 
 
 def stop() -> None:

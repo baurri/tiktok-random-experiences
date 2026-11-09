@@ -135,6 +135,14 @@ dialog::backdrop { background: #000c; backdrop-filter: blur(3px); }
 .batch-footer { position: sticky; bottom: 0; z-index: 3; display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 14px 22px; background: var(--panel); border-top: 1px solid var(--line); }
 .batch-footer button { background: var(--accent); color: #0b0b12; border: 0; border-radius: 10px; padding: 10px 15px; font-weight: 700; }
 .batch-footer button:disabled { opacity: .45; cursor: not-allowed; }
+.spinner { display: inline-block; width: 15px; height: 15px; border: 2px solid currentColor; border-right-color: transparent;
+  border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.progress, .okbox { display: flex; gap: 12px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; border-radius: 10px; font-size: 14px; }
+.progress { background: #2a1630; border: 1px solid #6b2f6a; color: var(--posting); }
+.progress .spinner { width: 20px; height: 20px; margin-top: 2px; }
+.progress strong, .okbox strong { color: var(--text); }
+.okbox { display: block; background: #0f2a20; border: 1px solid #1f5b45; color: var(--posted); }
 
 @media (max-width: 900px) {
   .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }

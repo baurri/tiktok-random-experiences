@@ -9,7 +9,8 @@ const PROBLEM = new Set(["failed", "missed", "needs_auth"]);
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-let state = { videos: [], status: null, filter: "all", openId: null, firstLoad: true, tz: "America/Sao_Paulo" };
+let state = { videos: [], status: null, filter: "all", openId: null, firstLoad: true, tz: "America/Sao_Paulo", watch: null, fastTimer: null };
+const inProgress = (v) => v && (v.status === "posting" || (v.status === "approved" && new Date(v.scheduled_at) <= new Date()));
 
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", timeZone: state.tz });
 const dayKey = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: state.tz });
@@ -158,8 +159,10 @@ function openModal(id) {
       ${v.approved_at ? `<dt>Approved</dt><dd>${new Date(v.approved_at).toLocaleString("en-US", { timeZone: state.tz })} · ${esc(v.privacy)}</dd>` : ""}
       <dt>ID</dt><dd>#${v.id}</dd>
     </dl>
-    ${v.error ? `<div class="err">${esc(v.error)}</div>` : ""}
-    ${canApprove ? `<section class="approval" id="approval"><button class="primary" data-act="review">Review and approve post</button></section>` : ""}
+    ${inProgress(v) ? `<div class="progress"><span class="spinner" aria-hidden="true"></span><div><strong>${v.status === "posting" ? "Uploading to TikTok…" : "Sending to TikTok…"}</strong><div class="sub">Uploading the video and waiting for TikTok to process it. This usually takes under a minute.</div></div></div>` : ""}
+    ${v.status === "posted" && state.watch === v.id ? `<div class="okbox"><strong>Posted to TikTok ✓</strong><div class="sub">It can take a minute to show up on your profile.</div></div>` : ""}
+    ${v.error ? `<div class="err">${v.status === "failed" && state.watch === v.id ? "<strong>Posting failed.</strong> " : ""}${esc(v.error)}</div>` : ""}
+    ${canApprove && !inProgress(v) ? `<section class="approval" id="approval"><button class="primary" data-act="review">Review and approve post</button></section>` : ""}
     <div class="actions">
       ${canPost ? `<button data-act="post-now">Post approved video now</button>` : ""}
       ${canRe ? `<button data-act="rerender">Generate another video</button>` : ""}
@@ -231,13 +234,16 @@ async function submitApproval(e) {
     post_now: submitter?.dataset.postNow === "true",
   };
   document.querySelectorAll("#approval-form button").forEach((b) => b.disabled = true);
+  if (submitter) submitter.innerHTML = `<span class="spinner" aria-hidden="true"></span> ${payload.post_now ? "Sending…" : "Approving…"}`;
   const r = await fetch(`/api/videos/${state.openId}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
   if (!r.ok) {
     err.textContent = (await r.json()).detail || "Could not approve";
     err.classList.remove("hidden");
     document.querySelectorAll("#approval-form button").forEach((b) => b.disabled = false);
+    if (submitter) submitter.textContent = payload.post_now ? "Approve and post now" : "Approve for scheduled time";
     return;
   }
+  if (payload.post_now) state.watch = state.openId;
   await refresh();
   openModal(state.openId);
 }
@@ -332,6 +338,7 @@ async function submitBatch() {
   }
   if (forms.some((f) => !f.reportValidity())) return;
   $("#batch-submit").disabled = true;
+  $("#batch-submit").innerHTML = `<span class="spinner" aria-hidden="true"></span> Approving ${forms.length}…`;
   for (const form of forms) {
     const r = await fetch(`/api/videos/${form.dataset.videoId}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payloadFromForm(form)) });
     if (!r.ok) {
@@ -346,10 +353,12 @@ async function submitBatch() {
   $("#batch-modal").close();
 }
 
-async function act(name) {
+async function act(name, button) {
   const id = state.openId;
+  if (button) { button.disabled = true; button.innerHTML = `<span class="spinner" aria-hidden="true"></span> ${button.textContent}`; }
   const r = await fetch(`/api/videos/${id}/${name}`, { method: "POST" });
-  if (!r.ok) { alert((await r.json()).detail || "Not possible"); return; }
+  if (!r.ok) { alert((await r.json()).detail || "Not possible"); if (button) openModal(id); return; }
+  if (name === "post-now") state.watch = id;
   await refresh();
   openModal(id);
 }
@@ -363,6 +372,10 @@ async function refresh() {
     renderHeader();
     renderTimeline();
     if (state.openId && $("#modal").open) openModal(state.openId);
+    const open = state.videos.find((x) => x.id === state.openId);
+    if ($("#modal").open && inProgress(open) && !state.fastTimer) {
+      state.fastTimer = setTimeout(() => { state.fastTimer = null; refresh(); }, 2000);
+    }
   } catch (e) {
     $("#conn").textContent = "no connection to the server";
     $("#conn").className = "conn off";
@@ -375,7 +388,7 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-act]");
   if (a) {
     if (a.dataset.act === "review") showApproval();
-    else act(a.dataset.act);
+    else act(a.dataset.act, a);
   }
 });
 document.addEventListener("submit", (e) => { if (e.target.id === "approval-form") submitApproval(e); });
@@ -385,7 +398,7 @@ document.addEventListener("change", (e) => {
   if (form && form.classList.contains("batch-form") && e.target.name === "consent") updateBatchButton();
 });
 $("#close").addEventListener("click", () => $("#modal").close());
-$("#modal").addEventListener("close", () => { $("#player").pause(); state.openId = null; });
+$("#modal").addEventListener("close", () => { $("#player").pause(); state.openId = null; state.watch = null; });
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") $("#modal").close(); });
 $("#filters").addEventListener("click", (e) => {
   const b = e.target.closest("button");
