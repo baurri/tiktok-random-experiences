@@ -1,9 +1,9 @@
 "use strict";
 
 const STATUS = {
-  posted: "Postado", ready: "Aguardando aprovação", approved: "Aprovado", planned: "Na fila", rendering: "Renderizando",
-  posting: "Postando", failed: "Falhou", needs_auth: "Aguardando TikTok", missed: "Perdido",
-  skipped: "Pulado",
+  posted: "Posted", ready: "Awaiting approval", approved: "Approved", planned: "Queued", rendering: "Rendering",
+  posting: "Posting", failed: "Failed", needs_auth: "Waiting for TikTok", missed: "Missed",
+  skipped: "Skipped",
 };
 const PROBLEM = new Set(["failed", "missed", "needs_auth"]);
 const $ = (s) => document.querySelector(s);
@@ -11,14 +11,14 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 let state = { videos: [], status: null, filter: "all", openId: null, firstLoad: true, tz: "America/Sao_Paulo" };
 
-const fmtTime = (iso) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: state.tz });
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", timeZone: state.tz });
 const dayKey = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: state.tz });
 const fmtDay = (key) => {
   const today = new Date().toLocaleDateString("en-CA", { timeZone: state.tz });
   const d = new Date(key + "T12:00:00");
   const diff = Math.round((d - new Date(today + "T12:00:00")) / 86400000);
-  const label = diff === 0 ? "Hoje" : diff === 1 ? "Amanhã" : diff === -1 ? "Ontem" : "";
-  const nice = d.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" });
+  const label = diff === 0 ? "Today" : diff === 1 ? "Tomorrow" : diff === -1 ? "Yesterday" : "";
+  const nice = d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" });
   return label ? `<b>${label}</b> · ${nice}` : `<b>${nice}</b>`;
 };
 function until(iso) {
@@ -33,7 +33,7 @@ function placeholder(v) {
   const [a, b] = st ? st.colors : ["#333", "#555"];
   const bg = st ? st.bg : "#111";
   return `<div class="ph" style="background:radial-gradient(circle at 30% 30%, ${a}55, transparent 55%),radial-gradient(circle at 70% 70%, ${b}44, transparent 60%),${bg}">
-    <span>${v.status === "rendering" ? "renderizando…" : "na fila"}</span></div>`;
+    <span>${v.status === "rendering" ? "rendering…" : "queued"}</span></div>`;
 }
 
 function card(v, now) {
@@ -75,18 +75,18 @@ function renderTimeline() {
     for (const [k, v] of sorted) byDay.set(k, v);
   }
   let html = "";
-  if (!byDay.size) html = `<p class="sub" style="margin-top:30px">Nada por aqui ainda. O planejador cria a agenda em instantes.</p>`;
+  if (!byDay.size) html = `<p class="sub" style="margin-top:30px">Nothing here yet. The planner will build the schedule in a moment.</p>`;
   for (const [k, list] of byDay) {
     let cells = "";
     let nowPlaced = false;
     for (const v of list) {
       if (!nowPlaced && k === todayKey && new Date(v.scheduled_at) >= now) {
-        cells += `<div class="now-line" id="now">AGORA ${fmtTime(now.toISOString())}</div>`;
+        cells += `<div class="now-line" id="now">NOW ${fmtTime(now.toISOString())}</div>`;
         nowPlaced = true;
       }
       cells += card(v, now);
     }
-    if (k === todayKey && !nowPlaced) cells += `<div class="now-line" id="now">AGORA ${fmtTime(now.toISOString())}</div>`;
+    if (k === todayKey && !nowPlaced) cells += `<div class="now-line" id="now">NOW ${fmtTime(now.toISOString())}</div>`;
     html += `<section class="day"><h2>${fmtDay(k)}</h2><div class="grid">${cells}</div></section>`;
   }
   $("#timeline").innerHTML = html;
@@ -99,28 +99,28 @@ function renderTimeline() {
 function renderHeader() {
   const s = state.status;
   if (!s) return;
-  $("#clock").textContent = new Date().toLocaleString("pt-BR", { timeZone: state.tz, weekday: "long", hour: "2-digit", minute: "2-digit" });
+  $("#clock").textContent = new Date().toLocaleString("en-US", { timeZone: state.tz, weekday: "long", hour: "2-digit", minute: "2-digit" });
   const conn = $("#conn");
   conn.className = "conn " + (s.tiktok_connected ? "ok" : "off");
-  conn.textContent = s.tiktok_connected ? `TikTok conectado${s.privacy === "SELF_ONLY" ? " · privado" : ""}` : "TikTok não conectado";
+  conn.textContent = s.tiktok_connected ? `TikTok connected${s.privacy === "SELF_ONLY" ? " · private" : ""}` : "TikTok not connected";
   const c = s.counts || {};
   const n = s.next;
   const nextHtml = n
     ? `<div class="next" data-id="${n.id}">${n.thumb_url ? `<img src="${n.thumb_url}" alt="">` : `<div class="ph" style="width:54px;aspect-ratio:9/16;border-radius:8px;background:${s.styles[n.style]?.bg || "#222"}"></div>`}
-        <div><div class="label">Próximo post</div><div class="big">em ${until(n.scheduled_at)}</div>
+        <div><div class="label">Next post</div><div class="big">in ${until(n.scheduled_at)}</div>
         <div class="what">${fmtTime(n.scheduled_at)} · ${esc(n.style_name)} · ${esc(n.rule_name)}</div></div></div>`
-    : `<div class="next"><div><div class="label">Próximo post</div><div class="big">—</div></div></div>`;
+    : `<div class="next"><div><div class="label">Next post</div><div class="big">—</div></div></div>`;
   const stat = (num, label, cls) => `<div class="card-stat"><div class="n ${cls}">${num || 0}</div><div class="l">${label}</div></div>`;
-  $("#hero").innerHTML = nextHtml + stat(c.posted, "Postados", "s-posted") + stat(c.ready, "Para aprovar", "s-ready")
-    + stat(c.approved, "Aprovados", "s-approved")
-    + stat((c.planned || 0) + (c.rendering || 0), "Na fila", "s-planned")
-    + stat((c.failed || 0) + (c.missed || 0) + (c.needs_auth || 0), "Problemas", "s-failed");
+  $("#hero").innerHTML = nextHtml + stat(c.posted, "Posted", "s-posted") + stat(c.ready, "To approve", "s-ready")
+    + stat(c.approved, "Approved", "s-approved")
+    + stat((c.planned || 0) + (c.rendering || 0), "Queued", "s-planned")
+    + stat((c.failed || 0) + (c.missed || 0) + (c.needs_auth || 0), "Issues", "s-failed");
   const banner = $("#banner");
   if (!s.tiktok_connected) {
     banner.classList.remove("hidden");
     banner.textContent = s.tiktok_configured
-      ? "O app do TikTok está configurado, mas falta autorizar a conta: rode scripts/tiktok_login.py. Os vídeos continuam sendo gerados normalmente."
-      : "TikTok ainda não conectado: os vídeos são gerados e agendados, e serão postados assim que você configurar o app de desenvolvedor.";
+      ? "The TikTok app is configured but the account is not authorized yet: run scripts/tiktok_login.py. Videos keep being generated."
+      : "TikTok not connected yet: videos are generated and scheduled, and will be posted once the developer app is set up.";
   } else banner.classList.add("hidden");
 }
 
@@ -136,10 +136,10 @@ function openModal(id) {
   } else {
     player.removeAttribute("src"); player.load();
     player.classList.add("hidden"); nop.classList.remove("hidden");
-    nop.textContent = v.status === "rendering" ? "Renderizando agora…" : "Ainda não renderizado. Fica pronto até ~30 h antes do horário.";
+    nop.textContent = v.status === "rendering" ? "Rendering now…" : "Not rendered yet. It will be ready up to ~30 h before its time slot.";
   }
   const m = v.meta || {};
-  const when = new Date(v.scheduled_at).toLocaleString("pt-BR", { timeZone: state.tz, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  const when = new Date(v.scheduled_at).toLocaleString("en-US", { timeZone: state.tz, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const canSkip = ["planned", "ready", "approved", "needs_auth", "failed"].includes(v.status);
   const canRe = !["rendering", "posting", "posted"].includes(v.status);
   const canApprove = ["ready", "approved", "needs_auth", "failed"].includes(v.status) && v.video_url && state.status?.tiktok_connected;
@@ -150,20 +150,20 @@ function openModal(id) {
     <div class="when">${when}</div>
     ${v.caption ? `<div class="caption">${esc(v.caption)}</div>` : ""}
     <dl class="kv">
-      <dt>Duração</dt><dd>${v.duration}s</dd>
-      ${m.key ? `<dt>Tom</dt><dd>${esc(m.key)}</dd>` : ""}
+      <dt>Duration</dt><dd>${v.duration}s</dd>
+      ${m.key ? `<dt>Key</dt><dd>${esc(m.key)}</dd>` : ""}
       <dt>Seed</dt><dd>${v.seed}</dd>
       ${v.render_seconds ? `<dt>Render</dt><dd>${v.render_seconds}s</dd>` : ""}
-      ${v.posted_at ? `<dt>Postado</dt><dd>${new Date(v.posted_at).toLocaleString("pt-BR", { timeZone: state.tz })}${v.privacy ? " · " + esc(v.privacy) : ""}</dd>` : ""}
-      ${v.approved_at ? `<dt>Aprovado</dt><dd>${new Date(v.approved_at).toLocaleString("pt-BR", { timeZone: state.tz })} · ${esc(v.privacy)}</dd>` : ""}
+      ${v.posted_at ? `<dt>Posted</dt><dd>${new Date(v.posted_at).toLocaleString("en-US", { timeZone: state.tz })}${v.privacy ? " · " + esc(v.privacy) : ""}</dd>` : ""}
+      ${v.approved_at ? `<dt>Approved</dt><dd>${new Date(v.approved_at).toLocaleString("en-US", { timeZone: state.tz })} · ${esc(v.privacy)}</dd>` : ""}
       <dt>ID</dt><dd>#${v.id}</dd>
     </dl>
     ${v.error ? `<div class="err">${esc(v.error)}</div>` : ""}
-    ${canApprove ? `<section class="approval" id="approval"><button class="primary" data-act="review">Revisar e aprovar publicação</button></section>` : ""}
+    ${canApprove ? `<section class="approval" id="approval"><button class="primary" data-act="review">Review and approve post</button></section>` : ""}
     <div class="actions">
-      ${canPost ? `<button data-act="post-now">Postar aprovado agora</button>` : ""}
-      ${canRe ? `<button data-act="rerender">Gerar outro vídeo</button>` : ""}
-      ${canSkip ? `<button data-act="skip">Pular este horário</button>` : ""}
+      ${canPost ? `<button data-act="post-now">Post approved video now</button>` : ""}
+      ${canRe ? `<button data-act="rerender">Generate another video</button>` : ""}
+      ${canSkip ? `<button data-act="skip">Skip this time slot</button>` : ""}
     </div>`;
   const dlg = $("#modal");
   if (!dlg.open) dlg.showModal();
@@ -172,39 +172,39 @@ function openModal(id) {
 async function showApproval() {
   const box = $("#approval");
   if (!box) return;
-  box.innerHTML = `<p class="sub">Consultando as opções da conta…</p>`;
+  box.innerHTML = `<p class="sub">Loading account options…</p>`;
   try {
     const r = await fetch("/api/tiktok/creator-info");
-    if (!r.ok) throw new Error((await r.json()).detail || "Não foi possível consultar o TikTok");
+    if (!r.ok) throw new Error((await r.json()).detail || "Could not reach TikTok");
     const info = await r.json();
     const labels = {
-      PUBLIC_TO_EVERYONE: "Público para todos",
-      MUTUAL_FOLLOW_FRIENDS: "Amigos que se seguem mutuamente",
-      FOLLOWER_OF_CREATOR: "Seguidores",
-      SELF_ONLY: "Somente eu",
+      PUBLIC_TO_EVERYONE: "Everyone",
+      MUTUAL_FOLLOW_FRIENDS: "Friends (mutual followers)",
+      FOLLOWER_OF_CREATOR: "Followers",
+      SELF_ONLY: "Only me",
     };
     const v = state.videos.find((x) => x.id === state.openId);
     const options = info.privacy_options.map((x) => `<option value="${esc(x)}">${esc(labels[x] || x)}</option>`).join("");
-    const toggle = (name, label, unavailable) => `<label class="toggle"><input type="checkbox" name="${name}" ${unavailable ? "disabled" : ""}><span>${label}${unavailable ? " · indisponível na conta" : ""}</span></label>`;
+    const toggle = (name, label, unavailable) => `<label class="toggle"><input type="checkbox" name="${name}" ${unavailable ? "disabled" : ""}><span>${label}${unavailable ? " · disabled for this account" : ""}</span></label>`;
     box.innerHTML = `<form id="approval-form" class="approval-form">
-      <div class="approval-title">Publicar como <strong>@${esc(info.nickname)}</strong></div>
-      <div class="limit-ok">${v.duration}s de ${info.max_duration}s permitidos</div>
-      <label class="field"><span>Legenda</span><textarea name="caption" maxlength="2200" required>${esc(v.caption || "")}</textarea></label>
-      <label class="field"><span>Quem pode assistir?</span><select name="privacy" required><option value="" selected disabled>Escolha a privacidade…</option>${options}</select></label>
-      <fieldset><legend>Interações</legend>
-        ${toggle("allow_comment", "Permitir comentários", info.comment_disabled)}
-        ${toggle("allow_duet", "Permitir dueto", info.duet_disabled)}
-        ${toggle("allow_stitch", "Permitir stitch", info.stitch_disabled)}
+      <div class="approval-title">Post as <strong>@${esc(info.nickname)}</strong></div>
+      <div class="limit-ok">${v.duration}s of ${info.max_duration}s allowed</div>
+      <label class="field"><span>Caption</span><textarea name="caption" maxlength="2200" required>${esc(v.caption || "")}</textarea></label>
+      <label class="field"><span>Who can watch this video?</span><select name="privacy" required><option value="" selected disabled>Choose privacy…</option>${options}</select></label>
+      <fieldset><legend>Allow users to</legend>
+        ${toggle("allow_comment", "Comment", info.comment_disabled)}
+        ${toggle("allow_duet", "Duet", info.duet_disabled)}
+        ${toggle("allow_stitch", "Stitch", info.stitch_disabled)}
       </fieldset>
-      <label class="toggle"><input type="checkbox" name="commercial"><span>Este conteúdo promove uma marca, produto ou serviço</span></label>
+      <label class="toggle"><input type="checkbox" name="commercial"><span>Disclose video content: this video promotes a brand, product or service</span></label>
       <div class="commercial-options hidden">
-        ${toggle("brand_organic", "Sua marca · conteúdo promocional", false)}
-        ${toggle("brand_content", "Conteúdo de terceiros · parceria paga", false)}
+        ${toggle("brand_organic", "Your brand · promotional content", false)}
+        ${toggle("brand_content", "Branded content · paid partnership", false)}
         <p class="sub commercial-note"></p>
       </div>
-      <label class="toggle aigc"><input type="checkbox" name="is_aigc"><span>Marcar como conteúdo gerado por IA</span></label>
-      <label class="consent"><input type="checkbox" name="consent" required><span>Ao publicar, você concorda com a Confirmação de Uso de Música do TikTok e autoriza o envio deste vídeo.</span></label>
-      <div class="approval-actions"><button type="submit" class="primary" data-post-now="false">Aprovar para o horário</button><button type="submit" data-post-now="true">Aprovar e postar agora</button></div>
+      <label class="toggle aigc"><input type="checkbox" name="is_aigc"><span>Label as AI-generated content</span></label>
+      <label class="consent"><input type="checkbox" name="consent" required><span>By posting, you agree to TikTok's Music Usage Confirmation and authorize this video to be uploaded.</span></label>
+      <div class="approval-actions"><button type="submit" class="primary" data-post-now="false">Approve for scheduled time</button><button type="submit" data-post-now="true">Approve and post now</button></div>
       <div class="err hidden" id="approval-error"></div>
     </form>`;
   } catch (e) {
@@ -233,7 +233,7 @@ async function submitApproval(e) {
   document.querySelectorAll("#approval-form button").forEach((b) => b.disabled = true);
   const r = await fetch(`/api/videos/${state.openId}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
   if (!r.ok) {
-    err.textContent = (await r.json()).detail || "Não foi possível aprovar";
+    err.textContent = (await r.json()).detail || "Could not approve";
     err.classList.remove("hidden");
     document.querySelectorAll("#approval-form button").forEach((b) => b.disabled = false);
     return;
@@ -251,26 +251,26 @@ function updateCommercial(form) {
   if (privateOption) privateOption.disabled = on && branded;
   if (on && branded && form.elements.privacy.value === "SELF_ONLY") form.elements.privacy.value = "";
   const note = form.querySelector(".commercial-note");
-  note.textContent = branded ? "O vídeo será identificado como parceria paga." : organic ? "O vídeo será identificado como conteúdo promocional." : "Selecione ao menos uma opção comercial.";
+  note.textContent = branded ? "Your video will be labeled as 'Paid partnership'." : organic ? "Your video will be labeled as 'Promotional content'." : "Select at least one option.";
   const consent = form.querySelector(".consent span");
   consent.textContent = on && branded
-    ? "Ao publicar, você concorda com a Política de Conteúdo de Marca e a Confirmação de Uso de Música do TikTok, e autoriza o envio deste vídeo."
-    : "Ao publicar, você concorda com a Confirmação de Uso de Música do TikTok e autoriza o envio deste vídeo.";
+    ? "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation, and authorize this video to be uploaded."
+    : "By posting, you agree to TikTok's Music Usage Confirmation and authorize this video to be uploaded.";
 }
 
 function batchForm(info, v) {
-  const labels = { PUBLIC_TO_EVERYONE: "Público para todos", MUTUAL_FOLLOW_FRIENDS: "Amigos mútuos", FOLLOWER_OF_CREATOR: "Seguidores", SELF_ONLY: "Somente eu" };
+  const labels = { PUBLIC_TO_EVERYONE: "Everyone", MUTUAL_FOLLOW_FRIENDS: "Friends", FOLLOWER_OF_CREATOR: "Followers", SELF_ONLY: "Only me" };
   const options = info.privacy_options.map((x) => `<option value="${esc(x)}">${esc(labels[x] || x)}</option>`).join("");
-  const toggle = (name, label, unavailable) => `<label class="toggle"><input type="checkbox" name="${name}" ${unavailable ? "disabled" : ""}><span>${label}${unavailable ? " · indisponível" : ""}</span></label>`;
+  const toggle = (name, label, unavailable) => `<label class="toggle"><input type="checkbox" name="${name}" ${unavailable ? "disabled" : ""}><span>${label}${unavailable ? " · disabled" : ""}</span></label>`;
   return `<form class="approval-form batch-form" data-video-id="${v.id}">
     <div class="batch-card-head"><img src="${v.thumb_url}" alt=""><div><strong>${fmtTime(v.scheduled_at)} · ${esc(v.style_name)}</strong><div class="sub">${esc(v.rule_name)} · ${v.duration}s</div></div></div>
-    <label class="field"><span>Legenda</span><textarea name="caption" maxlength="2200" required>${esc(v.caption || "")}</textarea></label>
-    <label class="field"><span>Quem pode assistir?</span><select name="privacy" required><option value="" selected disabled>Escolha…</option>${options}</select></label>
-    <fieldset><legend>Interações · marque manualmente se quiser permitir</legend>${toggle("allow_comment", "Comentários", info.comment_disabled)}${toggle("allow_duet", "Dueto", info.duet_disabled)}${toggle("allow_stitch", "Stitch", info.stitch_disabled)}</fieldset>
-    <label class="toggle"><input type="checkbox" name="commercial"><span>Conteúdo comercial</span></label>
-    <div class="commercial-options hidden">${toggle("brand_organic", "Sua marca", false)}${toggle("brand_content", "Conteúdo de terceiros", false)}<p class="sub commercial-note"></p></div>
-    <label class="toggle aigc"><input type="checkbox" name="is_aigc"><span>Conteúdo gerado por IA</span></label>
-    <label class="consent"><input type="checkbox" name="consent" required><span>Ao publicar, você concorda com a Confirmação de Uso de Música do TikTok e autoriza o envio deste vídeo.</span></label>
+    <label class="field"><span>Caption</span><textarea name="caption" maxlength="2200" required>${esc(v.caption || "")}</textarea></label>
+    <label class="field"><span>Who can watch this video?</span><select name="privacy" required><option value="" selected disabled>Choose…</option>${options}</select></label>
+    <fieldset><legend>Allow users to · tick manually to allow</legend>${toggle("allow_comment", "Comment", info.comment_disabled)}${toggle("allow_duet", "Duet", info.duet_disabled)}${toggle("allow_stitch", "Stitch", info.stitch_disabled)}</fieldset>
+    <label class="toggle"><input type="checkbox" name="commercial"><span>Commercial content</span></label>
+    <div class="commercial-options hidden">${toggle("brand_organic", "Your brand", false)}${toggle("brand_content", "Branded content", false)}<p class="sub commercial-note"></p></div>
+    <label class="toggle aigc"><input type="checkbox" name="is_aigc"><span>AI-generated content</span></label>
+    <label class="consent"><input type="checkbox" name="consent" required><span>By posting, you agree to TikTok's Music Usage Confirmation and authorize this video to be uploaded.</span></label>
     <div class="err hidden form-error"></div>
   </form>`;
 }
@@ -278,16 +278,16 @@ function batchForm(info, v) {
 async function renderBatchDay(info) {
   const day = $("#batch-day").value;
   const videos = state.videos.filter((v) => dayKey(v.scheduled_at) === day && v.status === "ready" && v.video_url);
-  $("#batch-list").innerHTML = videos.length ? videos.map((v) => batchForm(info, v)).join("") : `<p class="sub">Nenhum vídeo aguardando aprovação neste dia.</p>`;
+  $("#batch-list").innerHTML = videos.length ? videos.map((v) => batchForm(info, v)).join("") : `<p class="sub">No videos awaiting approval on this day.</p>`;
 }
 
 async function openBatch() {
   const dlg = $("#batch-modal");
-  $("#batch-list").innerHTML = `<p class="sub">Consultando a conta e os vídeos…</p>`;
+  $("#batch-list").innerHTML = `<p class="sub">Loading account and videos…</p>`;
   dlg.showModal();
   try {
     const r = await fetch("/api/tiktok/creator-info");
-    if (!r.ok) throw new Error((await r.json()).detail || "Não foi possível consultar o TikTok");
+    if (!r.ok) throw new Error((await r.json()).detail || "Could not reach TikTok");
     const info = await r.json();
     dlg._creatorInfo = info;
     const days = [...new Set(state.videos.filter((v) => v.status === "ready" && v.video_url).map((v) => dayKey(v.scheduled_at)))].sort();
@@ -316,9 +316,9 @@ async function submitBatch() {
   for (const form of forms) {
     const r = await fetch(`/api/videos/${form.dataset.videoId}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payloadFromForm(form)) });
     if (!r.ok) {
-      const msg = (await r.json()).detail || "Não foi possível aprovar";
+      const msg = (await r.json()).detail || "Could not approve";
       const formError = form.querySelector(".form-error"); formError.textContent = msg; formError.classList.remove("hidden");
-      error.textContent = `A aprovação parou no vídeo #${form.dataset.videoId}. Os anteriores permaneceram aprovados.`; error.classList.remove("hidden");
+      error.textContent = `Approval stopped at video #${form.dataset.videoId}. The previous ones stay approved.`; error.classList.remove("hidden");
       $("#batch-submit").disabled = false;
       return;
     }
@@ -330,7 +330,7 @@ async function submitBatch() {
 async function act(name) {
   const id = state.openId;
   const r = await fetch(`/api/videos/${id}/${name}`, { method: "POST" });
-  if (!r.ok) { alert((await r.json()).detail || "Não foi possível"); return; }
+  if (!r.ok) { alert((await r.json()).detail || "Not possible"); return; }
   await refresh();
   openModal(id);
 }
@@ -345,7 +345,7 @@ async function refresh() {
     renderTimeline();
     if (state.openId && $("#modal").open) openModal(state.openId);
   } catch (e) {
-    $("#conn").textContent = "sem conexão com o servidor";
+    $("#conn").textContent = "no connection to the server";
     $("#conn").className = "conn off";
   }
 }

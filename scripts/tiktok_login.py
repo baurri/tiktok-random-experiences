@@ -26,7 +26,7 @@ from app.config import load  # noqa: E402
 def main() -> None:
     cfg = load()
     if not cfg.get("tiktok_client_key") or not cfg.get("tiktok_client_secret"):
-        sys.exit("Preencha tiktok_client_key e tiktok_client_secret em data/settings.json primeiro.")
+        sys.exit("Fill in tiktok_client_key and tiktok_client_secret in data/settings.json first.")
     redirect = urllib.parse.urlparse(cfg["tiktok_redirect_uri"])
     verifier, challenge = tiktok.pkce_pair()
     state = secrets.token_urlsafe(16)
@@ -41,7 +41,7 @@ def main() -> None:
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            msg = "Pronto! Pode fechar esta aba." if ok else f"Falhou: {q.get('error_description', q)}"
+            msg = "Done! You can close this tab." if ok else f"Failed: {q.get('error_description', q)}"
             self.wfile.write(f"<h2 style='font-family:sans-serif'>{msg}</h2>".encode())
 
         def log_message(self, *a):
@@ -49,12 +49,12 @@ def main() -> None:
 
     server = http.server.HTTPServer((redirect.hostname, redirect.port or 80), Handler)
     url = tiktok.authorize_url(cfg, state, challenge)
-    print("Abrindo o TikTok no navegador para você autorizar...\n", url)
+    print("Opening TikTok in your browser so you can authorize...\n", url)
     webbrowser.open(url)
     while "code" not in result:
         server.handle_request()
     tiktok.exchange_code(cfg, result["code"], verifier)
-    print("Conectado! Token salvo em data/tiktok_token.json")
+    print("Connected! Token saved to data/tiktok_token.json")
 
 
 if __name__ == "__main__":

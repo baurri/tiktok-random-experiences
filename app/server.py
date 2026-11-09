@@ -18,10 +18,17 @@ from .config import DATA, ensure_dirs, load
 
 STATIC = Path(__file__).parent / "static"
 
+STYLE_NAMES = {
+    "cyberpunk": "Cyberpunk Neon", "zen": "Asian Zen", "clean": "Clean Minimal", "gotico": "Dark Gothic",
+    "vaporwave": "Vaporwave", "synthwave": "Synthwave 80s", "oceano": "Deep Ocean", "arcade": "Arcade 8-bit",
+    "cosmico": "Cosmic", "floresta": "Enchanted Forest", "glitch": "Digital Glitch", "lofi": "Lo-fi Cafe",
+    "aurora": "Northern Lights",
+}
+
 RULE_NAMES = {
-    "multiply": "Portal duplica", "pendulum": "Onda de pêndulos", "arcs": "Arcos de polirritmo",
-    "shatter": "Divide até sumir", "orbits": "Órbitas harmônicas", "grow": "Cresce a cada batida",
-    "escape": "Fuga dos anéis", "spiro": "Espirógrafo", "chain": "Reação em cadeia",
+    "multiply": "Portal split", "pendulum": "Pendulum wave", "arcs": "Polyrhythm arcs",
+    "shatter": "Split until gone", "orbits": "Harmonic orbits", "grow": "Grows on every bounce",
+    "escape": "Escape the rings", "spiro": "Spirograph", "chain": "Chain reaction",
     "drops": "Gotas no lago",
 }
 
@@ -58,7 +65,7 @@ def _public(row: dict) -> dict:
     out = db.to_public(row)
     out["video_url"] = f"/media/videos/{row['video_path']}" if row.get("video_path") else None
     out["thumb_url"] = f"/media/thumbs/{row['thumb_path']}" if row.get("thumb_path") else None
-    out["style_name"] = STYLES[row["style"]].name if row["style"] in STYLES else row["style"]
+    out["style_name"] = STYLE_NAMES.get(row["style"], row["style"])
     out["rule_name"] = RULE_NAMES.get(row["mechanic"], row["mechanic"])
     return out
 
@@ -93,7 +100,7 @@ def status():
         "next": _public(nxt[0]) if nxt else None,
         "worker": {k: v for k, v in worker.state.items() if k != "last_error"},
         "last_error": (worker.state.get("last_error") or "")[-600:],
-        "styles": {k: {"name": s.name, "colors": list(s.palette[:3]), "bg": s.bg_bottom}
+        "styles": {k: {"name": STYLE_NAMES.get(k, s.name), "colors": list(s.palette[:3]), "bg": s.bg_bottom}
                    for k, s in STYLES.items()},
         "rules": RULE_NAMES,
     }
@@ -102,7 +109,7 @@ def status():
 def _require(video_id: int) -> dict:
     row = db.get(video_id)
     if not row:
-        raise HTTPException(404, "vídeo não encontrado")
+        raise HTTPException(404, "video not found")
     return row
 
 
@@ -110,7 +117,7 @@ def _require(video_id: int) -> dict:
 def skip(video_id: int):
     row = _require(video_id)
     if row["status"] not in ("planned", "ready", "approved", "needs_auth", "failed"):
-        raise HTTPException(409, f"não dá para pular um vídeo '{row['status']}'")
+        raise HTTPException(409, f"cannot skip a '{row['status']}' video")
     db.update(video_id, status="skipped")
     planner.ensure_plan()                      # its slot gets a fresh video
     return {"ok": True}
@@ -120,7 +127,7 @@ def skip(video_id: int):
 def rerender(video_id: int):
     row = _require(video_id)
     if row["status"] in ("rendering", "posting", "posted"):
-        raise HTTPException(409, f"não dá para re-gerar um vídeo '{row['status']}'")
+        raise HTTPException(409, f"cannot regenerate a '{row['status']}' video")
     db.update(video_id, status="planned", seed=random.randrange(10**9), video_path=None, thumb_path=None,
               hook=None, caption=None, meta_json=None, error=None, privacy=None,
               disable_comment=None, disable_duet=None, disable_stitch=None,
@@ -133,7 +140,7 @@ def rerender(video_id: int):
 def creator_info():
     cfg = load()
     if not tiktok.is_connected(cfg):
-        raise HTTPException(409, "TikTok não conectado")
+        raise HTTPException(409, "TikTok not connected")
     try:
         info = tiktok.creator_info(cfg)
     except Exception as exc:
@@ -152,36 +159,36 @@ def creator_info():
 def approve(video_id: int, approval: Approval):
     row = _require(video_id)
     if row["status"] not in ("ready", "approved", "needs_auth", "failed") or not row.get("video_path"):
-        raise HTTPException(409, "o vídeo precisa estar pronto")
+        raise HTTPException(409, "the video must be ready first")
     if not approval.consent:
         raise HTTPException(422, "confirme o consentimento antes de aprovar")
     if len(approval.caption.encode("utf-16-le")) // 2 > 2200:
         raise HTTPException(422, "a legenda excede 2.200 caracteres")
     cfg = load()
     if not tiktok.is_connected(cfg):
-        raise HTTPException(409, "TikTok não conectado")
+        raise HTTPException(409, "TikTok not connected")
     try:
         info = tiktok.creator_info(cfg)
     except Exception as exc:
         raise HTTPException(502, str(exc)) from exc
     options = info.get("privacy_level_options") or []
     if approval.privacy not in options:
-        raise HTTPException(422, "selecione uma privacidade disponível para esta conta")
+        raise HTTPException(422, "choose a privacy option available for this account")
     max_duration = info.get("max_video_post_duration_sec")
     if max_duration and row["duration"] > max_duration:
-        raise HTTPException(422, f"o vídeo excede o limite de {max_duration} segundos desta conta")
+        raise HTTPException(422, f"the video exceeds this account's {max_duration}-second limit")
     if approval.commercial and not (approval.brand_content or approval.brand_organic):
-        raise HTTPException(422, "indique se o conteúdo promove sua marca, terceiros ou ambos")
+        raise HTTPException(422, "indicate whether the content promotes your brand, a third party, or both")
     if not approval.commercial and (approval.brand_content or approval.brand_organic):
-        raise HTTPException(422, "ative a divulgação de conteúdo comercial")
+        raise HTTPException(422, "turn on commercial content disclosure")
     if approval.brand_content and approval.privacy == "SELF_ONLY":
-        raise HTTPException(422, "conteúdo de terceiros não pode usar a privacidade Somente eu")
+        raise HTTPException(422, "branded content cannot use the Only me privacy option")
     if info.get("comment_disabled") and not approval.disable_comment:
-        raise HTTPException(422, "comentários estão desativados nas configurações da conta")
+        raise HTTPException(422, "comments are disabled in the account settings")
     if info.get("duet_disabled") and not approval.disable_duet:
-        raise HTTPException(422, "dueto está desativado nas configurações da conta")
+        raise HTTPException(422, "duet is disabled in the account settings")
     if info.get("stitch_disabled") and not approval.disable_stitch:
-        raise HTTPException(422, "stitch está desativado nas configurações da conta")
+        raise HTTPException(422, "stitch is disabled in the account settings")
     fields = {
         "status": "approved",
         "caption": approval.caption,
@@ -206,6 +213,6 @@ def approve(video_id: int, approval: Approval):
 def post_now(video_id: int):
     row = _require(video_id)
     if row["status"] != "approved" or not row.get("approved_at"):
-        raise HTTPException(409, "aprove as opções da publicação primeiro")
+        raise HTTPException(409, "approve the post options first")
     db.update(video_id, scheduled_at=db.iso(db.now_utc()))
     return {"ok": True}

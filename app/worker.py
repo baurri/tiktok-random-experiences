@@ -86,12 +86,12 @@ def post_loop() -> None:
                            "AND scheduled_at <= ? ORDER BY scheduled_at", (db.iso(now),))
             for row in due:
                 if row["status"] == "approved" and row.get("consent_version") != db.CONSENT_VERSION:
-                    db.update(row["id"], status="ready", error="revise e aprove novamente com o fluxo atual")
+                    db.update(row["id"], status="ready", error="please review and approve again with the current flow")
                     continue
                 late = now - datetime.fromisoformat(row["scheduled_at"])
                 if late > grace:
                     db.update(row["id"], status="missed",
-                              error=f"passou {late.total_seconds() / 3600:.1f} h do horário (PC desligado?)")
+                              error=f"{late.total_seconds() / 3600:.1f} h past its time slot (was the PC off?)")
                     continue
                 if row["status"] == "planned":
                     continue                       # still waiting for its render
@@ -100,7 +100,7 @@ def post_loop() -> None:
                     continue
                 if not tiktok.is_connected(cfg):
                     if row["status"] != "needs_auth":
-                        db.update(row["id"], status="needs_auth", error="TikTok não conectado")
+                        db.update(row["id"], status="needs_auth", error="TikTok not connected")
                     continue
                 db.update(row["id"], status="posting", error=None)
                 try:
@@ -132,7 +132,7 @@ def start() -> None:
         db.update(row["id"], status="planned")
     # interrupted mid-upload: never retry blindly (could double-post); flag it for a human
     for row in db.query("SELECT id FROM videos WHERE status = 'posting'"):
-        db.update(row["id"], status="failed", error="interrompido durante a postagem: confira no TikTok")
+        db.update(row["id"], status="failed", error="interrupted while posting: check TikTok")
     state["started"] = db.iso(db.now_utc())
     for target in (render_loop, post_loop):
         threading.Thread(target=target, daemon=True, name=target.__name__).start()

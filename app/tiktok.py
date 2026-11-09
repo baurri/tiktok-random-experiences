@@ -77,7 +77,7 @@ def exchange_code(cfg: dict, code: str, verifier: str) -> dict:
 def access_token(cfg: dict) -> str:
     tok = load_token()
     if not tok:
-        raise RuntimeError("TikTok não conectado (rode scripts/tiktok_login.py)")
+        raise RuntimeError("TikTok not connected (run scripts/tiktok_login.py)")
     if tok.get("expires_at", 0) > time.time():
         return tok["access_token"]
     r = requests.post(TOKEN_URL, timeout=30, headers={"Content-Type": "application/x-www-form-urlencoded"},
@@ -112,7 +112,7 @@ def post_video(cfg: dict, video: Path, caption: str, *, privacy: str,
     info = creator_info(cfg)
     options = info.get("privacy_level_options") or []
     if privacy not in options:
-        raise RuntimeError(f"privacidade '{privacy}' não está disponível para esta conta")
+        raise RuntimeError(f"privacy '{privacy}' is not available for this account")
     size = video.stat().st_size
     # files under 64 MB go up as a single chunk (ours are ~10-20 MB)
     data = _api(cfg, "/post/publish/video/init/", {
