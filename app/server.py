@@ -211,6 +211,24 @@ def approve(video_id: int, approval: Approval):
     return {"ok": True, "status": "approved"}
 
 
+@app.post("/api/videos/{video_id}/retry")
+def retry(video_id: int):
+    """Post again a video that failed AFTER the creator approved it (e.g. a network drop).
+    Reuses that explicit approval; anything else must go through the review screen again."""
+    row = _require(video_id)
+    if row["status"] != "failed":
+        raise HTTPException(409, "only failed posts can be retried")
+    if not row.get("approved_at") or row.get("consent_version") != db.CONSENT_VERSION:
+        raise HTTPException(409, "this post needs to be reviewed and approved again")
+    if not row.get("video_path"):
+        raise HTTPException(409, "the video file is missing: generate another video")
+    if not tiktok.is_connected(load()):
+        raise HTTPException(409, "TikTok not connected: run scripts/tiktok_login.py first")
+    db.update(video_id, status="approved", error=None, scheduled_at=db.iso(db.now_utc()))
+    worker.wake()
+    return {"ok": True}
+
+
 @app.post("/api/videos/{video_id}/post-now")
 def post_now(video_id: int):
     row = _require(video_id)

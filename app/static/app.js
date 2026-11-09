@@ -145,6 +145,9 @@ function openModal(id) {
   const canRe = !["rendering", "posting", "posted"].includes(v.status);
   const canApprove = ["ready", "approved", "needs_auth", "failed"].includes(v.status) && v.video_url && state.status?.tiktok_connected;
   const canPost = v.status === "approved";
+  const connected = !!state.status?.tiktok_connected;
+  const canRetry = v.status === "failed" && !!v.approved_at && !!v.video_url;
+  const needsConnection = !connected && (canRetry || (["ready", "approved", "needs_auth", "failed"].includes(v.status) && v.video_url));
   $("#details").innerHTML = `
     <span class="pill s-${v.status}" style="position:static">${STATUS[v.status] || v.status}</span>
     <h3 style="margin-top:10px">${esc(v.style_name)} · ${esc(v.rule_name)}</h3>
@@ -162,8 +165,10 @@ function openModal(id) {
     ${inProgress(v) ? `<div class="progress"><span class="spinner" aria-hidden="true"></span><div><strong>${v.status === "posting" ? "Uploading to TikTok…" : "Sending to TikTok…"}</strong><div class="sub">Uploading the video and waiting for TikTok to process it. This usually takes under a minute.</div></div></div>` : ""}
     ${v.status === "posted" && state.watch === v.id ? `<div class="okbox"><strong>Posted to TikTok ✓</strong><div class="sub">It can take a minute to show up on your profile.</div></div>` : ""}
     ${v.error ? `<div class="err">${v.status === "failed" && state.watch === v.id ? "<strong>Posting failed.</strong> " : ""}${esc(v.error)}</div>` : ""}
+    ${needsConnection ? `<div class="banner-inline">TikTok isn't connected, so this video can't be posted yet. Run <code>scripts\\tiktok_login.py</code> and the buttons will appear here.</div>` : ""}
     ${canApprove && !inProgress(v) ? `<section class="approval" id="approval"><button class="primary" data-act="review">Review and approve post</button></section>` : ""}
     <div class="actions">
+      ${canRetry && connected && !inProgress(v) ? `<button class="primary" data-act="retry">Retry post</button>` : ""}
       ${canPost ? `<button data-act="post-now">Post approved video now</button>` : ""}
       ${canRe ? `<button data-act="rerender">Generate another video</button>` : ""}
       ${canSkip ? `<button data-act="skip">Skip this time slot</button>` : ""}
@@ -358,7 +363,7 @@ async function act(name, button) {
   if (button) { button.disabled = true; button.innerHTML = `<span class="spinner" aria-hidden="true"></span> ${button.textContent}`; }
   const r = await fetch(`/api/videos/${id}/${name}`, { method: "POST" });
   if (!r.ok) { alert((await r.json()).detail || "Not possible"); if (button) openModal(id); return; }
-  if (name === "post-now") state.watch = id;
+  if (name === "post-now" || name === "retry") state.watch = id;
   await refresh();
   openModal(id);
 }

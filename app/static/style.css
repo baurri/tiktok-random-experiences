@@ -143,6 +143,9 @@ dialog::backdrop { background: #000c; backdrop-filter: blur(3px); }
 .progress .spinner { width: 20px; height: 20px; margin-top: 2px; }
 .progress strong, .okbox strong { color: var(--text); }
 .okbox { display: block; background: #0f2a20; border: 1px solid #1f5b45; color: var(--posted); }
+.banner-inline { margin-top: 14px; padding: 10px 12px; border-radius: 10px; font-size: 13px;
+  background: #241d0c; border: 1px solid #5b4a1f; color: #f6d48a; }
+.banner-inline code { color: #fff; }
 
 @media (max-width: 900px) {
   .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
