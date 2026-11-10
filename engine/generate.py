@@ -41,6 +41,8 @@ def generate_video(style_key: str, mechanic: str, seed: int, duration: float, ou
     hook_rng = np.random.default_rng([seed, 3])
     lang = pick_lang(hook_rng)                    # one random language per video: pt/en/es/ko
     hook = pick_hook(mechanic, lang, hook_rng)
+    if "_decor_state" in tl.meta:                 # mechanics with on-screen text (battle) speak the same language
+        tl.meta["_decor_state"]["lang"] = lang
     render_video(tl, style, np.random.default_rng([seed, 4]), str(audio_path), str(video_path),
                  hook=hook, preset=preset, progress=progress)
     t3 = time.perf_counter()

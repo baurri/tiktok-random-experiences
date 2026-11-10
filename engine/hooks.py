@@ -11,14 +11,12 @@ import numpy as np
 
 LANGS = ("pt", "en", "es", "ko")
 
-# Each video's hook names ONE of our characters: the okra (quiabo) or the moccasin.
+# Our character is the okra slice (quiabo); hooks name it in each language.
 OBJECTS = {
-    "pt": {"okra": {"sg": "quiabo", "pl": "quiabos"}, "moccasin": {"sg": "mocassim", "pl": "mocassins"}},
-    "en": {"okra": {"sg": "okra", "pl": "okras"}, "moccasin": {"sg": "moccasin", "pl": "moccasins"}},
-    "es": {"okra": {"sg": "quimbombó", "pl": "quimbombós"}, "moccasin": {"sg": "mocasín", "pl": "mocasines"}},
-    # Korean particles depend on the last syllable: 오크라 (vowel) vs 모카신 (consonant)
-    "ko": {"okra": {"n": "오크라", "ga": "오크라가", "ro": "오크라로"},
-           "moccasin": {"n": "모카신", "ga": "모카신이", "ro": "모카신으로"}},
+    "pt": {"okra": {"sg": "quiabo", "pl": "quiabos"}},
+    "en": {"okra": {"sg": "okra", "pl": "okras"}},
+    "es": {"okra": {"sg": "quimbombó", "pl": "quimbombós"}},
+    "ko": {"okra": {"n": "오크라", "ga": "오크라가", "ro": "오크라로"}},
 }
 
 # what "the end" means for each rule, per language ({sg}/{pl} or Korean forms)
@@ -98,11 +96,29 @@ CHALLENGES = {
 }
 
 
+# color battles invite a choice: the comment section becomes the scoreboard
+BATTLE_HOOKS = {
+    "pt": ["Escolha uma cor antes de começar", "Qual cor vence? Escolha agora",
+           "Não troque de time até o fim", "Escolha sua cor e não mude de ideia",
+           "Aposto que a sua cor perde", "Escolha um time. Agora."],
+    "en": ["Pick a color before it starts", "Which color wins? Pick now",
+           "Don't switch teams until the end", "Pick your color and don't change your mind",
+           "Bet your color loses", "Pick a team. Now."],
+    "es": ["Elige un color antes de empezar", "¿Qué color gana? Elige ya",
+           "No cambies de equipo hasta el final", "Elige tu color y no cambies de idea",
+           "Apuesto a que tu color pierde", "Elige un equipo. Ya."],
+    "ko": ["시작 전에 색을 고르세요", "어떤 색이 이길까요? 지금 고르세요",
+           "끝까지 팀을 바꾸지 마세요", "색을 고르고 마음을 바꾸지 마세요",
+           "당신의 색이 질 거예요", "팀을 고르세요. 지금."],
+}
+
+
 def pick_lang(rng: np.random.Generator) -> str:
     return str(rng.choice(LANGS))
 
 
 def pick_hook(mechanic: str, lang: str, rng: np.random.Generator) -> str:
-    obj = str(rng.choice(("okra", "moccasin")))               # the video names one of them
-    goal = (GOALS[lang].get(mechanic) or GOALS[lang]["shatter"]).format(**OBJECTS[lang][obj])
+    if mechanic == "battle":
+        return str(rng.choice(BATTLE_HOOKS[lang]))
+    goal = (GOALS[lang].get(mechanic) or GOALS[lang]["shatter"]).format(**OBJECTS[lang]["okra"])
     return str(rng.choice(CHALLENGES[lang])).format(g=goal)

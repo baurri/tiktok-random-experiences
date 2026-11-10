@@ -17,6 +17,8 @@ from engine.styles import STYLES  # noqa: E402
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # Korean hooks on Windows consoles
     ap = argparse.ArgumentParser()
     ap.add_argument("--style", choices=sorted(STYLES), default="cyberpunk")
     ap.add_argument("--mechanic", default="multiply")

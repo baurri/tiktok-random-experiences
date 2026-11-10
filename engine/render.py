@@ -286,16 +286,15 @@ def draw_streaks(ctx: cairo.Context, rows: np.ndarray, prev: np.ndarray | None,
 def draw_characters(ctx: cairo.Context, rows: np.ndarray, style: Style,
                     pal: list[tuple[float, float, float]], part: str, angles: np.ndarray,
                     t: float, seed: int, alpha_scale: float = 1.0) -> None:
-    """Quiabos and mocassins (see engine/characters.py), oriented along their motion."""
+    """Okra slices (see engine/characters.py), each with its own shape and slow spin."""
     if len(rows) == 0:
         return
     outline = style.shape in ("ring", "bubble")
     light = style.look == "light"
     for i in range(len(rows)):
         x, y, r, c, a, fl = rows[i, X], rows[i, Y], rows[i, R], rows[i, COLOR], rows[i, ALPHA], rows[i, FLASH]
-        kind, variant = characters.kind_for(i, seed)
-        characters.draw(ctx, kind, variant, x, y, r, float(angles[i]), pal[int(c) % len(pal)], a * alpha_scale, fl,
-                        part, outline, light, spin=t * 1.4 + i * 0.7)
+        characters.draw(ctx, characters.variant_for(i, seed), x, y, r, t, pal[int(c) % len(pal)],
+                        a * alpha_scale, fl, part, outline, light)
 
 
 def update_angles(angles: np.ndarray, rows: np.ndarray, prev: np.ndarray | None,
@@ -571,7 +570,7 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
                 draw_portals(light_ctx, portals, accent, arena, k, t, light=False)
                 if tl.trail_decor:
                     tl.trail_decor(light_ctx, f, t, False, k)
-                # (no ribbon streaks: with okra/moccasin shapes they read as sticks)
+                # (no ribbon streaks: they would smear the okra-slice details)
                 # faint copy in the light layer = soft glow + short ghost trail only;
                 # the character itself is drawn crisp on top (below), so it stays readable
                 draw_characters(light_ctx, rows, style, pal, "body", angles, t, char_seed, alpha_scale=0.25)

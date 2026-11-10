@@ -16,6 +16,12 @@ CTAS = {
     "ko": ["성공했나요?", "솔직히, 버텼나요?", "언제 실패했나요?",
            "못 버틸 친구를 태그하세요.", "누가 먼저 포기했나요?"],
 }
+BATTLE_CTAS = {
+    "pt": ["Qual cor você escolheu? 👇", "Comenta seu time antes de ver o fim.", "Sua cor venceu?"],
+    "en": ["Which color did you pick? 👇", "Comment your team before the end.", "Did your color win?"],
+    "es": ["¿Qué color elegiste? 👇", "Comenta tu equipo antes del final.", "¿Ganó tu color?"],
+    "ko": ["어떤 색을 골랐나요? 👇", "끝나기 전에 팀을 댓글로 남기세요.", "당신의 색이 이겼나요?"],
+}
 TAGS = {
     "pt": ["#desafio", "#satisfatorio", "#hipnotico", "#relaxante", "#arte"],
     "en": ["#challenge", "#satisfying", "#oddlysatisfying", "#hypnotic", "#art"],
@@ -29,4 +35,5 @@ def make_caption(hook: str, style: str, mechanic: str, seed: int, lang: str = "p
     rng = random.Random(seed)
     line = " ".join(hook.split())
     tags = ["#quiabomocassim"] + rng.sample(TAGS[lang], 3) + ["#" + STYLES[style].tags[0], "#fyp"]
-    return f"{line}. {rng.choice(CTAS[lang])}\n\n{' '.join(list(dict.fromkeys(tags))[:6])}"
+    cta = rng.choice((BATTLE_CTAS if mechanic == "battle" else CTAS)[lang])
+    return f"{line}. {cta}\n\n{' '.join(list(dict.fromkeys(tags))[:6])}"
