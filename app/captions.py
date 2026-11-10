@@ -28,5 +28,5 @@ def make_caption(hook: str, style: str, mechanic: str, seed: int, lang: str = "p
     lang = lang if lang in CTAS else "pt"
     rng = random.Random(seed)
     line = " ".join(hook.split())
-    tags = rng.sample(TAGS[lang], 3) + ["#" + STYLES[style].tags[0], "#fyp"]
-    return f"{line}. {rng.choice(CTAS[lang])}\n\n{' '.join(dict.fromkeys(tags))}"
+    tags = ["#quiabomocassim"] + rng.sample(TAGS[lang], 3) + ["#" + STYLES[style].tags[0], "#fyp"]
+    return f"{line}. {rng.choice(CTAS[lang])}\n\n{' '.join(list(dict.fromkeys(tags))[:6])}"

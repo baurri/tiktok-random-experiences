@@ -11,35 +11,45 @@ import numpy as np
 
 LANGS = ("pt", "en", "es", "ko")
 
-# what "the end" means for each rule, per language
+# Each video's hook names ONE of our characters: the okra (quiabo) or the moccasin.
+OBJECTS = {
+    "pt": {"okra": {"sg": "quiabo", "pl": "quiabos"}, "moccasin": {"sg": "mocassim", "pl": "mocassins"}},
+    "en": {"okra": {"sg": "okra", "pl": "okras"}, "moccasin": {"sg": "moccasin", "pl": "moccasins"}},
+    "es": {"okra": {"sg": "quimbombó", "pl": "quimbombós"}, "moccasin": {"sg": "mocasín", "pl": "mocasines"}},
+    # Korean particles depend on the last syllable: 오크라 (vowel) vs 모카신 (consonant)
+    "ko": {"okra": {"n": "오크라", "ga": "오크라가", "ro": "오크라로"},
+           "moccasin": {"n": "모카신", "ga": "모카신이", "ro": "모카신으로"}},
+}
+
+# what "the end" means for each rule, per language ({sg}/{pl} or Korean forms)
 GOALS = {
     "pt": {
-        "multiply": "a tela encher", "pendulum": "tudo se alinhar de novo",
-        "arcs": "tudo bater junto de novo", "shatter": "sumir tudo",
-        "orbits": "tudo se alinhar de novo", "grow": "o círculo encher",
-        "escape": "ela escapar do último anel", "spiro": "a figura se completar",
-        "chain": "a última explodir", "drops": "a última gota cair",
+        "multiply": "a tela encher de {pl}", "pendulum": "os {pl} se alinharem de novo",
+        "arcs": "os {pl} baterem juntos de novo", "shatter": "o último {sg} sumir",
+        "orbits": "os {pl} se alinharem de novo", "grow": "o {sg} encher o círculo",
+        "escape": "o {sg} escapar do último anel", "spiro": "o {sg} completar o desenho",
+        "chain": "o último {sg} explodir", "drops": "o último {sg} cair no lago",
     },
     "en": {
-        "multiply": "the screen fills up", "pendulum": "everything lines up again",
-        "arcs": "they all hit together again", "shatter": "everything is gone",
-        "orbits": "everything lines up again", "grow": "the circle is full",
-        "escape": "it escapes the last ring", "spiro": "the drawing is complete",
-        "chain": "the last one explodes", "drops": "the last drop falls",
+        "multiply": "the screen fills with {pl}", "pendulum": "the {pl} line up again",
+        "arcs": "the {pl} all hit together again", "shatter": "the last {sg} is gone",
+        "orbits": "the {pl} line up again", "grow": "the {sg} fills the circle",
+        "escape": "the {sg} escapes the last ring", "spiro": "the {sg} finishes the drawing",
+        "chain": "the last {sg} explodes", "drops": "the last {sg} hits the water",
     },
     "es": {
-        "multiply": "la pantalla se llene", "pendulum": "todo se alinee de nuevo",
-        "arcs": "todos choquen juntos otra vez", "shatter": "todo desaparezca",
-        "orbits": "todo se alinee de nuevo", "grow": "el círculo se llene",
-        "escape": "escape del último anillo", "spiro": "el dibujo se complete",
-        "chain": "explote la última", "drops": "caiga la última gota",
+        "multiply": "la pantalla se llene de {pl}", "pendulum": "los {pl} se alineen de nuevo",
+        "arcs": "los {pl} choquen juntos otra vez", "shatter": "desaparezca el último {sg}",
+        "orbits": "los {pl} se alineen de nuevo", "grow": "el {sg} llene el círculo",
+        "escape": "el {sg} escape del último anillo", "spiro": "el {sg} termine el dibujo",
+        "chain": "explote el último {sg}", "drops": "caiga el último {sg} al lago",
     },
     "ko": {
-        "multiply": "화면이 가득 찰 때까지", "pendulum": "모두 다시 정렬될 때까지",
-        "arcs": "모두 다시 동시에 닿을 때까지", "shatter": "모두 사라질 때까지",
-        "orbits": "모두 다시 정렬될 때까지", "grow": "원이 가득 찰 때까지",
-        "escape": "마지막 고리를 탈출할 때까지", "spiro": "그림이 완성될 때까지",
-        "chain": "마지막 하나가 터질 때까지", "drops": "마지막 물방울이 떨어질 때까지",
+        "multiply": "화면이 {ro} 가득 찰 때까지", "pendulum": "{n}들이 다시 정렬될 때까지",
+        "arcs": "{n}들이 다시 동시에 닿을 때까지", "shatter": "마지막 {ga} 사라질 때까지",
+        "orbits": "{n}들이 다시 정렬될 때까지", "grow": "{ga} 원을 가득 채울 때까지",
+        "escape": "{ga} 마지막 고리를 탈출할 때까지", "spiro": "{ga} 그림을 완성할 때까지",
+        "chain": "마지막 {ga} 터질 때까지", "drops": "마지막 {ga} 물에 떨어질 때까지",
     },
 }
 
@@ -93,5 +103,6 @@ def pick_lang(rng: np.random.Generator) -> str:
 
 
 def pick_hook(mechanic: str, lang: str, rng: np.random.Generator) -> str:
-    goal = GOALS[lang].get(mechanic) or GOALS[lang]["shatter"]
+    obj = str(rng.choice(("okra", "moccasin")))               # the video names one of them
+    goal = (GOALS[lang].get(mechanic) or GOALS[lang]["shatter"]).format(**OBJECTS[lang][obj])
     return str(rng.choice(CHALLENGES[lang])).format(g=goal)
