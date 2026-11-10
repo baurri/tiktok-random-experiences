@@ -113,6 +113,29 @@ BATTLE_HOOKS = {
 }
 
 
+# illusions promise an effect, then the on-screen instructions take over
+ILLUSION_HOOKS = {
+    "spiral": {
+        "pt": ["Esse vídeo vai mexer com a sua visão", "Fique até o fim e depois olhe para a sua mão"],
+        "en": ["This video will mess with your eyes", "Stay to the end, then look at your hand"],
+        "es": ["Este video va a engañar a tus ojos", "Quédate hasta el final y luego mira tu mano"],
+        "ko": ["이 영상은 당신의 눈을 속입니다", "끝까지 보고 나서 손을 보세요"],
+    },
+    "chaser": {
+        "pt": ["Seus olhos vão criar uma cor que não existe", "Encare a cruz e veja o que some"],
+        "en": ["Your eyes will invent a color that isn't there", "Stare at the cross and watch what vanishes"],
+        "es": ["Tus ojos van a crear un color que no existe", "Mira la cruz y ve qué desaparece"],
+        "ko": ["당신의 눈이 없는 색을 만들어 냅니다", "십자가를 보면 무언가 사라집니다"],
+    },
+    "afterimage": {
+        "pt": ["Você vai ver cores que não estão na tela", "Encare o ponto até a tela mudar"],
+        "en": ["You'll see colors that aren't on the screen", "Stare at the dot until the screen changes"],
+        "es": ["Vas a ver colores que no están en la pantalla", "Mira el punto hasta que cambie la pantalla"],
+        "ko": ["화면에 없는 색이 보일 거예요", "화면이 바뀔 때까지 점을 보세요"],
+    },
+}
+
+
 def pick_lang(rng: np.random.Generator) -> str:
     return str(rng.choice(LANGS))
 
@@ -120,5 +143,7 @@ def pick_lang(rng: np.random.Generator) -> str:
 def pick_hook(mechanic: str, lang: str, rng: np.random.Generator) -> str:
     if mechanic == "battle":
         return str(rng.choice(BATTLE_HOOKS[lang]))
+    if mechanic in ILLUSION_HOOKS:
+        return str(rng.choice(ILLUSION_HOOKS[mechanic][lang]))
     goal = (GOALS[lang].get(mechanic) or GOALS[lang]["shatter"]).format(**OBJECTS[lang]["okra"])
     return str(rng.choice(CHALLENGES[lang])).format(g=goal)

@@ -29,7 +29,9 @@ RULE_NAMES = {
     "multiply": "Portal split", "pendulum": "Pendulum wave", "arcs": "Polyrhythm arcs",
     "shatter": "Split until gone", "orbits": "Harmonic orbits", "grow": "Grows on every bounce",
     "escape": "Escape the rings", "spiro": "Spirograph", "chain": "Chain reaction",
-    "drops": "Gotas no lago",
+    "battle": "Color battle", "spiral": "Spiral illusion", "chaser": "Ghost okra illusion",
+    "afterimage": "Afterimage illusion",
+    "drops": "Lake drops",
 }
 
 

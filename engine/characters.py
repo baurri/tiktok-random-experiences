@@ -94,6 +94,11 @@ def draw(ctx: cairo.Context, v: Slice, x: float, y: float, r: float, t: float, c
             ctx.set_source_rgba(*color, alpha)
             ctx.fill()
 
+    if core and rr < 9:                                  # tiny: details would be invisible noise
+        _star(ctx, rr * (1 - v.rim), v.lobes, min(0.99, v.depth + 0.04))
+        ctx.set_source_rgba(*_tint(color, 0.5), alpha * 0.9)
+        ctx.fill()
+        core = False
     if core:
         a = alpha * (0.85 + 0.15 * flash)
         inner = 1 - v.rim

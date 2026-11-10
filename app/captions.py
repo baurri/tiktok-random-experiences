@@ -22,6 +22,12 @@ BATTLE_CTAS = {
     "es": ["¿Qué color elegiste? 👇", "Comenta tu equipo antes del final.", "¿Ganó tu color?"],
     "ko": ["어떤 색을 골랐나요? 👇", "끝나기 전에 팀을 댓글로 남기세요.", "당신의 색이 이겼나요?"],
 }
+ILLUSION_CTAS = {
+    "pt": ["Funcionou com você?", "Comenta o que você viu.", "Funcionou de primeira?"],
+    "en": ["Did it work on you?", "Comment what you saw.", "Did it work the first time?"],
+    "es": ["¿Funcionó contigo?", "Comenta lo que viste.", "¿Funcionó a la primera?"],
+    "ko": ["효과가 있었나요?", "무엇을 봤는지 댓글로 알려주세요.", "처음에 바로 됐나요?"],
+}
 TAGS = {
     "pt": ["#desafio", "#satisfatorio", "#hipnotico", "#relaxante", "#arte"],
     "en": ["#challenge", "#satisfying", "#oddlysatisfying", "#hypnotic", "#art"],
@@ -35,5 +41,6 @@ def make_caption(hook: str, style: str, mechanic: str, seed: int, lang: str = "p
     rng = random.Random(seed)
     line = " ".join(hook.split())
     tags = ["#quiabomocassim"] + rng.sample(TAGS[lang], 3) + ["#" + STYLES[style].tags[0], "#fyp"]
-    cta = rng.choice((BATTLE_CTAS if mechanic == "battle" else CTAS)[lang])
+    pool = BATTLE_CTAS if mechanic == "battle" else ILLUSION_CTAS if mechanic in ("spiral", "chaser", "afterimage") else CTAS
+    cta = rng.choice(pool[lang])
     return f"{line}. {cta}\n\n{' '.join(list(dict.fromkeys(tags))[:6])}"
