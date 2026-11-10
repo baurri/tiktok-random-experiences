@@ -136,12 +136,15 @@ ILLUSION_HOOKS = {
 }
 
 
+BATTLE_RULES = {"battle", "territory", "royale", "race", "zone", "waves"}
+
+
 def pick_lang(rng: np.random.Generator) -> str:
     return str(rng.choice(LANGS))
 
 
 def pick_hook(mechanic: str, lang: str, rng: np.random.Generator) -> str:
-    if mechanic == "battle":
+    if mechanic in BATTLE_RULES:
         return str(rng.choice(BATTLE_HOOKS[lang]))
     if mechanic in ILLUSION_HOOKS:
         return str(rng.choice(ILLUSION_HOOKS[mechanic][lang]))

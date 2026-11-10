@@ -41,6 +41,6 @@ def make_caption(hook: str, style: str, mechanic: str, seed: int, lang: str = "p
     rng = random.Random(seed)
     line = " ".join(hook.split())
     tags = ["#quiabomocassim"] + rng.sample(TAGS[lang], 3) + ["#" + STYLES[style].tags[0], "#fyp"]
-    pool = BATTLE_CTAS if mechanic == "battle" else ILLUSION_CTAS if mechanic in ("spiral", "chaser", "afterimage") else CTAS
+    pool = BATTLE_CTAS if mechanic in ("battle", "territory", "royale", "race", "zone", "waves") else ILLUSION_CTAS if mechanic in ("spiral", "chaser", "afterimage") else CTAS
     cta = rng.choice(pool[lang])
     return f"{line}. {cta}\n\n{' '.join(list(dict.fromkeys(tags))[:6])}"

@@ -1,6 +1,6 @@
 """Rule registry. Each rule declares which style moods it suits, so a calm
 style never gets a frantic rule (and vice versa)."""
-from . import arcs, battle, chain, drops, escape, grow, illusions, multiply, orbits, pendulum, shatter, spiro
+from . import arcs, battle, battles, chain, drops, escape, grow, illusions, multiply, orbits, pendulum, shatter, spiro
 
 MECHANICS = {
     "multiply": multiply.simulate,
@@ -17,6 +17,11 @@ MECHANICS = {
     "spiral": illusions.simulate_spiral,
     "chaser": illusions.simulate_chaser,
     "afterimage": illusions.simulate_afterimage,
+    "territory": battles.simulate_territory,
+    "royale": battles.simulate_royale,
+    "race": battles.simulate_race,
+    "zone": battles.simulate_zone,
+    "waves": battles.simulate_waves,
 }
 
 ALL = {"calm", "balanced", "energetic"}
@@ -36,4 +41,9 @@ MOODS = {
     "spiral": ALL,
     "chaser": ALL,
     "afterimage": ALL,
+    "territory": ALL,
+    "royale": ALL,
+    "race": ALL,
+    "zone": ALL,
+    "waves": ALL,
 }

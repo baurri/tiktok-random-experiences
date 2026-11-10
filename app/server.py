@@ -30,7 +30,8 @@ RULE_NAMES = {
     "shatter": "Split until gone", "orbits": "Harmonic orbits", "grow": "Grows on every bounce",
     "escape": "Escape the rings", "spiro": "Spirograph", "chain": "Chain reaction",
     "battle": "Color battle", "spiral": "Spiral illusion", "chaser": "Ghost okra illusion",
-    "afterimage": "Afterimage illusion",
+    "afterimage": "Afterimage illusion", "territory": "Paint war", "royale": "Battle royale",
+    "race": "Okra race", "zone": "King of the hill", "waves": "Color waves",
     "drops": "Lake drops",
 }
 

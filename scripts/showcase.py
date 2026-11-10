@@ -23,13 +23,16 @@ SPECS = [
     ("escape", "gotico", 207), ("spiro", "cosmico", 208), ("chain", "glitch", 209),
     ("drops", "aurora", 210), ("battle", "arcade", 211), ("spiral", "lofi", 212),
     ("chaser", "floresta", 213), ("afterimage", "cyberpunk", 214),
+    ("territory", "synthwave", 215), ("royale", "gotico", 216), ("race", "clean", 217),
+    ("zone", "cyberpunk", 218), ("waves", "aurora", 219),
 ]
 NAMES = {
     "multiply": "Portal split", "pendulum": "Pendulum wave", "arcs": "Polyrhythm arcs",
     "shatter": "Split until gone", "orbits": "Harmonic orbits", "grow": "Grows on every bounce",
     "escape": "Escape the rings", "spiro": "Spirograph", "chain": "Chain reaction", "drops": "Lake drops",
     "battle": "Color battle", "spiral": "Spiral illusion", "chaser": "Ghost okra illusion",
-    "afterimage": "Afterimage illusion",
+    "afterimage": "Afterimage illusion", "territory": "Paint war", "royale": "Battle royale",
+    "race": "Okra race", "zone": "King of the hill", "waves": "Color waves",
 }
 
 
