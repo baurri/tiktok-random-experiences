@@ -90,7 +90,7 @@ def simulate(style: Style, rng: np.random.Generator, *, width: int, height: int,
     radii = list(np.linspace(r_out * 0.28, r_out, n_rings))
     omegas = [float(rng.uniform(0.5, 1.1) * (1 if i % 2 == 0 else -1)) for i in range(n_rings)]
     phases = [float(rng.uniform(0, TAU)) for _ in range(n_rings)]
-    ball_r = 16 * k
+    ball_r = 22 * k                                     # big enough to read as a quiabo/mocassim
     v0 = style.speed[0] * k * 1.1
     target = duration - REBUILD - rng.uniform(0.8, 1.5)
 

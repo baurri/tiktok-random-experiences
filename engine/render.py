@@ -15,6 +15,7 @@ import numpy as np
 from imageio_ffmpeg import get_ffmpeg_exe
 
 from .mechanics.base import ALPHA, COLOR, FLASH, R, X, Y, Timeline
+from . import characters
 from .styles import Style, hex_rgb
 
 TAU = 2 * math.pi
@@ -262,7 +263,8 @@ def _tint(r: float, g: float, b: float, amount: float = 0.6) -> tuple[float, flo
 
 # ----------------------------------------------------------------- shapes
 def draw_streaks(ctx: cairo.Context, rows: np.ndarray, prev: np.ndarray | None,
-                 pal: list[tuple[float, float, float]], max_jump: float, alpha: float = 0.8) -> None:
+                 pal: list[tuple[float, float, float]], max_jump: float, alpha: float = 0.8,
+                 width: float = 1.8) -> None:
     """Motion streak from last frame's position: continuous light trails, no beads."""
     if prev is None or len(prev) == 0:
         return
@@ -275,10 +277,44 @@ def draw_streaks(ctx: cairo.Context, rows: np.ndarray, prev: np.ndarray | None,
             continue
         cr, cg, cb = pal[int(rows[i, COLOR]) % len(pal)]
         ctx.set_source_rgba(cr, cg, cb, alpha * rows[i, ALPHA])
-        ctx.set_line_width(r * 1.8)
+        ctx.set_line_width(r * width)
         ctx.move_to(x0, y0)
         ctx.line_to(x1, y1)
         ctx.stroke()
+
+
+def draw_characters(ctx: cairo.Context, rows: np.ndarray, style: Style,
+                    pal: list[tuple[float, float, float]], part: str, angles: np.ndarray,
+                    t: float, seed: int, alpha_scale: float = 1.0) -> None:
+    """Quiabos and mocassins (see engine/characters.py), oriented along their motion."""
+    if len(rows) == 0:
+        return
+    outline = style.shape in ("ring", "bubble")
+    light = style.look == "light"
+    for i in range(len(rows)):
+        x, y, r, c, a, fl = rows[i, X], rows[i, Y], rows[i, R], rows[i, COLOR], rows[i, ALPHA], rows[i, FLASH]
+        kind, variant = characters.kind_for(i, seed)
+        characters.draw(ctx, kind, variant, x, y, r, float(angles[i]), pal[int(c) % len(pal)], a * alpha_scale, fl,
+                        part, outline, light, spin=t * 1.4 + i * 0.7)
+
+
+def update_angles(angles: np.ndarray, rows: np.ndarray, prev: np.ndarray | None,
+                  max_jump: float) -> np.ndarray:
+    """Heading of each object, smoothed, from last frame's displacement."""
+    n = len(rows)
+    if len(angles) < n:                                    # newborns start with a varied heading
+        extra = np.array([(i * 2.399963) % (2 * math.pi) for i in range(len(angles), n)])
+        angles = np.concatenate([angles, extra])
+    if prev is not None and len(prev):
+        m = min(n, len(prev))
+        dx = rows[:m, X] - prev[:m, X]
+        dy = rows[:m, Y] - prev[:m, Y]
+        dist = np.hypot(dx, dy)
+        moving = (dist > 0.6) & (dist < max_jump)
+        target = np.arctan2(dy, dx)
+        diff = (target - angles[:m] + math.pi) % (2 * math.pi) - math.pi
+        angles[:m] = np.where(moving, angles[:m] + diff * 0.35, angles[:m])
+    return angles
 
 
 def draw_objects(ctx: cairo.Context, rows: np.ndarray, style: Style,
@@ -502,6 +538,8 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
     small = (w // 4, h // 4)
     k = w / 1080
     max_jump = 0.15 * w
+    angles = np.zeros(0)
+    char_seed = int(rng.integers(1 << 30))
 
     try:
         for f in range(tl.n_frames):
@@ -514,6 +552,7 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
             rows = tl.frames[f]
             prev = tl.frames[f - 1] if f > 0 else None
             inten = float(tl.intensity[f])
+            angles = update_angles(angles, rows, prev, max_jump)
             portals = tl.portals[f] if tl.portals else []
             if tl.counts[f] != last_count:
                 last_count, last_change = tl.counts[f], t
@@ -524,6 +563,7 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
                 # shorter trails when crowded, so the climax stays readable
                 fade = style.trail_fade + (0.45 - style.trail_fade) * inten ** 1.5
                 fade = max(fade, tl.meta.get("trail_fade_min", 0.0))   # big objects: short trails
+                fade = max(fade, 0.30)        # characters: short ghost so their shapes stay readable
                 light_ctx.set_source_rgba(0, 0, 0, fade)
                 light_ctx.paint()
                 if style.ripple:
@@ -531,9 +571,10 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
                 draw_portals(light_ctx, portals, accent, arena, k, t, light=False)
                 if tl.trail_decor:
                     tl.trail_decor(light_ctx, f, t, False, k)
-                draw_streaks(light_ctx, rows, prev, pal, max_jump,
-                             {"bubble": 0.22, "square": 0.55}.get(style.shape, 0.8))
-                draw_objects(light_ctx, rows, style, pal, part="body")
+                # (no ribbon streaks: with okra/moccasin shapes they read as sticks)
+                # faint copy in the light layer = soft glow + short ghost trail only;
+                # the character itself is drawn crisp on top (below), so it stays readable
+                draw_characters(light_ctx, rows, style, pal, "body", angles, t, char_seed, alpha_scale=0.25)
                 light_surf.flush()
                 np.copyto(frame, bg)
                 cv2.add(frame, light_arr, dst=frame)
@@ -549,7 +590,7 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
                     draw_arena(frame_ctx, arena, text_rgb, k, light=False)
                 if tl.decor:
                     tl.decor(frame_ctx, f, t, False, k)
-                draw_objects(frame_ctx, rows, style, pal, part="core")
+                draw_characters(frame_ctx, rows, style, pal, "all", angles, t, char_seed)
             else:
                 np.copyto(frame, bg)
                 frame_surf.mark_dirty()
@@ -562,7 +603,7 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
                     tl.decor(frame_ctx, f, t, True, k)
                 if tl.trail_decor:
                     tl.trail_decor(frame_ctx, f, t, True, k)
-                draw_objects(frame_ctx, rows, style, pal)
+                draw_characters(frame_ctx, rows, style, pal, "all", angles, t, char_seed)
 
             draw_overlay(frame_ctx, tl, f, style, hook, pulse, pops)
             frame_surf.flush()
