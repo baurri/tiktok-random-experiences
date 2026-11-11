@@ -21,8 +21,7 @@ SPECS = [
     ("multiply", "cyberpunk", 201), ("pendulum", "zen", 202), ("arcs", "vaporwave", 203),
     ("shatter", "clean", 204), ("orbits", "oceano", 205), ("grow", "synthwave", 206),
     ("escape", "gotico", 207), ("spiro", "cosmico", 208), ("chain", "glitch", 209),
-    ("drops", "aurora", 210), ("battle", "arcade", 211), ("spiral", "lofi", 212),
-    ("chaser", "floresta", 213), ("afterimage", "cyberpunk", 214),
+    ("drops", "aurora", 210), ("battle", "arcade", 211),
     ("territory", "synthwave", 215), ("royale", "gotico", 216), ("race", "clean", 217),
     ("zone", "cyberpunk", 218), ("waves", "aurora", 219),
 ]

@@ -2,10 +2,12 @@
 
 - territory: every slice paints the floor cells it crosses with its team color
              (colors can be stolen); when time is up, the biggest area wins.
-- royale:    the round arena shrinks; when enemies collide one of them pops
-             (fair coin); the last team standing wins.
-- race:      one big slice per team drops through a peg board (plinko); the first
-             to cross the finish line wins.
+- royale:    the round arena shrinks; when enemies collide one of them (fair coin)
+             loses a bite and gets smaller; after the last bite it pops; the last
+             team standing wins. Speed stays high: the fit uses the number of bites.
+- race:      one big slice per team falls through a peg board (plinko); crossing
+             the bottom line completes a lap and it drops in again from the top;
+             the first to finish all laps wins. Gravity stays high: the fit uses laps.
 - zone:      a glowing zone in the middle; the team with the most slices inside
              fills its control bar; the first to fill it wins.
 - waves:     every team starts at a corner; waves spread from dot to dot claiming
@@ -134,7 +136,9 @@ def _walls(pos, vel, r, aw, ah):
 def _collide(pos, vel, r, active=None):
     """Equal-mass elastic collisions; returns the (i, j) pairs that bounced."""
     d = pos[:, None, :] - pos[None, :, :]
-    close = (d ** 2).sum(-1) < (2 * r) ** 2
+    rr = np.broadcast_to(np.asarray(r, float), (len(pos),))
+    rsum = rr[:, None] + rr[None, :]
+    close = (d ** 2).sum(-1) < rsum ** 2
     if active is not None:
         close &= active[:, None] & active[None, :]
     pairs = []
@@ -147,7 +151,7 @@ def _collide(pos, vel, r, active=None):
             continue
         vel[i] -= rel * nrm
         vel[j] += rel * nrm
-        overlap = 2 * r - dd
+        overlap = rsum[i, j] - dd
         pos[i] += nrm * overlap / 2
         pos[j] -= nrm * overlap / 2
         pairs.append((int(i), int(j)))
@@ -253,59 +257,80 @@ def simulate_territory(style: Style, rng, *, width, height, fps, duration) -> Ti
 
 
 # ------------------------------------------------------------------ royale
-def _royale_run(seed_seq, scale, *, nt, per, aw, ah, r, v0, fps, duration, end_target, record):
+def _royale_size(hp, bites, r):
+    return r * (0.5 + 0.5 * hp / bites)
+
+
+def _royale_run(seed_seq, scale, bites, *, nt, per, aw, ah, r, v0, fps, duration, end_target, record):
     rng = np.random.default_rng(seed_seq)
     n = nt * per
     cx, cy = aw / 2, ah / 2
     R0 = min(aw, ah) / 2 - 10
-    Rmin = r * 3.5
+    Rmin = r * 4.0
     team = np.repeat(np.arange(nt), per)[rng.permutation(n)]
     a = rng.uniform(0, TAU, n)
     rad = np.sqrt(rng.uniform(0.05, 0.8, n)) * (R0 - r)
     pos = np.column_stack([cx + rad * np.cos(a), cy + rad * np.sin(a)])
     ang = rng.uniform(0, TAU, n)
-    vel = np.column_stack([np.cos(ang), np.sin(ang)]) * v0 * scale
+    speed = v0 * scale
+    vel = np.column_stack([np.cos(ang), np.sin(ang)]) * speed
+    hp = np.full(n, bites)
     alive = np.ones(n, bool)
     teams_alive = np.ones(nt, bool)
     flash = np.zeros(n)
     popped_at = np.full(n, np.inf)
+    last_wall = np.full(n, -1.0)
     events, frames = [], []
     end_t = None
     nf = int(round(duration * fps))
+    sub = 3
     for f in range(nf):
         t = f / fps
-        if not record and t > end_target + 3:
+        if not record and t > end_target + 6:
             break
         ring = R0 - (R0 - Rmin) * min(1.0, t / max(1.0, end_target))
         if end_t is None:
-            for _ in range(2):
-                pos[alive] += vel[alive] / fps / 2
+            for _ in range(sub):
+                size = _royale_size(hp, bites, r)
+                pos[alive] += vel[alive] / fps / sub
                 d = pos - [cx, cy]
                 dist = np.hypot(d[:, 0], d[:, 1])
-                out = alive & (dist + r > ring)
+                out = alive & (dist + size > ring)
                 for i in np.nonzero(out)[0]:                    # bounce off the shrinking ring
                     nrm = d[i] / (dist[i] or 1)
                     vn = float(vel[i] @ nrm)
                     if vn > 0:
                         vel[i] -= 2 * vn * nrm
-                    pos[i] = [cx, cy] + nrm * (ring - r - 0.5)
-                for i, j in _collide(pos, vel, r, alive):
-                    if team[i] != team[j]:                      # the rule: enemies collide -> one pops
-                        lose = j if rng.random() < 0.5 else i
-                        alive[lose] = False
-                        popped_at[lose] = t
-                        flash[i if lose == j else j] = 1.0
-                        events.append(Event(t, "pop", pos[lose, 0] / aw, pos[lose, 1] / ah, 0.6, 1.0))
-                        for kk_ in range(nt):
-                            if teams_alive[kk_] and not np.any(alive & (team == kk_)):
-                                teams_alive[kk_] = False
-                        if teams_alive.sum() == 1:
-                            end_t = t
-                            break
+                        if t - last_wall[i] > 0.3:
+                            events.append(Event(t, "lane", pos[i, 0] / aw, pos[i, 1] / ah, int(team[i]), 0.45))
+                            last_wall[i] = t
+                    pos[i] = [cx, cy] + nrm * (ring - size[i] - 0.5)
+                for i, j in _collide(pos, vel, size, alive):
+                    if team[i] == team[j]:
+                        continue
+                    lose = j if rng.random() < 0.5 else i       # the rule: enemies collide -> one loses a bite
+                    hp[lose] -= 1
+                    flash[i if lose == j else j] = 1.0
+                    if hp[lose] > 0:
+                        events.append(Event(t, "bounce", pos[lose, 0] / aw, pos[lose, 1] / ah, 0.5, 0.8))
+                        continue
+                    alive[lose] = False                          # last bite -> pop
+                    popped_at[lose] = t
+                    events.append(Event(t, "pop", pos[lose, 0] / aw, pos[lose, 1] / ah, 0.6, 1.0))
+                    for kk_ in range(nt):
+                        if teams_alive[kk_] and not np.any(alive & (team == kk_)):
+                            teams_alive[kk_] = False
+                    if teams_alive.sum() == 1:
+                        end_t = t
+                        break
+                # everyone keeps full speed (collisions only change direction)
+                sp = np.hypot(vel[:, 0], vel[:, 1])
+                vel *= (speed / np.maximum(sp, 1e-6))[:, None]
                 if end_t is not None:
                     break
         if record:
-            frames.append((pos.copy(), alive.copy(), popped_at.copy(), flash.copy(), ring, teams_alive.copy()))
+            frames.append((pos.copy(), alive.copy(), popped_at.copy(), flash.copy(), ring,
+                           teams_alive.copy(), _royale_size(hp, bites, r)))
         flash *= 0.85
     winner = int(team[alive][0]) if alive.any() else 0
     return end_t, events, frames, team, winner
@@ -317,48 +342,56 @@ def simulate_royale(style: Style, rng, *, width, height, fps, duration) -> Timel
     aw, ah = ax1 - ax0, ay1 - ay0
     tcol, tname = pick_teams(style, rng)
     nt = len(tcol)
-    per = int(rng.choice([6, 8, 10])) if nt <= 3 else int(rng.choice([5, 6, 7]))
-    r = 22 * k
-    v0 = style.speed[0] * k
+    per = int(rng.choice([5, 6, 7])) if nt <= 3 else int(rng.choice([4, 5]))
+    r = 26 * k
+    v0 = max(style.speed[1], 480) * k                          # fast and lively
     end_target = duration - FINALE - 2.5
     best = None
-    for _ in range(5):
+    for _attempt in range(4):
         seed_seq = [int(rng.integers(2**31)), 21]
-        lo, hi = 0.3, 3.5
-        for _ in range(11):
-            mid = math.sqrt(lo * hi)
-            et, *_ = _royale_run(seed_seq, mid, nt=nt, per=per, aw=aw, ah=ah, r=r, v0=v0, fps=fps,
-                                 duration=duration, end_target=end_target, record=False)
-            if et is not None and et > 8:
-                miss = abs(et - end_target)
-                if best is None or miss < best[0]:
-                    best = (miss, seed_seq, mid)
-            if et is None or et > end_target:
-                lo = mid
-            else:
-                hi = mid
-        if best and best[0] < 2.5:
+        for bites in range(1, 13):
+            lo, hi = 1.0, 1.6                                  # speed stays inside a fast window
+            for _ in range(6):
+                mid = (lo + hi) / 2
+                et, *_ = _royale_run(seed_seq, mid, bites, nt=nt, per=per, aw=aw, ah=ah, r=r, v0=v0, fps=fps,
+                                     duration=duration, end_target=end_target, record=False)
+                if et is not None and et > 8:
+                    miss = abs(et - end_target)
+                    if best is None or miss < best[0]:
+                        best = (miss, seed_seq, mid, bites)
+                if et is None or et > end_target:
+                    lo = mid                                   # too long -> faster (more hits)
+                else:
+                    hi = mid                                   # too early -> calmer (still fast)
+            if best and best[0] < 2.0:
+                break
+            et_fast, *_ = _royale_run(seed_seq, 1.6, bites, nt=nt, per=per, aw=aw, ah=ah, r=r, v0=v0, fps=fps,
+                                      duration=duration, end_target=end_target, record=False)
+            if et_fast is None or et_fast > end_target + 4:     # more bites would only be longer
+                break
+        if best and best[0] < 2.0:
             break
     if best is None:
         raise RuntimeError("royale: could not fit")
-    _, seed_seq, scale = best
-    end_t, events, raw, team, winner = _royale_run(seed_seq, scale, nt=nt, per=per, aw=aw, ah=ah, r=r,
+    _, seed_seq, scale, bites = best
+    end_t, events, raw, team, winner = _royale_run(seed_seq, scale, bites, nt=nt, per=per, aw=aw, ah=ah, r=r,
                                                    v0=v0, fps=fps, duration=duration,
                                                    end_target=end_target, record=True)
     pal = style.palette_rgb()
     colors = [pal[c] for c in tcol]
     frames = []
-    for (pos, alive, popped, flash, ring, ta) in raw:
+    for (pos, alive, popped, flash, ring, ta, size) in raw:
         t = len(frames) / fps
         since = t - popped
         alpha = np.where(alive, 1.0, np.clip(1 - since / 0.25, 0, 1))
-        rad = np.where(alive, r, r * (1 + 1.2 * np.clip(since / 0.25, 0, 1)))
+        rad = np.where(alive, size, size * (1 + 1.2 * np.clip(since / 0.25, 0, 1)))
         frames.append(_rows(pos, rad, [tcol[x] for x in team], alpha, flash, ax0, ay0))
     state = {"lang": "pt"}
     text_rgb = style.rgb("text_color")
 
     def decor(ctx, f, t, light, kk):
-        pos, alive, popped, flash, ring, ta = raw[f]
+        ring = raw[f][4]
+        ta = raw[f][5]
         ctx.set_source_rgba(*text_rgb, 0.55)
         ctx.set_line_width(5 * kk)
         ctx.arc(ax0 + aw / 2, ay0 + ah / 2, ring, 0, TAU)
@@ -370,57 +403,71 @@ def simulate_royale(style: Style, rng, *, width, height, fps, duration) -> Timel
 
     intensity = np.array([1 - fr[1].mean() for fr in raw], np.float32)
     return _finish(width, height, fps, duration, frames, events, intensity,
-                   {"mechanic": "royale", "lanes": nt, "rule": "battle_royale",
+                   {"mechanic": "royale", "lanes": nt, "rule": "battle_royale_bites",
                     "teams": [COLOR_NAMES[x]["en"] for x in tname], "winner": COLOR_NAMES[tname[winner]]["en"],
+                    "bites": int(bites), "speed": round(float(v0 * scale / k)),
                     "end_t": round(end_t or -1, 2)},
                    (ax0, ay0, ax1, ay1), decor, state)
 
 
 # -------------------------------------------------------------------- race
-def _race_run(seed_seq, g, *, nt, aw, ah, r, pegs, peg_r, fps, duration, finish, record):
+def _race_run(seed_seq, g, *, nt, aw, ah, r, pegs, peg_r, fps, duration, finish, laps, record):
+    """Plinko laps. laps=None: run the whole video and return every lap time (for fitting)."""
     rng = np.random.default_rng(seed_seq)
     pos = np.column_stack([np.linspace(aw * 0.2, aw * 0.8, nt) + rng.normal(0, 8, nt), np.full(nt, r + 10)])
     pos = pos[rng.permutation(nt)]
-    vel = np.column_stack([rng.normal(0, 40, nt), np.zeros(nt)])
-    done = np.full(nt, np.inf)
+    vel = np.column_stack([rng.normal(0, 120, nt), np.zeros(nt)])
+    lap = np.zeros(nt, int)
+    lap_times = [[] for _ in range(nt)]
+    flash = np.zeros(nt)
+    vmax = 1500 * aw / 960
     events, frames = [], []
     last = np.full(nt, -1.0)
+    win_t, winner = None, None
     nf = int(round(duration * fps))
+    sub = 5
     for f in range(nf):
         t = f / fps
-        for _ in range(3):
-            dt = 1 / fps / 3
-            run = ~np.isfinite(done)
-            vel[run, 1] += g * dt
-            vel[run] *= 0.999
-            pos[run] += vel[run] * dt
-            _walls(pos, vel, r, aw, ah * 4)
-            for i in np.nonzero(run)[0]:
-                d = pegs - pos[i]
-                dist = np.hypot(d[:, 0], d[:, 1])
-                hit = np.nonzero(dist < r + peg_r)[0]
-                for h in hit:
-                    nrm = -d[h] / (dist[h] or 1)
-                    vn = float(vel[i] @ nrm)
-                    if vn < 0:
-                        vel[i] -= 1.55 * vn * nrm                  # bouncy pegs
-                        vel[i, 0] += rng.normal(0, 25)
-                        pos[i] = pegs[h] + nrm * (r + peg_r + 0.5)
-                        if t - last[i] > 0.14:
-                            events.append(Event(t, "lane", pos[i, 0] / aw, min(1, pos[i, 1] / ah), i, 0.6))
-                            last[i] = t
-                if pos[i, 1] >= finish and not np.isfinite(done[i]):
-                    done[i] = t
-                    pos[i, 1] = finish
-                    vel[i] = 0
-                    events.append(Event(t, "spawn", pos[i, 0] / aw, 1.0, 0.9, 1.3))
-            _collide(pos, vel, r, ~np.isfinite(done))
+        if win_t is None:
+            for _ in range(sub):
+                dt = 1 / fps / sub
+                vel[:, 1] += g * dt
+                sp = np.hypot(vel[:, 0], vel[:, 1])
+                vel *= np.minimum(1.0, vmax / np.maximum(sp, 1e-6))[:, None]
+                pos += vel * dt
+                _walls(pos, vel, r, aw, ah * 4)
+                for i in range(nt):
+                    d = pegs - pos[i]
+                    dist = np.hypot(d[:, 0], d[:, 1])
+                    for h in np.nonzero(dist < r + peg_r)[0]:
+                        nrm = -d[h] / (dist[h] or 1)
+                        vn = float(vel[i] @ nrm)
+                        if vn < 0:
+                            vel[i] -= 1.6 * vn * nrm              # bouncy pegs
+                            vel[i, 0] += rng.normal(0, 60)
+                            pos[i] = pegs[h] + nrm * (r + peg_r + 0.5)
+                            if t - last[i] > 0.12:
+                                events.append(Event(t, "lane", pos[i, 0] / aw, min(1, pos[i, 1] / ah), i, 0.55))
+                                last[i] = t
+                    if pos[i, 1] >= finish:                       # the rule: crossing the line = one lap
+                        lap[i] += 1
+                        lap_times[i].append(t)
+                        flash[i] = 1.0
+                        events.append(Event(t, "spawn", pos[i, 0] / aw, 1.0, 0.9, 1.1))
+                        if laps is not None and lap[i] >= laps:
+                            win_t, winner = t, i
+                            pos[i, 1] = finish
+                            break
+                        pos[i] = [rng.uniform(r, aw - r), r + 6]  # drops in again from the top
+                        vel[i] = [rng.normal(0, 120), 0.0]
+                if win_t is not None:
+                    break
+                _collide(pos, vel, r)
         if record:
-            frames.append(pos.copy())
-        if not record and np.isfinite(done).any():
-            break
-    first = int(np.argmin(done)) if np.isfinite(done).any() else None
-    return (done[first] if first is not None else None), first, events, frames, done
+            prog = (lap + np.clip(pos[:, 1] / finish, 0, 1)) / max(1, laps or 1)
+            frames.append((pos.copy(), flash.copy(), prog))
+        flash *= 0.85
+    return win_t, winner, events, frames, lap_times
 
 
 def simulate_race(style: Style, rng, *, width, height, fps, duration) -> Timeline:
@@ -433,43 +480,44 @@ def simulate_race(style: Style, rng, *, width, height, fps, duration) -> Timelin
     peg_r = 9 * k
     finish = ah - 40 * k
     pegs = []
-    rows_, spacing = 13, (finish - 180 * k) / 13
+    rows_, spacing = 11, (finish - 180 * k) / 11
     for j in range(rows_):
-        y = 160 * k + j * spacing
+        y = 170 * k + j * spacing
         off = (j % 2) * 0.5
         for i in range(-1, 9):
-            x = (i + off + 0.5) * aw / 8
+            x = (i + off + 0.5) * aw / 7
             if 0 < x < aw:
                 pegs.append((x, y))
     pegs = np.array(pegs)
     target = duration - FINALE - 4.0
     best = None
-    for _ in range(5):
+    for _ in range(6):
         seed_seq = [int(rng.integers(2**31)), 31]
-        lo, hi = 2.0, 2000.0
-        for _ in range(14):
-            mid = math.sqrt(lo * hi)
-            ft, *_ = _race_run(seed_seq, mid * k, nt=nt, aw=aw, ah=ah, r=r, pegs=pegs, peg_r=peg_r, fps=fps,
-                               duration=duration, finish=finish, record=False)
-            if ft is not None and ft > 10:
-                miss = abs(ft - target)
-                if best is None or miss < best[0]:
-                    best = (miss, seed_seq, mid)
-            if ft is None or ft > target:
-                lo = mid
-            else:
-                hi = mid
-        if best and best[0] < 2.0:
+        g = float(rng.uniform(1300, 1900)) * k                 # real gravity: fast drops
+        _, _, _, _, lt = _race_run(seed_seq, g, nt=nt, aw=aw, ah=ah, r=r, pegs=pegs, peg_r=peg_r, fps=fps,
+                                   duration=duration, finish=finish, laps=None, record=False)
+        for laps in range(2, 40):
+            done = [ts[laps - 1] for ts in lt if len(ts) >= laps]
+            if not done:
+                break
+            ft = min(done)
+            others = sorted(ts[laps - 1] if len(ts) >= laps else duration for ts in lt)
+            close = others[1] - others[0] if len(others) > 1 else 0
+            miss = abs(ft - target) + (0.0 if close < 4 else 0.5 * (close - 4))   # prefer a tight finish
+            if best is None or miss < best[0]:
+                best = (miss, seed_seq, g, laps)
+        if best and best[0] < 1.5:
             break
     if best is None:
         raise RuntimeError("race: could not fit")
-    _, seed_seq, g = best
-    first_t, first, events, raw, done = _race_run(seed_seq, g * k, nt=nt, aw=aw, ah=ah, r=r, pegs=pegs,
-                                                  peg_r=peg_r, fps=fps, duration=duration, finish=finish,
-                                                  record=True)
+    _, seed_seq, g, laps = best
+    first_t, first, events, raw, _ = _race_run(seed_seq, g, nt=nt, aw=aw, ah=ah, r=r, pegs=pegs, peg_r=peg_r,
+                                               fps=fps, duration=duration, finish=finish, laps=laps, record=True)
+    if first is None:
+        raise RuntimeError("race: no winner")
     pal = style.palette_rgb()
     colors = [pal[c] for c in tcol]
-    frames = [_rows(p, np.full(nt, r), tcol, 1.0, 0.0, ax0, ay0) for p in raw]
+    frames = [_rows(p, np.full(nt, r), tcol, 1.0, fl, ax0, ay0) for (p, fl, _) in raw]
     state = {"lang": "pt"}
     text_rgb = style.rgb("text_color")
     acc = style.rgb("accent")
@@ -486,16 +534,16 @@ def simulate_race(style: Style, rng, *, width, height, fps, duration) -> Timelin
         ctx.line_to(ax1, ay0 + finish + r)
         ctx.stroke()
         ctx.set_dash([])
-        draw_legend(ctx, style, state["lang"], tname, colors, width, ay0 - 70 * kk, kk)
-        if first_t is not None and t >= first_t:
+        draw_legend(ctx, style, state["lang"], tname, colors, width, ay0 - 80 * kk, kk, meters=raw[f][2])
+        if t >= first_t:
             draw_banner(ctx, style, state["lang"], tname[first], width, ay0 + ah * 0.08, kk,
                         min(1.0, (t - first_t) / 0.35))
 
-    intensity = np.array([min(1.0, fr[:, 1].max() / ah) for fr in raw], np.float32)
+    intensity = np.array([float(fr[2].max()) for fr in raw], np.float32)
     return _finish(width, height, fps, duration, frames, events, intensity,
-                   {"mechanic": "race", "lanes": nt, "rule": "plinko_race",
-                    "teams": [COLOR_NAMES[x]["en"] for x in tname], "winner": COLOR_NAMES[tname[first]]["en"],
-                    "end_t": round(first_t or -1, 2)},
+                   {"mechanic": "race", "lanes": nt, "rule": "plinko_laps", "laps": int(laps),
+                    "gravity": round(g / k), "teams": [COLOR_NAMES[x]["en"] for x in tname],
+                    "winner": COLOR_NAMES[tname[first]]["en"], "end_t": round(first_t, 2)},
                    (ax0, ay0, ax1, ay1), decor, state)
 
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 import random
 from datetime import datetime, timedelta
 
-from engine.mechanics import MECHANICS, MOODS
+from engine.mechanics import ACTIVE, MOODS
 from engine.styles import STYLES
 
 from . import db
@@ -23,7 +23,7 @@ OCCUPIED = ("planned", "rendering", "ready", "approved", "posting", "posted", "n
 
 
 def valid_pairs() -> list[tuple[str, str]]:
-    return [(s, m) for s, st in STYLES.items() for m in MECHANICS if st.mood in MOODS[m]]
+    return [(s, m) for s, st in STYLES.items() for m in ACTIVE if st.mood in MOODS[m]]
 
 
 def _pick(rng: random.Random, recent: list[tuple[str, str]], weights: dict) -> tuple[str, str]:
