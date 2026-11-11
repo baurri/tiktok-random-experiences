@@ -25,8 +25,8 @@ MECHANICS = {
 }
 
 # Rules kept in the code (old videos can still re-render) but never planned again.
-# Optical illusions were tried and dropped from the portfolio (Nov 2026).
-DISABLED = {"spiral", "chaser", "afterimage"}
+# Optical illusions and battle royale were tried and dropped from the portfolio (Nov 2026).
+DISABLED = {"spiral", "chaser", "afterimage", "royale"}
 ACTIVE = [m for m in MECHANICS if m not in DISABLED]
 
 ALL = {"calm", "balanced", "energetic"}
