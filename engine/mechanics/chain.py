@@ -65,7 +65,7 @@ def simulate(style: Style, rng: np.random.Generator, *, width: int, height: int,
     reach = max(bottleneck * 1.03, float(np.median(nn)) * 1.6)
 
     t_first = 2.2
-    t_last = duration - rng.uniform(2.8, 3.4)
+    t_last = duration - rng.uniform(1.8, 2.2)
     grow_time = 1.2                                          # a blast reaches `reach` in 1.2 s
 
     def cascade(fuse: float) -> tuple[np.ndarray, np.ndarray]:

@@ -10,6 +10,7 @@ import numpy as np
 from .audio import synthesize
 from .hooks import pick_hook, pick_lang
 from .mechanics import MECHANICS
+from .mechanics.pacing import accelerate, sim_duration
 from .render import render_video
 from .styles import STYLES
 
@@ -34,7 +35,10 @@ def generate_video(style_key: str, mechanic: str, seed: int, duration: float, ou
 
     t0 = time.perf_counter()
     rng_sim = np.random.default_rng([seed, 1])
-    tl = MECHANICS[mechanic](style, rng_sim, width=width, height=height, fps=fps, duration=duration)
+    # every video only gets more dynamic: simulate a longer stretch, play it back ever faster
+    tl = MECHANICS[mechanic](style, rng_sim, width=width, height=height, fps=fps,
+                             duration=sim_duration(duration))
+    tl = accelerate(tl, duration)
     t1 = time.perf_counter()
     music = synthesize(tl, style, np.random.default_rng([seed, 2]), str(audio_path))
     t2 = time.perf_counter()

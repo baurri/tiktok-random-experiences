@@ -21,7 +21,7 @@ from ..styles import Style
 from .base import ALPHA, COLOR, FLASH, N_COLS, R, X, Y, Event, Timeline, safe_arena
 
 TAU = 2 * math.pi
-REBUILD = 2.4                                            # seconds to redraw rings at the end
+REBUILD = 1.8                                            # seconds to redraw rings at the end
 
 
 def _wrap(a: float) -> float:
@@ -92,7 +92,7 @@ def simulate(style: Style, rng: np.random.Generator, *, width: int, height: int,
     phases = [float(rng.uniform(0, TAU)) for _ in range(n_rings)]
     ball_r = 22 * k                                     # big enough to read as an okra slice
     v0 = style.speed[0] * k * 1.1
-    target = duration - REBUILD - rng.uniform(0.8, 1.5)
+    target = duration - REBUILD - rng.uniform(0.4, 0.8)
 
     best = None
     for attempt in range(6):                             # chaotic: search, keep the closest fit
@@ -102,7 +102,7 @@ def simulate(style: Style, rng: np.random.Generator, *, width: int, height: int,
             mid = (lo + hi) / 2
             _, _, _, last = _run(seed_seq, mid, radii=radii, omegas=omegas, phases=phases,
                                  ball_r=ball_r, v0=v0, fps=fps, duration=duration, record=False)
-            ok = last is not None and last <= duration - REBUILD - 0.5
+            ok = last is not None and last <= duration - REBUILD - 0.3
             score = abs(last - target) if last is not None else 1e9
             if ok and (best is None or score < best[0]):
                 best = (score, seed_seq, mid)

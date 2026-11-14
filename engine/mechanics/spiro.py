@@ -33,8 +33,8 @@ def simulate(style: Style, rng: np.random.Generator, *, width: int, height: int,
     small = big * q / p
     arm = small * (rng.uniform(0.45, 0.65) if rng.random() < 0.5 else rng.uniform(1.35, 1.7))
     scale = big / ((big - small) + arm) * 0.98             # keep the drawing inside the ring
-    t0, t_draw_end = 1.2, duration - 4.0
-    fade_start = duration - 2.6
+    t0, t_draw_end = 1.2, duration - 2.8
+    fade_start = duration - 1.6
     theta_total = TAU * q
 
     def pen(theta):

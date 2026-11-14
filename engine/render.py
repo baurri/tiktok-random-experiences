@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import subprocess
+from pathlib import Path
 
 import cairo
 import cv2
@@ -724,7 +725,9 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
            "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p",
            "-profile:v", "high", "-c:a", "aac", "-b:a", "192k", "-shortest",
            "-movflags", "+faststart", out_path]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    err_path = out_path + ".ffmpeg.log"                     # pythonw has no console: keep ffmpeg's errors
+    err = open(err_path, "w", encoding="utf-8", errors="replace")
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=err)
     painter = _Painter(tl, style, rng, bg, char_seed)
     try:
         for f in range(tl.n_frames):
@@ -742,9 +745,17 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
             proc.stdin.write(frame.tobytes())
             if progress and f % fps == 0:
                 progress(f, tl.n_frames)
+    except BrokenPipeError:
+        pass                                                  # ffmpeg died: report its own message below
     finally:
-        proc.stdin.close()
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
         ret = proc.wait()
+        err.close()
+    msg = Path(err_path).read_text(encoding="utf-8", errors="replace").strip()
+    Path(err_path).unlink(missing_ok=True)
     if ret != 0:
-        raise RuntimeError(f"ffmpeg exited with code {ret}")
+        raise RuntimeError(f"ffmpeg exited with code {ret}: {msg[-300:] or 'no message'}")
     return {"cover_ms": COVER_MS if cover_img is not None else 1500}

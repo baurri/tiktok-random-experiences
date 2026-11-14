@@ -87,7 +87,7 @@ def _run(style: Style, seed_seq, speed_scale: float, *, aw: float, ah: float, k:
                 # split: parent becomes child A (same index, keeps trails), child B appended
                 a = rng.uniform(0.35, 0.6)
                 vx, vy = vel[i]
-                spd = math.hypot(vx, vy) * 1.08                   # each generation a bit livelier
+                spd = math.hypot(vx, vy) * 1.18                   # each generation livelier: fewer but faster pieces
                 ca, sa = math.cos(a), math.sin(a)
                 dirs = [(vx * ca - vy * sa, vx * sa + vy * ca), (vx * ca + vy * sa, -vx * sa + vy * ca)]
                 fixed = []

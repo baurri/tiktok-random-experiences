@@ -30,7 +30,7 @@ from .base import ALPHA, COLOR, FLASH, N_COLS, R, X, Y, Event, Timeline, safe_ar
 from .battle import COLOR_NAMES, WINS, color_bucket
 
 TAU = 2 * math.pi
-FINALE = 3.0           # winner banner time before the end
+FINALE = 2.4           # winner banner time before the end (rule time; plays ~1.7x faster)
 
 
 # ------------------------------------------------------------------ shared
@@ -209,17 +209,17 @@ def simulate_territory(style: Style, rng, *, width, height, fps, duration) -> Ti
     spd = style.speed[0] * k * rng.uniform(0.9, 1.25, n)
     vel = np.column_stack([np.cos(ang), np.sin(ang)]) * spd[:, None]
     grid = np.full(cols * rows_, -1, np.int8)
-    end_t = duration - FINALE - 2.0
+    end_t = duration - FINALE - 0.6
     nf = int(round(duration * fps))
     pal = style.palette_rgb()
     frames, grids, shares, events = [], [], [], []
     last_note = np.full(n, -1.0)
     for f in range(nf):
         t = f / fps
-        if t < end_t:
-            for _ in range(2):
-                pos += vel / fps / 2
-                hits = _walls(pos, vel, r, aw, ah)
+        for _ in range(2):                                   # never freezes, even after the whistle
+            pos += vel / fps / 2
+            hits = _walls(pos, vel, r, aw, ah)
+            if t < end_t:
                 for i in np.nonzero(hits)[0]:
                     if t - last_note[i] > 0.25:
                         events.append(Event(t, "lane", pos[i, 0] / aw, pos[i, 1] / ah, int(team[i]), 0.7))
@@ -428,41 +428,49 @@ def _race_run(seed_seq, g, *, nt, aw, ah, r, pegs, peg_r, fps, duration, finish,
     sub = 5
     for f in range(nf):
         t = f / fps
-        if win_t is None:
-            for _ in range(sub):
-                dt = 1 / fps / sub
-                vel[:, 1] += g * dt
-                sp = np.hypot(vel[:, 0], vel[:, 1])
-                vel *= np.minimum(1.0, vmax / np.maximum(sp, 1e-6))[:, None]
-                pos += vel * dt
-                _walls(pos, vel, r, aw, ah * 4)
-                for i in range(nt):
-                    d = pegs - pos[i]
-                    dist = np.hypot(d[:, 0], d[:, 1])
-                    for h in np.nonzero(dist < r + peg_r)[0]:
-                        nrm = -d[h] / (dist[h] or 1)
-                        vn = float(vel[i] @ nrm)
-                        if vn < 0:
-                            vel[i] -= 1.6 * vn * nrm              # bouncy pegs
-                            vel[i, 0] += rng.normal(0, 60)
-                            pos[i] = pegs[h] + nrm * (r + peg_r + 0.5)
-                            if t - last[i] > 0.12:
-                                events.append(Event(t, "lane", pos[i, 0] / aw, min(1, pos[i, 1] / ah), i, 0.55))
-                                last[i] = t
-                    if pos[i, 1] >= finish:                       # the rule: crossing the line = one lap
-                        lap[i] += 1
-                        lap_times[i].append(t)
-                        flash[i] = 1.0
-                        events.append(Event(t, "spawn", pos[i, 0] / aw, 1.0, 0.9, 1.1))
-                        if laps is not None and lap[i] >= laps:
-                            win_t, winner = t, i
-                            pos[i, 1] = finish
-                            break
-                        pos[i] = [rng.uniform(r, aw - r), r + 6]  # drops in again from the top
-                        vel[i] = [rng.normal(0, 120), 0.0]
-                if win_t is not None:
-                    break
-                _collide(pos, vel, r)
+        for _ in range(sub):                                 # never freezes: the losers keep bouncing
+            dt = 1 / fps / sub
+            moving = np.ones(nt, bool)
+            if winner is not None:
+                moving[winner] = False                       # the winner rests on the line
+            vel[~moving] = 0
+            vel[moving, 1] += g * dt
+            sp = np.hypot(vel[:, 0], vel[:, 1])
+            vel *= np.minimum(1.0, vmax / np.maximum(sp, 1e-6))[:, None]
+            pos += vel * dt
+            _walls(pos, vel, r, aw, ah * 4)
+            for i in range(nt):
+                if not moving[i]:
+                    continue
+                d = pegs - pos[i]
+                dist = np.hypot(d[:, 0], d[:, 1])
+                for h in np.nonzero(dist < r + peg_r)[0]:
+                    nrm = -d[h] / (dist[h] or 1)
+                    vn = float(vel[i] @ nrm)
+                    if vn < 0:
+                        vel[i] -= 1.6 * vn * nrm              # bouncy pegs
+                        vel[i, 0] += rng.normal(0, 60)
+                        pos[i] = pegs[h] + nrm * (r + peg_r + 0.5)
+                        if win_t is None and t - last[i] > 0.12:
+                            events.append(Event(t, "lane", pos[i, 0] / aw, min(1, pos[i, 1] / ah), i, 0.55))
+                            last[i] = t
+                if pos[i, 1] >= finish:
+                    if win_t is not None:                     # race over: bounce on the floor
+                        pos[i, 1] = finish
+                        vel[i, 1] = -abs(vel[i, 1]) * 0.75
+                        continue
+                    lap[i] += 1                               # the rule: crossing the line = one lap
+                    lap_times[i].append(t)
+                    flash[i] = 1.0
+                    events.append(Event(t, "spawn", pos[i, 0] / aw, 1.0, 0.9, 1.1))
+                    if laps is not None and lap[i] >= laps:
+                        win_t, winner = t, i
+                        pos[i, 1] = finish
+                        continue
+                    pos[i] = [rng.uniform(r, aw - r), r + 6]  # drops in again from the top
+                    vel[i] = [rng.normal(0, 120), 0.0]
+            others = np.ones(nt, bool) if winner is None else moving
+            _collide(pos, vel, r, others)
         if record:
             prog = (lap + np.clip(pos[:, 1] / finish, 0, 1)) / max(1, laps or 1)
             frames.append((pos.copy(), flash.copy(), prog))
@@ -489,7 +497,7 @@ def simulate_race(style: Style, rng, *, width, height, fps, duration) -> Timelin
             if 0 < x < aw:
                 pegs.append((x, y))
     pegs = np.array(pegs)
-    target = duration - FINALE - 4.0
+    target = duration - FINALE - 1.0
     best = None
     for _ in range(6):
         seed_seq = [int(rng.integers(2**31)), 31]
@@ -563,18 +571,18 @@ def simulate_zone(style: Style, rng, *, width, height, fps, duration) -> Timelin
     vel = np.column_stack([np.cos(ang), np.sin(ang)]) * style.speed[0] * k * rng.uniform(0.9, 1.2, n)[:, None]
     zc = np.array([aw / 2, ah / 2])
     zr = aw * 0.24
-    end_t = duration - FINALE - 2.0
+    end_t = duration - FINALE - 0.6
     nf = int(round(duration * fps))
     meters = np.zeros(nt)
     raw, meter_hist, owner_hist, events = [], [], [], []
     owner = -1
     for f in range(nf):
         t = f / fps
+        for _ in range(2):                                   # keeps moving under the banner
+            pos += vel / fps / 2
+            _walls(pos, vel, r, aw, ah)
+            _collide(pos, vel, r)
         if t < end_t:
-            for _ in range(2):
-                pos += vel / fps / 2
-                _walls(pos, vel, r, aw, ah)
-                _collide(pos, vel, r)
             inside = np.hypot(*(pos - zc).T) < zr
             cnt = np.bincount(team[inside], minlength=nt)
             top = np.argsort(cnt)[::-1]
@@ -644,7 +652,7 @@ def simulate_waves(style: Style, rng, *, width, height, fps, duration) -> Timeli
         best_d = np.minimum(best_d, np.where(in_tree, np.inf, dist[i]))
     reach = max(bottleneck * 1.03, float(np.median(np.sort(dist, axis=1)[:, 1])) * 1.6)
     grow, t0 = 1.0, 2.0
-    t_last = duration - FINALE - 2.0
+    t_last = duration - FINALE - 0.6
 
     def spread(fuse):
         claim = np.full(n, np.inf)

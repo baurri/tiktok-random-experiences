@@ -41,7 +41,15 @@ def render_one(row: dict) -> None:
     state["rendering"] = vid
     t0 = time.perf_counter()
     try:
-        meta = generate_video(row["style"], row["mechanic"], row["seed"], row["duration"], VIDEOS)
+        for attempt in range(3):          # transient failures (e.g. ffmpeg out of memory): try again
+            try:
+                meta = generate_video(row["style"], row["mechanic"], row["seed"], row["duration"], VIDEOS)
+                break
+            except RuntimeError as exc:
+                if "ffmpeg" not in str(exc) or attempt == 2:
+                    raise
+                log.warning("render #%s attempt %s failed (%s); retrying", vid, attempt + 1, exc)
+                time.sleep(20)
         video = Path(meta["video"])
         thumb = THUMBS / f"{video.stem}.jpg"
         thumbnail(video, thumb, meta.get("cover_ms", 1500) / 1000)   # same frame TikTok shows
