@@ -465,43 +465,258 @@ def _text_centered(ctx: cairo.Context, text: str, cx: float, y: float, size: flo
     ctx.fill()
 
 
+HOOK_END = 3.9          # hook stays on screen until here (fades out over the last 0.5 s)
+COVER_END = 0.6         # the cover card (climax frame + hook) opens the video...
+COVER_FADE = 0.25       # ...then dissolves into the real start
+COVER_MS = 250          # frame TikTok uses as the thumbnail (inside the cover card)
+
+
+def _wrap(hook: str, style: Style) -> list[str]:
+    lines = []
+    limit = 11 if _font_for(hook, style) == "Malgun Gothic" else 18   # Hangul glyphs are wider
+    for raw in hook.split("\n"):
+        cur = ""
+        for word in raw.split():
+            if cur and len(cur) + 1 + len(word) > limit:
+                lines.append(cur)
+                cur = word
+            else:
+                cur = f"{cur} {word}".strip()
+        lines.append(cur)
+    return lines
+
+
+def _lum(c) -> float:
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def draw_hook_card(ctx: cairo.Context, hook: str, style: Style, w: int, h: int, alpha: float,
+                   big: bool = False) -> None:
+    """The hook as bold caption 'stickers': one rounded box per line in the style's
+    accent color, high-contrast text. Readable on any frame and in the profile grid."""
+    if alpha <= 0:
+        return
+    k = w / 1080
+    lines = _wrap(hook, style)
+    font = _font_for(hook, style)
+    size = (104 if big else 92) * k
+    ctx.select_font_face(font, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    ctx.set_font_size(size)
+    widest = max(ctx.text_extents(line).x_advance for line in lines)
+    size *= min(1.0, 0.80 * w / max(1.0, widest))
+    ctx.set_font_size(size)
+    box = style.rgb("accent")
+    if _lum(box) > 0.55:
+        ink = tuple(v * 0.18 for v in style.rgb("bg_top"))
+    else:
+        ink = (1.0, 1.0, 1.0)
+    pad_x, pad_y = size * 0.38, size * 0.20
+    line_h = size * 1.32
+    fe = ctx.font_extents()
+    asc, desc = fe[0], fe[1]
+    top = h * 0.33 - len(lines) * line_h / 2
+    for i, line in enumerate(lines):
+        ext = ctx.text_extents(line)
+        tw = ext.x_advance
+        bx = (w - tw) / 2 - pad_x
+        by = top + i * line_h
+        bw, bh = tw + 2 * pad_x, asc * 0.92 + desc + 2 * pad_y
+        rad = bh * 0.28
+        tilt = (-0.018 if i % 2 == 0 else 0.014) if big else 0.0
+        ctx.save()
+        ctx.translate(w / 2, by + bh / 2)
+        ctx.rotate(tilt)
+        ctx.translate(-w / 2, -(by + bh / 2))
+        ctx.new_sub_path()                                   # drop shadow
+        _rounded(ctx, bx + 6 * k, by + 9 * k, bw, bh, rad)
+        ctx.set_source_rgba(0, 0, 0, 0.28 * alpha)
+        ctx.fill()
+        _rounded(ctx, bx, by, bw, bh, rad)
+        ctx.set_source_rgba(*box, 0.97 * alpha)
+        ctx.fill()
+        ctx.move_to((w - tw) / 2, by + pad_y + asc * 0.92)
+        ctx.set_source_rgba(*ink, alpha)
+        ctx.show_text(line)
+        ctx.restore()
+
+
+def _rounded(ctx, x, y, w, h, r):
+    ctx.new_sub_path()
+    ctx.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    ctx.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    ctx.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    ctx.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
+    ctx.close_path()
+
+
 def draw_overlay(ctx: cairo.Context, tl: Timeline, f: int, style: Style, hook: str,
                  pulse: float = 0.0, pops: list[tuple[float, float, float]] = ()) -> None:
-    w, h = tl.width, tl.height
-    k = w / 1080
     t = f / tl.fps
-    # hook: first ~3.2 s, gentle pop-in and fade
-    if t < 3.4:
-        a = min(1.0, t / 0.25) * (1.0 if t < 2.9 else max(0.0, (3.4 - t) / 0.5))
-        lines = []
-        limit = 11 if _font_for(hook, style) == "Malgun Gothic" else 20   # Hangul glyphs are wider
-        for raw in hook.split("\n"):                 # word-wrap long lines
-            cur = ""
-            for word in raw.split():
-                if cur and len(cur) + 1 + len(word) > limit:
-                    lines.append(cur)
-                    cur = word
-                else:
-                    cur = f"{cur} {word}".strip()
-            lines.append(cur)
-        size = 88 * k
-        ctx.select_font_face(_font_for(hook, style), cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-        ctx.set_font_size(size)
-        widest = max(ctx.text_extents(line).width for line in lines)
-        size *= min(1.0, 0.84 * w / max(1.0, widest))          # auto-fit long lines
-        for i, line in enumerate(lines):
-            _text_centered(ctx, line, w / 2, h * 0.30 + i * size * 1.12, size, style, a)
+    if t < HOOK_END:                       # fully visible from frame 0 (continues the cover card)
+        a = 1.0 if t < HOOK_END - 0.5 else max(0.0, (HOOK_END - t) / 0.5)
+        draw_hook_card(ctx, hook, style, tl.width, tl.height, a)
     # No numbers on screen (counters, %, "+1"): the animation alone carries the story.
 
 
+def cover_frame_index(tl: Timeline) -> int:
+    """The busiest moment before the finale (never the winner banner / final collapse)."""
+    n = tl.n_frames
+    lo = int(n * 0.35)
+    hi = max(lo + 1, min(int(n * 0.80), int((tl.duration - 7.0) * tl.fps)))
+    if hi <= lo:
+        return lo
+    # most okra slices on screen (area-weighted), then the rule's own intensity
+    busy = np.array([float((np.clip(fr[:, ALPHA], 0, 1) * np.minimum(fr[:, R], 60.0)).sum()) if len(fr) else 0.0
+                     for fr in tl.frames[lo:hi]])
+    busy /= max(1e-6, busy.max())
+    seg = busy + 0.3 * np.asarray(tl.intensity[lo:hi], float)
+    return lo + int(np.argmax(seg + np.linspace(0, 1e-3, seg.size)))   # ties -> later
+
+
 # --------------------------------------------------------------- pipeline
+class _Painter:
+    """Renders frame f of a timeline (stateful: trails, glow, ripples, angles)."""
+
+    def __init__(self, tl: Timeline, style: Style, rng: np.random.Generator, bg: np.ndarray, char_seed: int):
+        self.tl, self.style, self.rng, self.bg = tl, style, rng, bg
+        w, h = tl.width, tl.height
+        self.w, self.h = w, h
+        self.pal = style.palette_rgb()
+        self.dark = style.look == "dark"
+        self.light_surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+        self.light_ctx = cairo.Context(self.light_surf)
+        self.light_ctx.set_source_rgb(0, 0, 0)
+        self.light_ctx.paint()
+        self.light_arr = np.ndarray((h, w, 4), np.uint8, self.light_surf.get_data())
+        self.frame = np.empty((h, w, 4), np.uint8)
+        stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_ARGB32, w)
+        assert stride == w * 4
+        self.frame_surf = cairo.ImageSurface.create_for_data(memoryview(self.frame), cairo.FORMAT_ARGB32,
+                                                             w, h, stride)
+        self.frame_ctx = cairo.Context(self.frame_surf)
+        self.arena = tl.arena or (0, 0, w, h)
+        ax0, ay0, ax1, ay1 = self.arena
+        self.spawns = [(e.t, ax0 + e.x * (ax1 - ax0), ay0 + e.y * (ay1 - ay0))
+                       for e in tl.events if e.kind in ("spawn", "pop")]
+        self.text_rgb = style.rgb("accent") if self.dark else style.rgb("text_color")
+        self.pops = [(e.t, ax0 + e.x * (ax1 - ax0), ay0 + e.y * (ay1 - ay0))
+                     for e in tl.events if e.kind == "spawn"][:10] if tl.meta.get("pop_label", "+1") else []
+        self.spawn_i = 0
+        self.accent = style.rgb("accent")
+        self.last_count, self.last_change = tl.counts[0], -10.0
+        self.ripples: list[tuple[float, float, float, int]] = []
+        self.small = (w // 4, h // 4)
+        self.k = w / 1080
+        self.max_jump = 0.15 * w
+        self.angles = np.zeros(0)
+        self.char_seed = char_seed
+
+    def paint(self, f: int, hook: str | None) -> np.ndarray:
+        tl, style, pal, k = self.tl, self.style, self.pal, self.k
+        frame, frame_ctx, frame_surf = self.frame, self.frame_ctx, self.frame_surf
+        light_ctx = self.light_ctx
+        arena = self.arena
+        t = f / tl.fps
+        while self.spawn_i < len(self.spawns) and self.spawns[self.spawn_i][0] <= t:
+            st, sx, sy = self.spawns[self.spawn_i]
+            self.ripples.append((st, sx, sy, int(self.rng.integers(len(pal)))))
+            self.spawn_i += 1
+        self.ripples = [r for r in self.ripples if t - r[0] <= 0.7]
+        rows = tl.frames[f]
+        prev = tl.frames[f - 1] if f > 0 else None
+        inten = float(tl.intensity[f])
+        self.angles = update_angles(self.angles, rows, prev, self.max_jump)
+        angles = self.angles
+        portals = tl.portals[f] if tl.portals else []
+        if tl.counts[f] != self.last_count:
+            self.last_count, self.last_change = tl.counts[f], t
+        pulse = math.exp(-(t - self.last_change) * 9)
+
+        if self.dark:
+            light_ctx.set_operator(cairo.OPERATOR_OVER)
+            # shorter trails when crowded, so the climax stays readable
+            fade = style.trail_fade + (0.45 - style.trail_fade) * inten ** 1.5
+            fade = max(fade, tl.meta.get("trail_fade_min", 0.0))   # big objects: short trails
+            fade = max(fade, 0.30)        # characters: short ghost so their shapes stay readable
+            light_ctx.set_source_rgba(0, 0, 0, fade)
+            light_ctx.paint()
+            if style.ripple:
+                draw_ripples(light_ctx, self.ripples, t, pal, light=False, k=k)
+            draw_portals(light_ctx, portals, self.accent, arena, k, t, light=False)
+            if tl.trail_decor:
+                tl.trail_decor(light_ctx, f, t, False, k)
+            # faint copy in the light layer = soft glow + short ghost trail only;
+            # the character itself is drawn crisp on top (below), so it stays readable
+            draw_characters(light_ctx, rows, style, pal, "body", angles, t, self.char_seed, alpha_scale=0.25)
+            self.light_surf.flush()
+            np.copyto(frame, self.bg)
+            cv2.add(frame, self.light_arr, dst=frame)
+            if style.glow > 0:
+                sm = cv2.resize(self.light_arr, self.small, interpolation=cv2.INTER_AREA)
+                # sigma is in quarter-resolution pixels (x4 on screen)
+                sm = cv2.GaussianBlur(sm, (0, 0), style.glow_sigma)
+                big = cv2.resize(sm, (self.w, self.h), interpolation=cv2.INTER_LINEAR)
+                boost = style.glow * (1.0 - 0.6 * inten) * tl.meta.get("glow_scale", 1.0)
+                cv2.add(frame, cv2.convertScaleAbs(big, alpha=boost), dst=frame)
+            frame_surf.mark_dirty()
+            if tl.arena:
+                draw_arena(frame_ctx, arena, self.text_rgb, k, light=False)
+            if tl.decor:
+                tl.decor(frame_ctx, f, t, False, k)
+            draw_characters(frame_ctx, rows, style, pal, "all", angles, t, self.char_seed)
+        else:
+            np.copyto(frame, self.bg)
+            frame_surf.mark_dirty()
+            if style.ripple:
+                draw_ripples(frame_ctx, self.ripples, t, pal, light=True, k=k)
+            if tl.arena:
+                draw_arena(frame_ctx, arena, self.text_rgb, k, light=True)
+            draw_portals(frame_ctx, portals, self.accent, arena, k, t, light=True)
+            if tl.decor:
+                tl.decor(frame_ctx, f, t, True, k)
+            if tl.trail_decor:
+                tl.trail_decor(frame_ctx, f, t, True, k)
+            draw_characters(frame_ctx, rows, style, pal, "all", angles, t, self.char_seed)
+
+        if hook is not None:
+            draw_overlay(frame_ctx, tl, f, style, hook, pulse, self.pops)
+        frame_surf.flush()
+        frame[..., 3] = 255
+        return frame
+
+
+def make_cover(tl: Timeline, style: Style, rng: np.random.Generator, bg: np.ndarray, char_seed: int) -> np.ndarray:
+    """Climax frame behind a soft scrim (the hook card is drawn on top while rendering, so the
+    text never doubles during the dissolve). Trails/glow need history: ~2 s are painted first."""
+    peak = cover_frame_index(tl)
+    p = _Painter(tl, style, rng, bg, char_seed)
+    img = None
+    for f in range(max(0, peak - 2 * tl.fps), peak + 1):
+        img = p.paint(f, None)
+    out = img.copy()
+    w, h = tl.width, tl.height
+    surf = cairo.ImageSurface.create_for_data(memoryview(out), cairo.FORMAT_ARGB32, w, h, w * 4)
+    ctx = cairo.Context(surf)
+    grad = cairo.LinearGradient(0, 0, 0, h)                  # soft scrim: the text area pops
+    grad.add_color_stop_rgba(0.0, 0, 0, 0, 0.30)
+    grad.add_color_stop_rgba(0.45, 0, 0, 0, 0.12)
+    grad.add_color_stop_rgba(1.0, 0, 0, 0, 0.0)
+    ctx.set_source(grad)
+    ctx.paint()
+    surf.flush()
+    out[..., 3] = 255
+    return out
+
+
 def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_path: str,
                  out_path: str, hook: str, crf: int = 23, preset: str = "medium",
-                 progress=None) -> None:
+                 progress=None, cover: bool = True) -> dict:
     w, h, fps = tl.width, tl.height, tl.fps
-    pal = style.palette_rgb()
     bg = make_background(style, w, h, rng)
-    dark = style.look == "dark"
+    char_seed = int(rng.integers(1 << 30))
+    cover_img = None
+    if cover:
+        cover_img = make_cover(tl, style, np.random.default_rng(int(rng.integers(1 << 30))), bg, char_seed)
 
     cmd = [get_ffmpeg_exe(), "-y", "-loglevel", "error",
            "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
@@ -510,103 +725,20 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
            "-profile:v", "high", "-c:a", "aac", "-b:a", "192k", "-shortest",
            "-movflags", "+faststart", out_path]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-
-    light_surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
-    light_ctx = cairo.Context(light_surf)
-    light_ctx.set_source_rgb(0, 0, 0)
-    light_ctx.paint()
-    light_arr = np.ndarray((h, w, 4), np.uint8, light_surf.get_data())
-
-    frame = np.empty((h, w, 4), np.uint8)
-    stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_ARGB32, w)
-    assert stride == w * 4
-    frame_surf = cairo.ImageSurface.create_for_data(memoryview(frame), cairo.FORMAT_ARGB32, w, h, stride)
-    frame_ctx = cairo.Context(frame_surf)
-
-    arena = tl.arena or (0, 0, w, h)
-    ax0, ay0, ax1, ay1 = arena
-    spawns = [(e.t, ax0 + e.x * (ax1 - ax0), ay0 + e.y * (ay1 - ay0))
-              for e in tl.events if e.kind in ("spawn", "pop")]
-    text_rgb = style.rgb("accent") if dark else style.rgb("text_color")
-    pops = [(e.t, ax0 + e.x * (ax1 - ax0), ay0 + e.y * (ay1 - ay0))
-            for e in tl.events if e.kind == "spawn"][:10] if tl.meta.get("pop_label", "+1") else []
-    spawn_i = 0
-    accent = style.rgb("accent")
-    last_count, last_change = tl.counts[0], -10.0
-    ripples: list[tuple[float, float, float, int]] = []
-    small = (w // 4, h // 4)
-    k = w / 1080
-    max_jump = 0.15 * w
-    angles = np.zeros(0)
-    char_seed = int(rng.integers(1 << 30))
-
+    painter = _Painter(tl, style, rng, bg, char_seed)
     try:
         for f in range(tl.n_frames):
             t = f / fps
-            while spawn_i < len(spawns) and spawns[spawn_i][0] <= t:
-                st, sx, sy = spawns[spawn_i]
-                ripples.append((st, sx, sy, int(rng.integers(len(pal)))))
-                spawn_i += 1
-            ripples = [r for r in ripples if t - r[0] <= 0.7]
-            rows = tl.frames[f]
-            prev = tl.frames[f - 1] if f > 0 else None
-            inten = float(tl.intensity[f])
-            angles = update_angles(angles, rows, prev, max_jump)
-            portals = tl.portals[f] if tl.portals else []
-            if tl.counts[f] != last_count:
-                last_count, last_change = tl.counts[f], t
-            pulse = math.exp(-(t - last_change) * 9)
-
-            if dark:
-                light_ctx.set_operator(cairo.OPERATOR_OVER)
-                # shorter trails when crowded, so the climax stays readable
-                fade = style.trail_fade + (0.45 - style.trail_fade) * inten ** 1.5
-                fade = max(fade, tl.meta.get("trail_fade_min", 0.0))   # big objects: short trails
-                fade = max(fade, 0.30)        # characters: short ghost so their shapes stay readable
-                light_ctx.set_source_rgba(0, 0, 0, fade)
-                light_ctx.paint()
-                if style.ripple:
-                    draw_ripples(light_ctx, ripples, t, pal, light=False, k=k)
-                draw_portals(light_ctx, portals, accent, arena, k, t, light=False)
-                if tl.trail_decor:
-                    tl.trail_decor(light_ctx, f, t, False, k)
-                # (no ribbon streaks: they would smear the okra-slice details)
-                # faint copy in the light layer = soft glow + short ghost trail only;
-                # the character itself is drawn crisp on top (below), so it stays readable
-                draw_characters(light_ctx, rows, style, pal, "body", angles, t, char_seed, alpha_scale=0.25)
-                light_surf.flush()
-                np.copyto(frame, bg)
-                cv2.add(frame, light_arr, dst=frame)
-                if style.glow > 0:
-                    sm = cv2.resize(light_arr, small, interpolation=cv2.INTER_AREA)
-                    # sigma is in quarter-resolution pixels (x4 on screen)
-                    sm = cv2.GaussianBlur(sm, (0, 0), style.glow_sigma)
-                    big = cv2.resize(sm, (w, h), interpolation=cv2.INTER_LINEAR)
-                    boost = style.glow * (1.0 - 0.6 * inten) * tl.meta.get("glow_scale", 1.0)
-                    cv2.add(frame, cv2.convertScaleAbs(big, alpha=boost), dst=frame)
-                frame_surf.mark_dirty()
-                if tl.arena:
-                    draw_arena(frame_ctx, arena, text_rgb, k, light=False)
-                if tl.decor:
-                    tl.decor(frame_ctx, f, t, False, k)
-                draw_characters(frame_ctx, rows, style, pal, "all", angles, t, char_seed)
+            if cover_img is not None and t < COVER_END + COVER_FADE:
+                frame = painter.paint(f, None)                 # scene only...
+                u = 1.0 if t < COVER_END else 1.0 - (t - COVER_END) / COVER_FADE
+                cv2.addWeighted(cover_img, u, frame, 1.0 - u, 0, dst=frame)
+                painter.frame_surf.mark_dirty()
+                draw_overlay(painter.frame_ctx, tl, f, style, hook)   # ...one crisp hook card on top
+                painter.frame_surf.flush()
+                frame[..., 3] = 255
             else:
-                np.copyto(frame, bg)
-                frame_surf.mark_dirty()
-                if style.ripple:
-                    draw_ripples(frame_ctx, ripples, t, pal, light=True, k=k)
-                if tl.arena:
-                    draw_arena(frame_ctx, arena, text_rgb, k, light=True)
-                draw_portals(frame_ctx, portals, accent, arena, k, t, light=True)
-                if tl.decor:
-                    tl.decor(frame_ctx, f, t, True, k)
-                if tl.trail_decor:
-                    tl.trail_decor(frame_ctx, f, t, True, k)
-                draw_characters(frame_ctx, rows, style, pal, "all", angles, t, char_seed)
-
-            draw_overlay(frame_ctx, tl, f, style, hook, pulse, pops)
-            frame_surf.flush()
-            frame[..., 3] = 255
+                frame = painter.paint(f, hook)
             proc.stdin.write(frame.tobytes())
             if progress and f % fps == 0:
                 progress(f, tl.n_frames)
@@ -615,3 +747,4 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
         ret = proc.wait()
     if ret != 0:
         raise RuntimeError(f"ffmpeg exited with code {ret}")
+    return {"cover_ms": COVER_MS if cover_img is not None else 1500}

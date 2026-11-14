@@ -44,7 +44,7 @@ def render_one(row: dict) -> None:
         meta = generate_video(row["style"], row["mechanic"], row["seed"], row["duration"], VIDEOS)
         video = Path(meta["video"])
         thumb = THUMBS / f"{video.stem}.jpg"
-        thumbnail(video, thumb, row["duration"] * 0.55)
+        thumbnail(video, thumb, meta.get("cover_ms", 1500) / 1000)   # same frame TikTok shows
         caption = make_caption(meta["hook"], row["style"], row["mechanic"], row["seed"], meta.get("lang", "pt"))
         db.update(vid, status="ready", video_path=video.name, thumb_path=thumb.name, hook=meta["hook"],
                   caption=caption, meta_json=json.dumps(meta, ensure_ascii=False),
@@ -107,6 +107,7 @@ def post_loop() -> None:
                 try:
                     result = tiktok.post_video(
                         cfg, VIDEOS / row["video_path"], row["caption"] or "",
+                        cover_ms=int(json.loads(row["meta_json"] or "{}").get("cover_ms", 1500)),
                         privacy=row["privacy"],
                         disable_comment=bool(row["disable_comment"]),
                         disable_duet=bool(row["disable_duet"]),

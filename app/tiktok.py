@@ -117,7 +117,7 @@ def creator_info(cfg: dict) -> dict:
 
 def post_video(cfg: dict, video: Path, caption: str, *, privacy: str,
                disable_comment: bool, disable_duet: bool, disable_stitch: bool,
-               brand_content: bool, brand_organic: bool, is_aigc: bool) -> dict:
+               brand_content: bool, brand_organic: bool, is_aigc: bool, cover_ms: int = 1500) -> dict:
     info = creator_info(cfg)
     options = info.get("privacy_level_options") or []
     if privacy not in options:
@@ -131,7 +131,7 @@ def post_video(cfg: dict, video: Path, caption: str, *, privacy: str,
                       "brand_content_toggle": brand_content,
                       "brand_organic_toggle": brand_organic,
                       "is_aigc": is_aigc,
-                      "video_cover_timestamp_ms": 1500},
+                      "video_cover_timestamp_ms": int(cover_ms)},   # the hook cover card
         "source_info": {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": size,
                         "total_chunk_count": 1},
     })

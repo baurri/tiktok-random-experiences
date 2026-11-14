@@ -43,15 +43,15 @@ def generate_video(style_key: str, mechanic: str, seed: int, duration: float, ou
     hook = pick_hook(mechanic, lang, hook_rng)
     if "_decor_state" in tl.meta:                 # mechanics with on-screen text (battle) speak the same language
         tl.meta["_decor_state"]["lang"] = lang
-    render_video(tl, style, np.random.default_rng([seed, 4]), str(audio_path), str(video_path),
-                 hook=hook, preset=preset, progress=progress)
+    cover = render_video(tl, style, np.random.default_rng([seed, 4]), str(audio_path), str(video_path),
+                         hook=hook, preset=preset, progress=progress)
     t3 = time.perf_counter()
     audio_path.unlink(missing_ok=True)
 
     meta = {
         "name": name, "style": style_key, "mechanic": mechanic, "seed": seed,
         "duration": duration, "width": width, "height": height, "fps": fps,
-        "hook": hook, "lang": lang, "video": str(video_path),
+        "hook": hook, "lang": lang, "video": str(video_path), **cover,
         **{k: v for k, v in tl.meta.items() if isinstance(v, (int, float, str, list))}, **music,
         "timing": {"simulate": round(t1 - t0, 1), "audio": round(t2 - t1, 1),
                    "render": round(t3 - t2, 1)},
