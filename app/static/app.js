@@ -289,7 +289,7 @@ function batchForm(info, v) {
 
 async function renderBatchDay(info) {
   const day = $("#batch-day").value;
-  const videos = state.videos.filter((v) => (day === "week" || dayKey(v.scheduled_at) === day) && v.status === "ready" && v.video_url);
+  const videos = state.videos.filter((v) => (day === "week" || dayKey(v.scheduled_at) === day) && v.status === "ready" && v.video_url && new Date(v.scheduled_at) > new Date());
   $("#batch-list").innerHTML = videos.length ? videos.map((v) => batchForm(info, v)).join("") : `<p class="sub">No videos awaiting approval on this day.</p>`;
   updateBatchButton();
 }
@@ -303,8 +303,8 @@ async function openBatch() {
     if (!r.ok) throw new Error((await r.json()).detail || "Could not reach TikTok");
     const info = await r.json();
     dlg._creatorInfo = info;
-    const days = [...new Set(state.videos.filter((v) => v.status === "ready" && v.video_url).map((v) => dayKey(v.scheduled_at)))].sort();
-    const pending = state.videos.filter((v) => v.status === "ready" && v.video_url).length;
+    const days = [...new Set(state.videos.filter((v) => v.status === "ready" && v.video_url && new Date(v.scheduled_at) > new Date()).map((v) => dayKey(v.scheduled_at)))].sort();
+    const pending = state.videos.filter((v) => v.status === "ready" && v.video_url && new Date(v.scheduled_at) > new Date()).length;
     $("#batch-day").innerHTML = `<option value="week">Whole week · ${pending} post${pending === 1 ? "" : "s"}</option>`
       + days.map((d) => `<option value="${d}">${fmtDay(d).replace(/<[^>]+>/g, "")}</option>`).join("");
     await renderBatchDay(info);

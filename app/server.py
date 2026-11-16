@@ -165,6 +165,8 @@ def approve(video_id: int, approval: Approval):
         raise HTTPException(409, "the video must be ready first")
     if not approval.consent:
         raise HTTPException(422, "confirme o consentimento antes de aprovar")
+    if not approval.post_now and row["scheduled_at"] <= db.iso(db.now_utc() + timedelta(minutes=1)):
+        raise HTTPException(409, "this video's time slot has passed; use Post now instead")
     if len(approval.caption.encode("utf-16-le")) // 2 > 2200:
         raise HTTPException(422, "a legenda excede 2.200 caracteres")
     cfg = load()

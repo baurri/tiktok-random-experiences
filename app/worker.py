@@ -74,7 +74,8 @@ def render_loop() -> None:
             planner.ensure_plan()
             horizon = db.iso(db.now_utc() + timedelta(hours=cfg["render_hours_ahead"]))
             rows = db.query("SELECT * FROM videos WHERE status = 'planned' AND scheduled_at <= ? "
-                            "ORDER BY scheduled_at LIMIT 1", (horizon,))
+                            "AND scheduled_at > ? ORDER BY scheduled_at LIMIT 1",
+                            (horizon, db.iso(db.now_utc() + timedelta(minutes=2))))
             if rows:
                 render_one(rows[0])
                 continue
@@ -91,21 +92,20 @@ def post_loop() -> None:
             cfg = load()
             now = db.now_utc()
             grace = timedelta(hours=cfg["late_post_grace_hours"])
-            due = db.query("SELECT * FROM videos WHERE status IN ('approved', 'needs_auth', 'planned') "
+            due = db.query("SELECT * FROM videos WHERE status IN ('approved', 'needs_auth', 'planned', 'ready') "
                            "AND scheduled_at <= ? ORDER BY scheduled_at", (db.iso(now),))
             for row in due:
                 if row["status"] == "approved" and row.get("consent_version") != db.CONSENT_VERSION:
                     db.update(row["id"], status="ready", error="please review and approve again with the current flow")
+                    row["status"] = "ready"
+                if row["status"] in ("ready", "planned") or (row["status"] == "needs_auth" and not row.get("approved_at")):
+                    # its time came and nobody approved it: quietly drop it from the approval list
+                    db.update(row["id"], status="skipped", error="time slot passed without approval")
                     continue
                 late = now - datetime.fromisoformat(row["scheduled_at"])
                 if late > grace:
                     db.update(row["id"], status="missed",
                               error=f"{late.total_seconds() / 3600:.1f} h past its time slot (was the PC off?)")
-                    continue
-                if row["status"] == "planned":
-                    continue                       # still waiting for its render
-                if row["status"] == "needs_auth" and not row.get("approved_at"):
-                    db.update(row["id"], status="ready", error=None)
                     continue
                 if not tiktok.is_connected(cfg):
                     if row["status"] != "needs_auth":
@@ -144,6 +144,10 @@ def start() -> None:
     # interrupted mid-upload: never retry blindly (could double-post); flag it for a human
     for row in db.query("SELECT id FROM videos WHERE status = 'posting'"):
         db.update(row["id"], status="failed", error="interrupted while posting: check TikTok")
+    # videos whose slot passed before anyone approved them are not problems, just unused: skip them
+    for row in db.query("SELECT id FROM videos WHERE status = 'missed' "
+                        "AND (approved_at IS NULL OR approved_at > scheduled_at)"):
+        db.update(row["id"], status="skipped", error="time slot passed without approval")
     state["started"] = db.iso(db.now_utc())
     for target in (render_loop, post_loop):
         threading.Thread(target=target, daemon=True, name=target.__name__).start()
