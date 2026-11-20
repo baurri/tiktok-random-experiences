@@ -100,7 +100,8 @@ def _label(row: dict) -> str:
 def notify_posted(cfg: dict, row: dict, result: dict) -> None:
     if result.get("privacy") == "SELF_ONLY":
         text = (f"🎬 Novo vídeo privado no TikTok\n{_label(row)}\n“{row.get('hook') or ''}”\n\n"
-                "Para liberar: abra o vídeo → ⋯ → Privacidade → Todos")
+                "Para liberar: abra o vídeo → ⋯ → Privacidade → Todos\n"
+                f"👉 https://www.tiktok.com/@{cfg.get('tiktok_username', 'quiabomocassim')}")
     else:
         text = (f"📥 Rascunho na sua caixa do TikTok\n{_label(row)}\n\nDescrição para colar:\n"
                 f"{row.get('caption') or ''}")

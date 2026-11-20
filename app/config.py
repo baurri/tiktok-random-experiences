@@ -29,6 +29,7 @@ DEFAULTS = {
     "post_mode": "private",
     "auto_approve": True,           # every rendered video is posted on time, no approval step
     # TikTok Content Posting API (fill after creating the developer app)
+    "tiktok_username": "quiabomocassim",   # profile link in the Telegram notifications
     "tiktok_client_key": "",
     "tiktok_client_secret": "",
     "tiktok_redirect_uri": "http://localhost:8765/callback/",
