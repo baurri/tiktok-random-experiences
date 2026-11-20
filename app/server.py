@@ -37,8 +37,7 @@ RULE_NAMES = {
 
 
 class MonthApproval(BaseModel):
-    month: str          # "YYYY-MM", in the studio's timezone
-    consent: bool
+    month: str = "all"  # "all" = every upcoming video, or "YYYY-MM" in the studio's timezone
 
 
 @asynccontextmanager
@@ -134,14 +133,14 @@ def _approve_fields() -> dict:
 
 @app.post("/api/approve-month")
 def approve_month(body: MonthApproval):
-    """Bulk approval: every rendered, still-future video of that month goes to TikTok on time."""
-    if not body.consent:
-        raise HTTPException(422, "tick the confirmation box first")
+    """Bulk approval with the default settings: every rendered, still-future video
+    (of that month, or all of them) is sent to the TikTok inbox at its time slot."""
     zone = tz(load())
     soon = db.now_utc() + timedelta(minutes=1)
     ids = [r["id"] for r in db.query("SELECT id, scheduled_at FROM videos WHERE status = 'ready' "
                                      "AND video_path IS NOT NULL AND scheduled_at > ?", (db.iso(soon),))
-           if datetime.fromisoformat(r["scheduled_at"]).astimezone(zone).strftime("%Y-%m") == body.month]
+           if body.month == "all"
+           or datetime.fromisoformat(r["scheduled_at"]).astimezone(zone).strftime("%Y-%m") == body.month]
     for vid in ids:
         db.update(vid, **_approve_fields())
     return {"ok": True, "approved": len(ids)}

@@ -184,7 +184,7 @@ const OPEN = ["planned", "rendering", "ready", "approved", "needs_auth"];
 
 function renderMonth() {
   const key = $("#month-pick").value;
-  const vids = state.videos.filter((v) => monthKey(v.scheduled_at) === key && future(v) && OPEN.includes(v.status));
+  const vids = state.videos.filter((v) => (key === "all" || monthKey(v.scheduled_at) === key) && future(v) && OPEN.includes(v.status));
   const ready = vids.filter((v) => v.status === "ready" && v.video_url);
   const approved = vids.filter((v) => v.status === "approved");
   const pending = vids.filter((v) => v.status === "planned" || v.status === "rendering");
@@ -192,16 +192,13 @@ function renderMonth() {
     + (pending.length ? ` · <b>${pending.length}</b> still being generated` : "");
   $("#month-grid").innerHTML = vids.length ? vids.map((v) => card(v, new Date())).join("") : `<p class="sub">Nothing planned for this month yet.</p>`;
   const btn = $("#month-submit");
-  btn.disabled = !ready.length || !$("#month-consent").checked;
-  btn.textContent = ready.length ? `Approve ${ready.length} video${ready.length > 1 ? "s" : ""} of ${monthName(key)}` : "Nothing to approve";
+  btn.disabled = !ready.length;
+  btn.textContent = ready.length ? `Approve ${ready.length} video${ready.length > 1 ? "s" : ""}${key === "all" ? "" : " of " + monthName(key)}` : "Nothing to approve";
 }
 
 function openMonth() {
   const keys = [...new Set(state.videos.filter((v) => future(v) && OPEN.includes(v.status)).map((v) => monthKey(v.scheduled_at)))].sort();
-  const firstReady = keys.find((k) => state.videos.some((v) => v.status === "ready" && future(v) && monthKey(v.scheduled_at) === k));
-  $("#month-pick").innerHTML = keys.map((k) => `<option value="${k}">${monthName(k)}</option>`).join("");
-  if (firstReady) $("#month-pick").value = firstReady;
-  $("#month-consent").checked = false;
+  $("#month-pick").innerHTML = `<option value="all">All upcoming</option>` + keys.map((k) => `<option value="${k}">${monthName(k)}</option>`).join("");
   $("#month-error").classList.add("hidden");
   renderMonth();
   $("#month-modal").showModal();
@@ -212,12 +209,11 @@ async function submitMonth() {
   btn.disabled = true;
   btn.innerHTML = `<span class="spinner" aria-hidden="true"></span> Approving…`;
   const r = await fetch("/api/approve-month", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ month: $("#month-pick").value, consent: $("#month-consent").checked }) });
+    body: JSON.stringify({ month: $("#month-pick").value }) });
   if (!r.ok) {
     $("#month-error").textContent = (await r.json()).detail || "Could not approve";
     $("#month-error").classList.remove("hidden");
   }
-  $("#month-consent").checked = false;
   await refresh();
   renderMonth();
 }
@@ -285,7 +281,6 @@ $("#jump").addEventListener("click", () => document.getElementById("now")?.scrol
 $("#month-open").addEventListener("click", openMonth);
 $("#month-close").addEventListener("click", () => $("#month-modal").close());
 $("#month-pick").addEventListener("change", renderMonth);
-$("#month-consent").addEventListener("change", renderMonth);
 $("#month-submit").addEventListener("click", submitMonth);
 window.addEventListener("scroll", () => {
   const n = document.getElementById("now");

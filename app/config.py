@@ -18,8 +18,8 @@ DEFAULTS = {
     # posting slots (local time): lunch break and evening, when TikTok usage in Brazil peaks
     "slots": ["11:30", "20:00"],
     "slot_jitter_min": 12,          # +-minutes, so posts don't look robotic
-    "plan_days_ahead": 45,          # monthly approval: next month is always fully planned
-    "render_hours_ahead": 45 * 24,  # ...and rendered, ready to approve in bulk
+    "plan_days_ahead": 30,          # bulk approval: the next 30 days are always planned
+    "render_hours_ahead": 30 * 24,  # ...and rendered, ready to approve in one click
     "late_post_grace_hours": 3,     # PC was off: still post if this late, else mark missed
     "duration_range": [62, 90],     # monetizable (> 1 min)
     # TikTok Content Posting API (fill after creating the developer app)

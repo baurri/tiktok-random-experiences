@@ -29,7 +29,7 @@
     <button data-f="approved">Approved</button>
     <button data-f="planned">Queued</button>
     <button data-f="problem">Issues</button>
-    <button type="button" id="month-open">Monthly approval</button>
+    <button type="button" id="month-open">Approve all</button>
   </nav>
 
   <main id="timeline" class="timeline" aria-live="polite"></main>
@@ -45,14 +45,13 @@
   </dialog>
 
   <dialog id="month-modal">
-    <div class="batch-head"><div><h2>Monthly approval</h2><p class="sub">Each approved video is sent to your TikTok inbox as a draft at its time slot: open the notification, paste the caption and post it. Click a video to watch it, skip it or generate another one.</p></div><button class="close" id="month-close" aria-label="Close">✕</button></div>
+    <div class="batch-head"><div><h2>Bulk approval</h2><p class="sub">Approving uses the default settings. Each approved video is sent to your TikTok inbox as a draft at its time slot: open the notification, paste the caption and post it. Click a video to watch it, skip it or generate another one.</p></div><button class="close" id="month-close" aria-label="Close">✕</button></div>
     <div class="batch-toolbar"><label>Month <select id="month-pick"></select></label><span class="sub" id="month-summary"></span></div>
     <div id="month-grid" class="grid month-grid"></div>
     <div class="batch-footer"><div class="err hidden" id="month-error"></div>
-      <label class="consent"><input type="checkbox" id="month-consent"><span>I reviewed this month's videos and authorize them to be uploaded to my TikTok inbox.</span></label>
       <button class="primary" id="month-submit">Approve</button></div>
   </dialog>
 
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/app.js?v=8"></script>
 </body>
 </html>

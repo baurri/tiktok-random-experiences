@@ -2,8 +2,6 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import TestCase, mock
 
-from fastapi import HTTPException
-
 from app import db
 from app.config import tz
 from app.server import MonthApproval, approve_month, unapprove
@@ -32,7 +30,7 @@ class MonthlyApprovalTest(TestCase):
         db.DB_PATH = self.old_path
 
     def test_approves_only_rendered_future_videos_of_that_month(self):
-        result = approve_month(MonthApproval(month=self.month, consent=True))
+        result = approve_month(MonthApproval(month=self.month))
         self.assertEqual(db.get(self.ready)["status"], "approved")
         self.assertEqual(db.get(self.ready)["consent_version"], db.CONSENT_VERSION)
         self.assertIsNotNone(db.get(self.ready)["approved_at"])
@@ -41,14 +39,14 @@ class MonthlyApprovalTest(TestCase):
         self.assertEqual(db.get(self.other_month)["status"], "ready")
         self.assertGreaterEqual(result["approved"], 1)
 
-    def test_confirmation_is_required(self):
-        with self.assertRaises(HTTPException) as ctx:
-            approve_month(MonthApproval(month=self.month, consent=False))
-        self.assertEqual(ctx.exception.status_code, 422)
-        self.assertEqual(db.get(self.ready)["status"], "ready")
+    def test_approve_all_upcoming(self):
+        result = approve_month(MonthApproval())
+        self.assertEqual(result["approved"], 2)
+        self.assertEqual(db.get(self.other_month)["status"], "approved")
+        self.assertEqual(db.get(self.past)["status"], "ready")
 
     def test_unapprove_puts_it_back_in_review(self):
-        approve_month(MonthApproval(month=self.month, consent=True))
+        approve_month(MonthApproval(month=self.month))
         unapprove(self.ready)
         row = db.get(self.ready)
         self.assertEqual(row["status"], "ready")
