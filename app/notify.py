@@ -15,7 +15,9 @@ API = "https://api.telegram.org/bot{token}/{method}"
 
 
 def call(token: str, method: str, **params) -> dict:
-    r = requests.post(API.format(token=token, method=method), json=params, timeout=20)
+    # long polls (getUpdates timeout=N) need the HTTP timeout to be longer than N
+    r = requests.post(API.format(token=token, method=method), json=params,
+                      timeout=int(params.get("timeout", 0)) + 20)
     body = r.json()
     if not body.get("ok"):
         raise RuntimeError(f"telegram {method}: {body.get('description')}")

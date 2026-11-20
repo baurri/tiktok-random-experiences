@@ -14,6 +14,8 @@ import sys
 import time
 from pathlib import Path
 
+import requests
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import SETTINGS_PATH  # noqa: E402
@@ -27,7 +29,11 @@ def main() -> None:
     offset, chat = None, None
     deadline = time.time() + 300
     while chat is None and time.time() < deadline:
-        for upd in call(token, "getUpdates", timeout=20, offset=offset):
+        try:
+            updates = call(token, "getUpdates", timeout=15, offset=offset)
+        except requests.RequestException:     # slow network: just ask again
+            continue
+        for upd in updates:
             offset = upd["update_id"] + 1
             msg = upd.get("message") or {}
             if msg.get("chat", {}).get("type") == "private":
