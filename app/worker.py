@@ -19,9 +19,9 @@ from imageio_ffmpeg import get_ffmpeg_exe
 
 from engine.generate import generate_video
 
-from . import db, planner, tiktok
+from . import db, notify, planner, tiktok
 from .captions import make_caption
-from .config import THUMBS, VIDEOS, load
+from .config import THUMBS, VIDEOS, load, tz
 
 log = logging.getLogger("worker")
 state = {"rendering": None, "last_render_tick": None, "last_post_tick": None, "started": None,
@@ -63,6 +63,7 @@ def render_one(row: dict) -> None:
         log.info("rendered #%s %s/%s", vid, row["style"], row["mechanic"])
     except Exception as exc:  # keep the worker alive; the slot gets re-planned
         db.update(vid, status="failed", error=f"render: {exc}")
+        notify.send(load(), f"⚠️ Falha ao gerar o vídeo {_label(row)}\n{str(exc)[:300]}")
         state["last_error"] = traceback.format_exc()
         log.exception("render failed #%s", vid)
     finally:
@@ -87,6 +88,23 @@ def send(cfg: dict, row: dict) -> dict:
                                cover_ms=int(meta.get("cover_ms", 1500)))
     return {"publish_id": result.get("publish_id"), "privacy": "SELF_ONLY",
             "error": "TikTok still processing" if result.get("note") else None}
+
+
+def _label(row: dict) -> str:
+    from .server import RULE_NAMES, STYLE_NAMES          # lazy: server imports this module
+    local = datetime.fromisoformat(row["scheduled_at"]).astimezone(tz(load()))
+    return (f"{local:%d/%m %H:%M} · {STYLE_NAMES.get(row['style'], row['style'])} · "
+            f"{RULE_NAMES.get(row['mechanic'], row['mechanic'])}")
+
+
+def notify_posted(cfg: dict, row: dict, result: dict) -> None:
+    if result.get("privacy") == "SELF_ONLY":
+        text = (f"🎬 Novo vídeo privado no TikTok\n{_label(row)}\n“{row.get('hook') or ''}”\n\n"
+                "Para liberar: abra o vídeo → ⋯ → Privacidade → Todos")
+    else:
+        text = (f"📥 Rascunho na sua caixa do TikTok\n{_label(row)}\n\nDescrição para colar:\n"
+                f"{row.get('caption') or ''}")
+    notify.send(cfg, text)
 
 
 def render_loop() -> None:
@@ -133,13 +151,17 @@ def post_loop() -> None:
                 if not tiktok.is_connected(cfg):
                     if row["status"] != "needs_auth":
                         db.update(row["id"], status="needs_auth", error="TikTok not connected")
+                        notify.send(cfg, f"⚠️ TikTok desconectado: o vídeo de {_label(row)} não foi postado. "
+                                         "Rode scripts/tiktok_login.py")
                     continue
                 db.update(row["id"], status="posting", error=None)
                 try:
                     result = send(cfg, row)
                     db.update(row["id"], status="posted", posted_at=db.iso(db.now_utc()), **result)
+                    notify_posted(cfg, row, result)
                 except Exception as exc:
                     db.update(row["id"], status="failed", error=f"post: {exc}")
+                    notify.send(cfg, f"⚠️ Falha ao postar no TikTok\n{_label(row)}\n{str(exc)[:300]}")
                     state["last_error"] = traceback.format_exc()
         except Exception:
             state["last_error"] = traceback.format_exc()
