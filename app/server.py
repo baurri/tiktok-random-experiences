@@ -89,6 +89,8 @@ def status():
         "tiktok_connected": tiktok.is_connected(cfg),
         "tiktok_configured": bool(cfg.get("tiktok_client_key")),
         "counts": counts,
+        "post_mode": cfg.get("post_mode", "private"),
+        "auto_approve": bool(cfg.get("auto_approve")),
         "next": _public(nxt[0]) if nxt else None,
         "worker": {k: v for k, v in worker.state.items() if k != "last_error"},
         "last_error": (worker.state.get("last_error") or "")[-600:],
@@ -151,7 +153,7 @@ def unapprove(video_id: int):
     row = _require(video_id)
     if row["status"] != "approved":
         raise HTTPException(409, "only approved videos can go back to review")
-    db.update(video_id, status="ready", approved_at=None, consent_version=None)
+    db.update(video_id, status="ready", approved_at=None, consent_version=None)   # hold it: skipped at its time
     return {"ok": True}
 
 

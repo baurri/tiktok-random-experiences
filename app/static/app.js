@@ -1,7 +1,7 @@
 "use strict";
 
 const STATUS = {
-  posted: "Sent to TikTok", ready: "Awaiting approval", approved: "Approved", planned: "Queued", rendering: "Rendering",
+  posted: "Posted", ready: "Awaiting approval", approved: "Approved", planned: "Queued", rendering: "Rendering",
   posting: "Sending", failed: "Failed", needs_auth: "Waiting for TikTok", missed: "Missed",
   skipped: "Skipped",
 };
@@ -112,7 +112,7 @@ function renderHeader() {
         <div class="what">${fmtTime(n.scheduled_at)} · ${esc(n.style_name)} · ${esc(n.rule_name)}</div></div></div>`
     : `<div class="next"><div><div class="label">Next post</div><div class="big">—</div></div></div>`;
   const stat = (num, label, cls) => `<div class="card-stat"><div class="n ${cls}">${num || 0}</div><div class="l">${label}</div></div>`;
-  $("#hero").innerHTML = nextHtml + stat(c.posted, "Sent", "s-posted") + stat(c.ready, "To approve", "s-ready")
+  $("#hero").innerHTML = nextHtml + stat(c.posted, "Posted", "s-posted") + stat(c.ready, "To approve", "s-ready")
     + stat(c.approved, "Approved", "s-approved")
     + stat((c.planned || 0) + (c.rendering || 0), "Queued", "s-planned")
     + stat((c.failed || 0) + (c.missed || 0) + (c.needs_auth || 0), "Issues", "s-failed");
@@ -145,7 +145,7 @@ function openModal(id) {
   const canRe = !["rendering", "posting", "posted"].includes(v.status);
   const connected = !!state.status?.tiktok_connected;
   const canSend = ["ready", "approved", "needs_auth"].includes(v.status) && v.video_url && connected;
-  const canUnapprove = v.status === "approved" && !inProgress(v);
+  const canUnapprove = v.status === "approved" && !inProgress(v) && !state.status?.auto_approve;
   const canRetry = v.status === "failed" && !!v.approved_at && !!v.video_url;
   const needsConnection = !connected && (canRetry || (["ready", "approved", "needs_auth", "failed"].includes(v.status) && v.video_url));
   $("#details").innerHTML = `
@@ -162,8 +162,10 @@ function openModal(id) {
       ${v.posted_at ? `<dt>Sent</dt><dd>${new Date(v.posted_at).toLocaleString("en-US", { timeZone: state.tz })}</dd>` : ""}
       <dt>ID</dt><dd>#${v.id}</dd>
     </dl>
-    ${inProgress(v) ? `<div class="progress"><span class="spinner" aria-hidden="true"></span><div><strong>Sending to your TikTok inbox…</strong><div class="sub">Uploading the video and waiting for TikTok to process it. This usually takes under a minute.</div></div></div>` : ""}
-    ${v.status === "posted" ? `<div class="okbox"><strong>In your TikTok inbox ✓</strong><div class="sub">Open the TikTok notification, paste the caption and post it as public.</div></div>` : ""}
+    ${inProgress(v) ? `<div class="progress"><span class="spinner" aria-hidden="true"></span><div><strong>Sending to TikTok…</strong><div class="sub">Uploading the video and waiting for TikTok to process it. This usually takes under a minute.</div></div></div>` : ""}
+    ${v.status === "posted" ? (v.privacy === "SELF_ONLY"
+      ? `<div class="okbox"><strong>Posted as private ✓</strong><div class="sub">In the TikTok app: open the video → ⋯ → Privacy settings → Everyone.</div></div>`
+      : `<div class="okbox"><strong>In your TikTok inbox ✓</strong><div class="sub">Open the TikTok notification, paste the caption and post it as public.</div></div>`) : ""}
     ${v.error ? `<div class="err">${esc(v.error)}</div>` : ""}
     ${needsConnection ? `<div class="banner-inline">TikTok isn't connected, so this video can't be sent yet. Run <code>scripts\\tiktok_login.py</code> and the buttons will appear here.</div>` : ""}
     <div class="actions">
@@ -245,6 +247,7 @@ async function refresh() {
     state.status = s;
     state.tz = s.timezone || state.tz;
     renderHeader();
+    $("#month-open").classList.toggle("hidden", !!s.auto_approve);
     renderTimeline();
     if (state.openId && $("#modal").open) openModal(state.openId);
     if ($("#month-modal").open) renderMonth();

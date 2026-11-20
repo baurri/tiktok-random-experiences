@@ -22,6 +22,12 @@ DEFAULTS = {
     "render_hours_ahead": 30 * 24,  # ...and rendered, ready to approve in one click
     "late_post_grace_hours": 3,     # PC was off: still post if this late, else mark missed
     "duration_range": [62, 90],     # monetizable (> 1 min)
+    # how a video reaches TikTok at its time slot:
+    #   "private": Direct Post as "Only me" with caption + default settings; the creator
+    #              makes it public in the TikTok app (unaudited apps can only post privately)
+    #   "draft":   sent to the creator's TikTok inbox; caption pasted by hand in the app
+    "post_mode": "private",
+    "auto_approve": True,           # every rendered video is posted on time, no approval step
     # TikTok Content Posting API (fill after creating the developer app)
     "tiktok_client_key": "",
     "tiktok_client_secret": "",

@@ -58,6 +58,8 @@ def render_one(row: dict) -> None:
         db.update(vid, status="ready", video_path=video.name, thumb_path=thumb.name, hook=meta["hook"],
                   caption=caption, meta_json=json.dumps(meta, ensure_ascii=False),
                   render_seconds=round(time.perf_counter() - t0, 1), rendered_at=db.iso(db.now_utc()))
+        if load().get("auto_approve"):
+            auto_approve(vid)
         log.info("rendered #%s %s/%s", vid, row["style"], row["mechanic"])
     except Exception as exc:  # keep the worker alive; the slot gets re-planned
         db.update(vid, status="failed", error=f"render: {exc}")
@@ -65,6 +67,26 @@ def render_one(row: dict) -> None:
         log.exception("render failed #%s", vid)
     finally:
         state["rendering"] = None
+
+
+def auto_approve(vid: int) -> None:
+    db.update(vid, status="approved", approved_at=db.iso(db.now_utc()), consent_version=db.CONSENT_VERSION)
+
+
+def send(cfg: dict, row: dict) -> dict:
+    """Deliver one video to TikTok the way settings say (see config "post_mode")."""
+    video = VIDEOS / row["video_path"]
+    if cfg.get("post_mode", "private") == "draft":
+        result = tiktok.upload_draft(cfg, video)
+        return {"publish_id": result.get("publish_id"), "privacy": None,
+                "error": "TikTok still processing" if result["status"] == "PROCESSING" else None}
+    meta = json.loads(row["meta_json"] or "{}")
+    result = tiktok.post_video(cfg, video, row["caption"] or "", privacy="SELF_ONLY",
+                               disable_comment=False, disable_duet=False, disable_stitch=False,
+                               brand_content=False, brand_organic=False, is_aigc=False,
+                               cover_ms=int(meta.get("cover_ms", 1500)))
+    return {"publish_id": result.get("publish_id"), "privacy": "SELF_ONLY",
+            "error": "TikTok still processing" if result.get("note") else None}
 
 
 def render_loop() -> None:
@@ -114,10 +136,8 @@ def post_loop() -> None:
                     continue
                 db.update(row["id"], status="posting", error=None)
                 try:
-                    result = tiktok.upload_draft(cfg, VIDEOS / row["video_path"])
-                    db.update(row["id"], status="posted", posted_at=db.iso(db.now_utc()),
-                              publish_id=result.get("publish_id"), privacy=None,
-                              error=None if result["status"] != "PROCESSING" else "TikTok still processing")
+                    result = send(cfg, row)
+                    db.update(row["id"], status="posted", posted_at=db.iso(db.now_utc()), **result)
                 except Exception as exc:
                     db.update(row["id"], status="failed", error=f"post: {exc}")
                     state["last_error"] = traceback.format_exc()
@@ -140,6 +160,10 @@ def start() -> None:
     for row in db.query("SELECT id FROM videos WHERE status = 'missed' "
                         "AND (approved_at IS NULL OR approved_at > scheduled_at)"):
         db.update(row["id"], status="skipped", error="time slot passed without approval")
+    if load().get("auto_approve"):
+        for row in db.query("SELECT id FROM videos WHERE status = 'ready' AND scheduled_at > ?",
+                            (db.iso(db.now_utc()),)):
+            auto_approve(row["id"])
     state["started"] = db.iso(db.now_utc())
     for target in (render_loop, post_loop):
         threading.Thread(target=target, daemon=True, name=target.__name__).start()
