@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import random
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from engine.styles import STYLES
 
 from . import db, planner, tiktok, worker
-from .config import DATA, ensure_dirs, load
+from .config import DATA, ensure_dirs, load, tz
 
 STATIC = Path(__file__).parent / "static"
 
@@ -36,18 +36,9 @@ RULE_NAMES = {
 }
 
 
-class Approval(BaseModel):
-    caption: str
-    privacy: str
-    disable_comment: bool
-    disable_duet: bool
-    disable_stitch: bool
-    commercial: bool = False
-    brand_content: bool = False
-    brand_organic: bool = False
-    is_aigc: bool = False
+class MonthApproval(BaseModel):
+    month: str          # "YYYY-MM", in the studio's timezone
     consent: bool
-    post_now: bool = False
 
 
 @asynccontextmanager
@@ -79,7 +70,7 @@ def index():
 
 
 @app.get("/api/timeline")
-def timeline(days_back: int = 7, days_ahead: int = 10):  # covers the whole week to approve
+def timeline(days_back: int = 7, days_ahead: int = 62):  # covers the next month to approve
     now = db.now_utc()
     rows = db.query("SELECT * FROM videos WHERE scheduled_at BETWEEN ? AND ? ORDER BY scheduled_at",
                     (db.iso(now - timedelta(days=days_back)), db.iso(now + timedelta(days=days_ahead))))
@@ -98,7 +89,6 @@ def status():
         "slots": cfg["slots"],
         "tiktok_connected": tiktok.is_connected(cfg),
         "tiktok_configured": bool(cfg.get("tiktok_client_key")),
-        "privacy": cfg.get("tiktok_privacy"),
         "counts": counts,
         "next": _public(nxt[0]) if nxt else None,
         "worker": {k: v for k, v in worker.state.items() if k != "last_error"},
@@ -132,94 +122,57 @@ def rerender(video_id: int):
     if row["status"] in ("rendering", "posting", "posted"):
         raise HTTPException(409, f"cannot regenerate a '{row['status']}' video")
     db.update(video_id, status="planned", seed=random.randrange(10**9), video_path=None, thumb_path=None,
-              hook=None, caption=None, meta_json=None, error=None, privacy=None,
-              disable_comment=None, disable_duet=None, disable_stitch=None,
-              brand_content_toggle=None, brand_organic_toggle=None, is_aigc=None,
+              hook=None, caption=None, meta_json=None, error=None,
               approved_at=None, consent_version=None)
     return {"ok": True}
 
 
-@app.get("/api/tiktok/creator-info")
-def creator_info():
-    cfg = load()
-    if not tiktok.is_connected(cfg):
-        raise HTTPException(409, "TikTok not connected")
-    try:
-        info = tiktok.creator_info(cfg)
-    except Exception as exc:
-        raise HTTPException(502, str(exc)) from exc
-    return {
-        "nickname": info.get("creator_nickname") or "—",
-        "privacy_options": info.get("privacy_level_options") or [],
-        "comment_disabled": bool(info.get("comment_disabled")),
-        "duet_disabled": bool(info.get("duet_disabled")),
-        "stitch_disabled": bool(info.get("stitch_disabled")),
-        "max_duration": info.get("max_video_post_duration_sec"),
-    }
+def _approve_fields() -> dict:
+    return {"status": "approved", "approved_at": db.iso(db.now_utc()),
+            "consent_version": db.CONSENT_VERSION, "error": None}
 
 
-@app.post("/api/videos/{video_id}/approve")
-def approve(video_id: int, approval: Approval):
+@app.post("/api/approve-month")
+def approve_month(body: MonthApproval):
+    """Bulk approval: every rendered, still-future video of that month goes to TikTok on time."""
+    if not body.consent:
+        raise HTTPException(422, "tick the confirmation box first")
+    zone = tz(load())
+    soon = db.now_utc() + timedelta(minutes=1)
+    ids = [r["id"] for r in db.query("SELECT id, scheduled_at FROM videos WHERE status = 'ready' "
+                                     "AND video_path IS NOT NULL AND scheduled_at > ?", (db.iso(soon),))
+           if datetime.fromisoformat(r["scheduled_at"]).astimezone(zone).strftime("%Y-%m") == body.month]
+    for vid in ids:
+        db.update(vid, **_approve_fields())
+    return {"ok": True, "approved": len(ids)}
+
+
+@app.post("/api/videos/{video_id}/unapprove")
+def unapprove(video_id: int):
     row = _require(video_id)
-    if row["status"] not in ("ready", "approved", "needs_auth", "failed") or not row.get("video_path"):
-        raise HTTPException(409, "the video must be ready first")
-    if not approval.consent:
-        raise HTTPException(422, "confirme o consentimento antes de aprovar")
-    if not approval.post_now and row["scheduled_at"] <= db.iso(db.now_utc() + timedelta(minutes=1)):
-        raise HTTPException(409, "this video's time slot has passed; use Post now instead")
-    if len(approval.caption.encode("utf-16-le")) // 2 > 2200:
-        raise HTTPException(422, "a legenda excede 2.200 caracteres")
-    cfg = load()
-    if not tiktok.is_connected(cfg):
-        raise HTTPException(409, "TikTok not connected")
-    try:
-        info = tiktok.creator_info(cfg)
-    except Exception as exc:
-        raise HTTPException(502, str(exc)) from exc
-    options = info.get("privacy_level_options") or []
-    if approval.privacy not in options:
-        raise HTTPException(422, "choose a privacy option available for this account")
-    max_duration = info.get("max_video_post_duration_sec")
-    if max_duration and row["duration"] > max_duration:
-        raise HTTPException(422, f"the video exceeds this account's {max_duration}-second limit")
-    if approval.commercial and not (approval.brand_content or approval.brand_organic):
-        raise HTTPException(422, "indicate whether the content promotes your brand, a third party, or both")
-    if not approval.commercial and (approval.brand_content or approval.brand_organic):
-        raise HTTPException(422, "turn on commercial content disclosure")
-    if approval.brand_content and approval.privacy == "SELF_ONLY":
-        raise HTTPException(422, "branded content cannot use the Only me privacy option")
-    if info.get("comment_disabled") and not approval.disable_comment:
-        raise HTTPException(422, "comments are disabled in the account settings")
-    if info.get("duet_disabled") and not approval.disable_duet:
-        raise HTTPException(422, "duet is disabled in the account settings")
-    if info.get("stitch_disabled") and not approval.disable_stitch:
-        raise HTTPException(422, "stitch is disabled in the account settings")
-    fields = {
-        "status": "approved",
-        "caption": approval.caption,
-        "privacy": approval.privacy,
-        "disable_comment": int(approval.disable_comment),
-        "disable_duet": int(approval.disable_duet),
-        "disable_stitch": int(approval.disable_stitch),
-        "brand_content_toggle": int(approval.brand_content),
-        "brand_organic_toggle": int(approval.brand_organic),
-        "is_aigc": int(approval.is_aigc),
-        "approved_at": db.iso(db.now_utc()),
-        "consent_version": db.CONSENT_VERSION,
-        "error": None,
-    }
-    if approval.post_now:
-        fields["scheduled_at"] = db.iso(db.now_utc())
-    db.update(video_id, **fields)
-    if approval.post_now:
-        worker.wake()
-    return {"ok": True, "status": "approved"}
+    if row["status"] != "approved":
+        raise HTTPException(409, "only approved videos can go back to review")
+    db.update(video_id, status="ready", approved_at=None, consent_version=None)
+    return {"ok": True}
+
+
+@app.post("/api/videos/{video_id}/send-now")
+def send_now(video_id: int):
+    """Approve this one video and send it to the TikTok inbox right away."""
+    row = _require(video_id)
+    if row["status"] not in ("ready", "approved", "needs_auth") or not row.get("video_path"):
+        raise HTTPException(409, "the video must be rendered first")
+    if not tiktok.is_connected(load()):
+        raise HTTPException(409, "TikTok not connected: run scripts/tiktok_login.py first")
+    db.update(video_id, **_approve_fields(), scheduled_at=db.iso(db.now_utc()))
+    worker.wake()
+    return {"ok": True}
 
 
 @app.post("/api/videos/{video_id}/retry")
 def retry(video_id: int):
     """Post again a video that failed AFTER the creator approved it (e.g. a network drop).
-    Reuses that explicit approval; anything else must go through the review screen again."""
+    Reuses that approval; anything else must be approved again."""
     row = _require(video_id)
     if row["status"] != "failed":
         raise HTTPException(409, "only failed posts can be retried")
@@ -230,15 +183,5 @@ def retry(video_id: int):
     if not tiktok.is_connected(load()):
         raise HTTPException(409, "TikTok not connected: run scripts/tiktok_login.py first")
     db.update(video_id, status="approved", error=None, scheduled_at=db.iso(db.now_utc()))
-    worker.wake()
-    return {"ok": True}
-
-
-@app.post("/api/videos/{video_id}/post-now")
-def post_now(video_id: int):
-    row = _require(video_id)
-    if row["status"] != "approved" or not row.get("approved_at"):
-        raise HTTPException(409, "approve the post options first")
-    db.update(video_id, scheduled_at=db.iso(db.now_utc()))
     worker.wake()
     return {"ok": True}

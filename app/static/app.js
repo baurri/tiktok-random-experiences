@@ -1,8 +1,8 @@
 "use strict";
 
 const STATUS = {
-  posted: "Posted", ready: "Awaiting approval", approved: "Approved", planned: "Queued", rendering: "Rendering",
-  posting: "Posting", failed: "Failed", needs_auth: "Waiting for TikTok", missed: "Missed",
+  posted: "Sent to TikTok", ready: "Awaiting approval", approved: "Approved", planned: "Queued", rendering: "Rendering",
+  posting: "Sending", failed: "Failed", needs_auth: "Waiting for TikTok", missed: "Missed",
   skipped: "Skipped",
 };
 const PROBLEM = new Set(["failed", "missed", "needs_auth"]);
@@ -103,7 +103,7 @@ function renderHeader() {
   $("#clock").textContent = new Date().toLocaleString("en-US", { timeZone: state.tz, weekday: "long", hour: "2-digit", minute: "2-digit" });
   const conn = $("#conn");
   conn.className = "conn " + (s.tiktok_connected ? "ok" : "off");
-  conn.textContent = s.tiktok_connected ? `TikTok connected${s.privacy === "SELF_ONLY" ? " · private" : ""}` : "TikTok not connected";
+  conn.textContent = s.tiktok_connected ? "TikTok connected" : "TikTok not connected";
   const c = s.counts || {};
   const n = s.next;
   const nextHtml = n
@@ -112,7 +112,7 @@ function renderHeader() {
         <div class="what">${fmtTime(n.scheduled_at)} · ${esc(n.style_name)} · ${esc(n.rule_name)}</div></div></div>`
     : `<div class="next"><div><div class="label">Next post</div><div class="big">—</div></div></div>`;
   const stat = (num, label, cls) => `<div class="card-stat"><div class="n ${cls}">${num || 0}</div><div class="l">${label}</div></div>`;
-  $("#hero").innerHTML = nextHtml + stat(c.posted, "Posted", "s-posted") + stat(c.ready, "To approve", "s-ready")
+  $("#hero").innerHTML = nextHtml + stat(c.posted, "Sent", "s-posted") + stat(c.ready, "To approve", "s-ready")
     + stat(c.approved, "Approved", "s-approved")
     + stat((c.planned || 0) + (c.rendering || 0), "Queued", "s-planned")
     + stat((c.failed || 0) + (c.missed || 0) + (c.needs_auth || 0), "Issues", "s-failed");
@@ -143,33 +143,33 @@ function openModal(id) {
   const when = new Date(v.scheduled_at).toLocaleString("en-US", { timeZone: state.tz, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const canSkip = ["planned", "ready", "approved", "needs_auth", "failed"].includes(v.status);
   const canRe = !["rendering", "posting", "posted"].includes(v.status);
-  const canApprove = ["ready", "approved", "needs_auth", "failed"].includes(v.status) && v.video_url && state.status?.tiktok_connected;
-  const canPost = v.status === "approved";
   const connected = !!state.status?.tiktok_connected;
+  const canSend = ["ready", "approved", "needs_auth"].includes(v.status) && v.video_url && connected;
+  const canUnapprove = v.status === "approved" && !inProgress(v);
   const canRetry = v.status === "failed" && !!v.approved_at && !!v.video_url;
   const needsConnection = !connected && (canRetry || (["ready", "approved", "needs_auth", "failed"].includes(v.status) && v.video_url));
   $("#details").innerHTML = `
     <span class="pill s-${v.status}" style="position:static">${STATUS[v.status] || v.status}</span>
     <h3 style="margin-top:10px">${esc(v.style_name)} · ${esc(v.rule_name)}</h3>
     <div class="when">${when}</div>
-    ${v.caption ? `<div class="caption">${esc(v.caption)}</div>` : ""}
+    ${v.caption ? `<div class="caption">${esc(v.caption)}</div><button class="copy" data-act="copy-caption">Copy caption</button>` : ""}
     <dl class="kv">
       <dt>Duration</dt><dd>${v.duration}s</dd>
       ${m.key ? `<dt>Key</dt><dd>${esc(m.key)}</dd>` : ""}
       <dt>Seed</dt><dd>${v.seed}</dd>
       ${v.render_seconds ? `<dt>Render</dt><dd>${v.render_seconds}s</dd>` : ""}
-      ${v.posted_at ? `<dt>Posted</dt><dd>${new Date(v.posted_at).toLocaleString("en-US", { timeZone: state.tz })}${v.privacy ? " · " + esc(v.privacy) : ""}</dd>` : ""}
-      ${v.approved_at ? `<dt>Approved</dt><dd>${new Date(v.approved_at).toLocaleString("en-US", { timeZone: state.tz })} · ${esc(v.privacy)}</dd>` : ""}
+      ${v.approved_at ? `<dt>Approved</dt><dd>${new Date(v.approved_at).toLocaleString("en-US", { timeZone: state.tz })}</dd>` : ""}
+      ${v.posted_at ? `<dt>Sent</dt><dd>${new Date(v.posted_at).toLocaleString("en-US", { timeZone: state.tz })}</dd>` : ""}
       <dt>ID</dt><dd>#${v.id}</dd>
     </dl>
-    ${inProgress(v) ? `<div class="progress"><span class="spinner" aria-hidden="true"></span><div><strong>${v.status === "posting" ? "Uploading to TikTok…" : "Sending to TikTok…"}</strong><div class="sub">Uploading the video and waiting for TikTok to process it. This usually takes under a minute.</div></div></div>` : ""}
-    ${v.status === "posted" && state.watch === v.id ? `<div class="okbox"><strong>Posted to TikTok ✓</strong><div class="sub">It can take a minute to show up on your profile.</div></div>` : ""}
-    ${v.error ? `<div class="err">${v.status === "failed" && state.watch === v.id ? "<strong>Posting failed.</strong> " : ""}${esc(v.error)}</div>` : ""}
-    ${needsConnection ? `<div class="banner-inline">TikTok isn't connected, so this video can't be posted yet. Run <code>scripts\\tiktok_login.py</code> and the buttons will appear here.</div>` : ""}
-    ${canApprove && !inProgress(v) ? `<section class="approval" id="approval"><button class="primary" data-act="review">Review and approve post</button></section>` : ""}
+    ${inProgress(v) ? `<div class="progress"><span class="spinner" aria-hidden="true"></span><div><strong>Sending to your TikTok inbox…</strong><div class="sub">Uploading the video and waiting for TikTok to process it. This usually takes under a minute.</div></div></div>` : ""}
+    ${v.status === "posted" ? `<div class="okbox"><strong>In your TikTok inbox ✓</strong><div class="sub">Open the TikTok notification, paste the caption and post it as public.</div></div>` : ""}
+    ${v.error ? `<div class="err">${esc(v.error)}</div>` : ""}
+    ${needsConnection ? `<div class="banner-inline">TikTok isn't connected, so this video can't be sent yet. Run <code>scripts\\tiktok_login.py</code> and the buttons will appear here.</div>` : ""}
     <div class="actions">
-      ${canRetry && connected && !inProgress(v) ? `<button class="primary" data-act="retry">Retry post</button>` : ""}
-      ${canPost ? `<button data-act="post-now">Post approved video now</button>` : ""}
+      ${canRetry && connected && !inProgress(v) ? `<button class="primary" data-act="retry">Retry sending</button>` : ""}
+      ${canSend && !inProgress(v) ? `<button data-act="send-now">Send to TikTok now</button>` : ""}
+      ${canUnapprove ? `<button data-act="unapprove">Remove approval</button>` : ""}
       ${canRe ? `<button data-act="rerender">Generate another video</button>` : ""}
       ${canSkip ? `<button data-act="skip">Skip this time slot</button>` : ""}
     </div>`;
@@ -177,187 +177,60 @@ function openModal(id) {
   if (!dlg.open) dlg.showModal();
 }
 
-async function showApproval() {
-  const box = $("#approval");
-  if (!box) return;
-  box.innerHTML = `<p class="sub">Loading account options…</p>`;
-  try {
-    const r = await fetch("/api/tiktok/creator-info");
-    if (!r.ok) throw new Error((await r.json()).detail || "Could not reach TikTok");
-    const info = await r.json();
-    const labels = {
-      PUBLIC_TO_EVERYONE: "Everyone",
-      MUTUAL_FOLLOW_FRIENDS: "Friends (mutual followers)",
-      FOLLOWER_OF_CREATOR: "Followers",
-      SELF_ONLY: "Only me",
-    };
-    const v = state.videos.find((x) => x.id === state.openId);
-    const options = info.privacy_options.map((x) => `<option value="${esc(x)}">${esc(labels[x] || x)}</option>`).join("");
-    const toggle = (name, label, unavailable) => `<label class="toggle"><input type="checkbox" name="${name}" ${unavailable ? "disabled" : ""}><span>${label}${unavailable ? " · disabled for this account" : ""}</span></label>`;
-    box.innerHTML = `<form id="approval-form" class="approval-form">
-      <div class="approval-title">Post as <strong>@${esc(info.nickname)}</strong></div>
-      <div class="limit-ok">${v.duration}s of ${info.max_duration}s allowed</div>
-      <label class="field"><span>Caption</span><textarea name="caption" maxlength="2200" required>${esc(v.caption || "")}</textarea></label>
-      <label class="field"><span>Who can watch this video?</span><select name="privacy" required><option value="" selected disabled>Choose privacy…</option>${options}</select></label>
-      <fieldset><legend>Allow users to</legend>
-        ${toggle("allow_comment", "Comment", info.comment_disabled)}
-        ${toggle("allow_duet", "Duet", info.duet_disabled)}
-        ${toggle("allow_stitch", "Stitch", info.stitch_disabled)}
-      </fieldset>
-      <label class="toggle"><input type="checkbox" name="commercial"><span>Disclose video content: this video promotes a brand, product or service</span></label>
-      <div class="commercial-options hidden">
-        ${toggle("brand_organic", "Your brand · promotional content", false)}
-        ${toggle("brand_content", "Branded content · paid partnership", false)}
-        <p class="sub commercial-note"></p>
-      </div>
-      <label class="toggle aigc"><input type="checkbox" name="is_aigc"><span>Label as AI-generated content</span></label>
-      <label class="consent"><input type="checkbox" name="consent" required><span>By posting, you agree to TikTok's Music Usage Confirmation and authorize this video to be uploaded.</span></label>
-      <div class="approval-actions"><button type="submit" class="primary" data-post-now="false">Approve for scheduled time</button><button type="submit" data-post-now="true">Approve and post now</button></div>
-      <div class="err hidden" id="approval-error"></div>
-    </form>`;
-  } catch (e) {
-    box.innerHTML = `<div class="err">${esc(e.message)}</div>`;
-  }
+const monthKey = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: state.tz }).slice(0, 7);
+const monthName = (key) => new Date(key + "-15T12:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
+const future = (v) => new Date(v.scheduled_at) > new Date();
+const OPEN = ["planned", "rendering", "ready", "approved", "needs_auth"];
+
+function renderMonth() {
+  const key = $("#month-pick").value;
+  const vids = state.videos.filter((v) => monthKey(v.scheduled_at) === key && future(v) && OPEN.includes(v.status));
+  const ready = vids.filter((v) => v.status === "ready" && v.video_url);
+  const approved = vids.filter((v) => v.status === "approved");
+  const pending = vids.filter((v) => v.status === "planned" || v.status === "rendering");
+  $("#month-summary").innerHTML = `<b>${ready.length}</b> to approve · <b>${approved.length}</b> approved`
+    + (pending.length ? ` · <b>${pending.length}</b> still being generated` : "");
+  $("#month-grid").innerHTML = vids.length ? vids.map((v) => card(v, new Date())).join("") : `<p class="sub">Nothing planned for this month yet.</p>`;
+  const btn = $("#month-submit");
+  btn.disabled = !ready.length || !$("#month-consent").checked;
+  btn.textContent = ready.length ? `Approve ${ready.length} video${ready.length > 1 ? "s" : ""} of ${monthName(key)}` : "Nothing to approve";
 }
 
-async function submitApproval(e) {
-  e.preventDefault();
-  const submitter = e.submitter;
-  const err = $("#approval-error");
-  const form = e.target;
-  const payload = {
-    caption: form.elements.caption.value,
-    privacy: form.elements.privacy.value,
-    disable_comment: !form.elements.allow_comment.checked,
-    disable_duet: !form.elements.allow_duet.checked,
-    disable_stitch: !form.elements.allow_stitch.checked,
-    commercial: form.elements.commercial.checked,
-    brand_content: form.elements.commercial.checked && form.elements.brand_content.checked,
-    brand_organic: form.elements.commercial.checked && form.elements.brand_organic.checked,
-    is_aigc: form.elements.is_aigc.checked,
-    consent: form.elements.consent.checked,
-    post_now: submitter?.dataset.postNow === "true",
-  };
-  document.querySelectorAll("#approval-form button").forEach((b) => b.disabled = true);
-  if (submitter) submitter.innerHTML = `<span class="spinner" aria-hidden="true"></span> ${payload.post_now ? "Sending…" : "Approving…"}`;
-  const r = await fetch(`/api/videos/${state.openId}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+function openMonth() {
+  const keys = [...new Set(state.videos.filter((v) => future(v) && OPEN.includes(v.status)).map((v) => monthKey(v.scheduled_at)))].sort();
+  const firstReady = keys.find((k) => state.videos.some((v) => v.status === "ready" && future(v) && monthKey(v.scheduled_at) === k));
+  $("#month-pick").innerHTML = keys.map((k) => `<option value="${k}">${monthName(k)}</option>`).join("");
+  if (firstReady) $("#month-pick").value = firstReady;
+  $("#month-consent").checked = false;
+  $("#month-error").classList.add("hidden");
+  renderMonth();
+  $("#month-modal").showModal();
+}
+
+async function submitMonth() {
+  const btn = $("#month-submit");
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner" aria-hidden="true"></span> Approving…`;
+  const r = await fetch("/api/approve-month", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ month: $("#month-pick").value, consent: $("#month-consent").checked }) });
   if (!r.ok) {
-    err.textContent = (await r.json()).detail || "Could not approve";
-    err.classList.remove("hidden");
-    document.querySelectorAll("#approval-form button").forEach((b) => b.disabled = false);
-    if (submitter) submitter.textContent = payload.post_now ? "Approve and post now" : "Approve for scheduled time";
-    return;
+    $("#month-error").textContent = (await r.json()).detail || "Could not approve";
+    $("#month-error").classList.remove("hidden");
   }
-  if (payload.post_now) state.watch = state.openId;
+  $("#month-consent").checked = false;
   await refresh();
-  openModal(state.openId);
+  renderMonth();
 }
 
-function updateCommercial(form) {
-  const on = form.elements.commercial.checked;
-  form.querySelector(".commercial-options").classList.toggle("hidden", !on);
-  const branded = form.elements.brand_content.checked;
-  const organic = form.elements.brand_organic.checked;
-  const privateOption = [...form.elements.privacy.options].find((o) => o.value === "SELF_ONLY");
-  if (privateOption) privateOption.disabled = on && branded;
-  if (on && branded && form.elements.privacy.value === "SELF_ONLY") form.elements.privacy.value = "";
-  const note = form.querySelector(".commercial-note");
-  note.textContent = branded ? "Your video will be labeled as 'Paid partnership'." : organic ? "Your video will be labeled as 'Promotional content'." : "Select at least one option.";
-  const consent = form.querySelector(".consent span");
-  consent.textContent = on && branded
-    ? "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation, and authorize this video to be uploaded."
-    : "By posting, you agree to TikTok's Music Usage Confirmation and authorize this video to be uploaded.";
-}
-
-function batchForm(info, v) {
-  const labels = { PUBLIC_TO_EVERYONE: "Everyone", MUTUAL_FOLLOW_FRIENDS: "Friends", FOLLOWER_OF_CREATOR: "Followers", SELF_ONLY: "Only me" };
-  const options = info.privacy_options.map((x) => `<option value="${esc(x)}">${esc(labels[x] || x)}</option>`).join("");
-  const toggle = (name, label, unavailable) => `<label class="toggle"><input type="checkbox" name="${name}" ${unavailable ? "disabled" : ""}><span>${label}${unavailable ? " · disabled" : ""}</span></label>`;
-  return `<form class="approval-form batch-form" data-video-id="${v.id}">
-    <div class="batch-card-head"><div><strong>${fmtDay(dayKey(v.scheduled_at)).replace(/<[^>]+>/g, "")} · ${fmtTime(v.scheduled_at)}</strong><div class="sub">${esc(v.style_name)}</div><div class="sub">${esc(v.rule_name)} · ${v.duration}s</div></div></div>
-    <video class="batch-preview" src="${v.video_url}" poster="${v.thumb_url}" controls playsinline preload="none"></video>
-    <label class="field"><span>Caption</span><textarea name="caption" maxlength="2200" required>${esc(v.caption || "")}</textarea></label>
-    <label class="field"><span>Who can watch this video?</span><select name="privacy" required><option value="" selected disabled>Choose…</option>${options}</select></label>
-    <fieldset><legend>Allow users to · tick manually to allow</legend>${toggle("allow_comment", "Comment", info.comment_disabled)}${toggle("allow_duet", "Duet", info.duet_disabled)}${toggle("allow_stitch", "Stitch", info.stitch_disabled)}</fieldset>
-    <label class="toggle"><input type="checkbox" name="commercial"><span>Commercial content</span></label>
-    <div class="commercial-options hidden">${toggle("brand_organic", "Your brand", false)}${toggle("brand_content", "Branded content", false)}<p class="sub commercial-note"></p></div>
-    <label class="toggle aigc"><input type="checkbox" name="is_aigc"><span>AI-generated content</span></label>
-    <label class="consent"><input type="checkbox" name="consent" required><span>By posting, you agree to TikTok's Music Usage Confirmation and authorize this video to be uploaded.</span></label>
-    <div class="err hidden form-error"></div>
-  </form>`;
-}
-
-async function renderBatchDay(info) {
-  const day = $("#batch-day").value;
-  const videos = state.videos.filter((v) => (day === "week" || dayKey(v.scheduled_at) === day) && v.status === "ready" && v.video_url && new Date(v.scheduled_at) > new Date());
-  $("#batch-list").innerHTML = videos.length ? videos.map((v) => batchForm(info, v)).join("") : `<p class="sub">No videos awaiting approval on this day.</p>`;
-  updateBatchButton();
-}
-
-async function openBatch() {
-  const dlg = $("#batch-modal");
-  $("#batch-list").innerHTML = `<p class="sub">Loading account and videos…</p>`;
-  dlg.showModal();
-  try {
-    const r = await fetch("/api/tiktok/creator-info");
-    if (!r.ok) throw new Error((await r.json()).detail || "Could not reach TikTok");
-    const info = await r.json();
-    dlg._creatorInfo = info;
-    const days = [...new Set(state.videos.filter((v) => v.status === "ready" && v.video_url && new Date(v.scheduled_at) > new Date()).map((v) => dayKey(v.scheduled_at)))].sort();
-    const pending = state.videos.filter((v) => v.status === "ready" && v.video_url && new Date(v.scheduled_at) > new Date()).length;
-    $("#batch-day").innerHTML = `<option value="week">Whole week · ${pending} post${pending === 1 ? "" : "s"}</option>`
-      + days.map((d) => `<option value="${d}">${fmtDay(d).replace(/<[^>]+>/g, "")}</option>`).join("");
-    await renderBatchDay(info);
-  } catch (e) { $("#batch-list").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
-}
-
-function payloadFromForm(form) {
-  return {
-    caption: form.elements.caption.value, privacy: form.elements.privacy.value,
-    disable_comment: !form.elements.allow_comment.checked, disable_duet: !form.elements.allow_duet.checked,
-    disable_stitch: !form.elements.allow_stitch.checked, commercial: form.elements.commercial.checked,
-    brand_content: form.elements.commercial.checked && form.elements.brand_content.checked,
-    brand_organic: form.elements.commercial.checked && form.elements.brand_organic.checked,
-    is_aigc: form.elements.is_aigc.checked, consent: form.elements.consent.checked, post_now: false,
-  };
-}
-
-function selectedBatchForms() {
-  return [...document.querySelectorAll(".batch-form")].filter((f) => f.elements.consent.checked);
-}
-
-function updateBatchButton() {
-  const n = selectedBatchForms().length;
-  const btn = $("#batch-submit");
-  btn.textContent = n ? `Approve ${n} selected post${n > 1 ? "s" : ""}` : "Approve selected posts";
-  btn.disabled = n === 0;
-}
-
-async function submitBatch() {
-  // Only the posts the creator reviewed and consented to are approved; the rest stay untouched.
-  const forms = selectedBatchForms();
-  const error = $("#batch-error");
-  error.classList.add("hidden");
-  if (!forms.length) {
-    error.textContent = "Tick the consent box on the posts you want to approve.";
-    error.classList.remove("hidden");
-    return;
+async function copyCaption(button) {
+  const text = state.videos.find((x) => x.id === state.openId)?.caption || "";
+  try { await navigator.clipboard.writeText(text); }
+  catch {                                    // plain http (e.g. over Tailscale): old-school copy
+    const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand("copy"); ta.remove();
   }
-  if (forms.some((f) => !f.reportValidity())) return;
-  $("#batch-submit").disabled = true;
-  $("#batch-submit").innerHTML = `<span class="spinner" aria-hidden="true"></span> Approving ${forms.length}…`;
-  for (const form of forms) {
-    const r = await fetch(`/api/videos/${form.dataset.videoId}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payloadFromForm(form)) });
-    if (!r.ok) {
-      const msg = (await r.json()).detail || "Could not approve";
-      const formError = form.querySelector(".form-error"); formError.textContent = msg; formError.classList.remove("hidden");
-      error.textContent = `Approval stopped at video #${form.dataset.videoId}. The previous ones stay approved.`; error.classList.remove("hidden");
-      $("#batch-submit").disabled = false;
-      return;
-    }
-  }
-  await refresh();
-  $("#batch-modal").close();
+  button.textContent = "Copied ✓";
+  setTimeout(() => { button.textContent = "Copy caption"; }, 1500);
 }
 
 async function act(name, button) {
@@ -365,7 +238,6 @@ async function act(name, button) {
   if (button) { button.disabled = true; button.innerHTML = `<span class="spinner" aria-hidden="true"></span> ${button.textContent}`; }
   const r = await fetch(`/api/videos/${id}/${name}`, { method: "POST" });
   if (!r.ok) { alert((await r.json()).detail || "Not possible"); if (button) openModal(id); return; }
-  if (name === "post-now" || name === "retry") state.watch = id;
   await refresh();
   openModal(id);
 }
@@ -379,6 +251,7 @@ async function refresh() {
     renderHeader();
     renderTimeline();
     if (state.openId && $("#modal").open) openModal(state.openId);
+    if ($("#month-modal").open) renderMonth();
     const open = state.videos.find((x) => x.id === state.openId);
     if ($("#modal").open && inProgress(open) && !state.fastTimer) {
       state.fastTimer = setTimeout(() => { state.fastTimer = null; refresh(); }, 2000);
@@ -391,18 +264,12 @@ async function refresh() {
 
 document.addEventListener("click", (e) => {
   const v = e.target.closest("[data-id]");
-  if (v && !e.target.closest("dialog")) { openModal(Number(v.dataset.id)); return; }
+  if (v && (!e.target.closest("dialog") || e.target.closest("#month-grid"))) { openModal(Number(v.dataset.id)); return; }
   const a = e.target.closest("[data-act]");
   if (a) {
-    if (a.dataset.act === "review") showApproval();
+    if (a.dataset.act === "copy-caption") copyCaption(a);
     else act(a.dataset.act, a);
   }
-});
-document.addEventListener("submit", (e) => { if (e.target.id === "approval-form") submitApproval(e); });
-document.addEventListener("change", (e) => {
-  const form = e.target.closest(".approval-form");
-  if (form && ["commercial", "brand_content", "brand_organic", "privacy"].includes(e.target.name)) updateCommercial(form);
-  if (form && form.classList.contains("batch-form") && e.target.name === "consent") updateBatchButton();
 });
 $("#close").addEventListener("click", () => $("#modal").close());
 $("#modal").addEventListener("close", () => { $("#player").pause(); state.openId = null; state.watch = null; });
@@ -415,16 +282,11 @@ $("#filters").addEventListener("click", (e) => {
   renderTimeline();
 });
 $("#jump").addEventListener("click", () => document.getElementById("now")?.scrollIntoView({ behavior: "smooth", block: "center" }));
-$("#batch-open").addEventListener("click", openBatch);
-$("#batch-close").addEventListener("click", () => $("#batch-modal").close());
-$("#batch-modal").addEventListener("close", () => document.querySelectorAll(".batch-preview").forEach((p) => p.pause()));
-// one preview at a time
-document.addEventListener("play", (e) => {
-  if (!e.target.classList?.contains("batch-preview")) return;
-  document.querySelectorAll(".batch-preview").forEach((p) => { if (p !== e.target) p.pause(); });
-}, true);
-$("#batch-day").addEventListener("change", () => renderBatchDay($("#batch-modal")._creatorInfo));
-$("#batch-submit").addEventListener("click", submitBatch);
+$("#month-open").addEventListener("click", openMonth);
+$("#month-close").addEventListener("click", () => $("#month-modal").close());
+$("#month-pick").addEventListener("change", renderMonth);
+$("#month-consent").addEventListener("change", renderMonth);
+$("#month-submit").addEventListener("click", submitMonth);
 window.addEventListener("scroll", () => {
   const n = document.getElementById("now");
   if (!n) return;

@@ -13,7 +13,7 @@ from .config import DB_PATH, ensure_dirs
 #                     \-> failed                    \-> failed | needs_auth | missed
 STATUSES = ("planned", "rendering", "ready", "approved", "posting", "posted", "failed",
             "needs_auth", "missed", "skipped")
-CONSENT_VERSION = "direct-post-v2"
+CONSENT_VERSION = "inbox-monthly-v1"   # approvals from older flows must be redone
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS videos (

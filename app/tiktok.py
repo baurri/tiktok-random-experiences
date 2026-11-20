@@ -1,12 +1,13 @@
-"""TikTok Content Posting API (official): OAuth tokens + Direct Post.
+"""TikTok Content Posting API (official): OAuth tokens + upload.
 
 Flow (docs: developers.tiktok.com -> Content Posting API):
 1. user authorizes once (scripts/tiktok_login.py) -> access + refresh token saved locally
-2. per post: creator_info/query -> video/init (FILE_UPLOAD) -> PUT the file -> poll status
+2. per video: inbox/video/init (FILE_UPLOAD) -> PUT the file -> poll status
 
-Until TikTok audits the app, every post is forced to SELF_ONLY (private).
-Nothing here has been exercised against the live API yet: it needs the
-developer app credentials first.
+TikTok does not approve apps for personal use, and an unaudited app can only Direct Post
+privately. So the studio sends each video as a DRAFT to the creator's TikTok inbox
+(`upload_draft`): the creator gets a notification, pastes the caption and posts it
+publicly from the TikTok app. `post_video` (Direct Post) is kept for reference.
 """
 from __future__ import annotations
 
@@ -151,3 +152,28 @@ def post_video(cfg: dict, video: Path, caption: str, *, privacy: str,
             raise RuntimeError(f"TikTok recusou: {st.get('fail_reason')}")
         time.sleep(5)
     return {"publish_id": publish_id, "privacy": privacy, "note": "still processing"}
+
+
+def upload_draft(cfg: dict, video: Path) -> dict:
+    """Send a video to the creator's TikTok inbox as a draft (scope video.upload)."""
+    size = video.stat().st_size
+    data = _api(cfg, "/post/publish/inbox/video/init/", {
+        "source_info": {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": size,
+                        "total_chunk_count": 1},
+    })
+    publish_id, upload_url = data["publish_id"], data["upload_url"]
+    with open(video, "rb") as fh:
+        r = requests.put(upload_url, data=fh, timeout=600,
+                         headers={"Content-Type": "video/mp4", "Content-Length": str(size),
+                                  "Content-Range": f"bytes 0-{size - 1}/{size}"})
+    if r.status_code not in (200, 201):
+        raise RuntimeError(f"upload failed: HTTP {r.status_code} {r.text[:200]}")
+    for _ in range(60):                                   # up to ~5 min of processing
+        st = _api(cfg, "/post/publish/status/fetch/", {"publish_id": publish_id})
+        status = st.get("status")
+        if status in ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE"):
+            return {"publish_id": publish_id, "status": status}
+        if status == "FAILED":
+            raise RuntimeError(f"TikTok rejected the upload: {st.get('fail_reason')}")
+        time.sleep(5)
+    return {"publish_id": publish_id, "status": "PROCESSING"}

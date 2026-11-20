@@ -15,19 +15,17 @@ TOKEN_PATH = DATA / "tiktok_token.json"
 
 DEFAULTS = {
     "timezone": "America/Sao_Paulo",
-    # posting slots (local time). Evening-heavy: TikTok usage in Brazil peaks at night.
-    "slots": ["07:30", "11:30", "13:30", "18:00", "20:00", "22:00"],
+    # posting slots (local time): lunch break and evening, when TikTok usage in Brazil peaks
+    "slots": ["11:30", "20:00"],
     "slot_jitter_min": 12,          # +-minutes, so posts don't look robotic
-    "plan_days_ahead": 8,           # weekly approval (Monday night): today + 8 days always planned
-    "render_hours_ahead": 200,      # render the whole coming week ahead, ready to approve
+    "plan_days_ahead": 45,          # monthly approval: next month is always fully planned
+    "render_hours_ahead": 45 * 24,  # ...and rendered, ready to approve in bulk
     "late_post_grace_hours": 3,     # PC was off: still post if this late, else mark missed
     "duration_range": [62, 90],     # monetizable (> 1 min)
     # TikTok Content Posting API (fill after creating the developer app)
     "tiktok_client_key": "",
     "tiktok_client_secret": "",
     "tiktok_redirect_uri": "http://localhost:8765/callback/",
-    # until the app passes TikTok's audit, only private (SELF_ONLY) posts are allowed
-    "tiktok_privacy": "SELF_ONLY",
     "server_host": "0.0.0.0",
     "server_port": 80,              # http://studio.localhost (any *.localhost name works)
 }

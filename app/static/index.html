@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0b12">
   <title>Quiabo Mocassim</title>
-  <link rel="stylesheet" href="/static/style.css?v=6">
+  <link rel="stylesheet" href="/static/style.css?v=7">
 </head>
 <body>
   <header class="top">
@@ -29,7 +29,7 @@
     <button data-f="approved">Approved</button>
     <button data-f="planned">Queued</button>
     <button data-f="problem">Issues</button>
-    <button type="button" id="batch-open">Weekly approval</button>
+    <button type="button" id="month-open">Monthly approval</button>
   </nav>
 
   <main id="timeline" class="timeline" aria-live="polite"></main>
@@ -44,13 +44,15 @@
     <button class="close" id="close" aria-label="Close">✕</button>
   </dialog>
 
-  <dialog id="batch-modal">
-    <div class="batch-head"><div><h2>Weekly approval</h2><p class="sub">Review each post and tick its consent box. Only ticked posts are approved; the others stay waiting.</p></div><button class="close" id="batch-close" aria-label="Close">✕</button></div>
-    <div class="batch-toolbar"><label>Show <select id="batch-day"></select></label></div>
-    <div id="batch-list" class="batch-list"></div>
-    <div class="batch-footer"><div class="err hidden" id="batch-error"></div><button class="primary" id="batch-submit">Approve selected posts</button></div>
+  <dialog id="month-modal">
+    <div class="batch-head"><div><h2>Monthly approval</h2><p class="sub">Each approved video is sent to your TikTok inbox as a draft at its time slot: open the notification, paste the caption and post it. Click a video to watch it, skip it or generate another one.</p></div><button class="close" id="month-close" aria-label="Close">✕</button></div>
+    <div class="batch-toolbar"><label>Month <select id="month-pick"></select></label><span class="sub" id="month-summary"></span></div>
+    <div id="month-grid" class="grid month-grid"></div>
+    <div class="batch-footer"><div class="err hidden" id="month-error"></div>
+      <label class="consent"><input type="checkbox" id="month-consent"><span>I reviewed this month's videos and authorize them to be uploaded to my TikTok inbox.</span></label>
+      <button class="primary" id="month-submit">Approve</button></div>
   </dialog>
 
-  <script src="/static/app.js?v=6"></script>
+  <script src="/static/app.js?v=7"></script>
 </body>
 </html>

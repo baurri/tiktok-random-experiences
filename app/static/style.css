@@ -122,17 +122,17 @@ dialog::backdrop { background: #000c; backdrop-filter: blur(3px); }
 .approval-actions button { border: 1px solid var(--line); background: var(--panel-2); border-radius: 9px; padding: 9px 12px; }
 .approval-actions button.primary, .approval > button.primary { background: var(--accent); color: #0b0b12; border-color: var(--accent); font-weight: 700; }
 .close { position: absolute; top: 10px; right: 10px; background: #000a; border: 0; border-radius: 50%; width: 34px; height: 34px; }
-#batch-modal { width: min(1180px, calc(100vw - 24px)); padding: 0; }
+#month-modal { width: min(1180px, calc(100vw - 24px)); padding: 0; }
 .batch-head { position: sticky; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: center; padding: 18px 22px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .batch-head h2 { margin: 0; font-size: 20px; }
 .batch-head .close { position: static; flex: none; }
-.batch-toolbar { padding: 12px 22px; border-bottom: 1px solid var(--line); }
+.batch-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 22px; border-bottom: 1px solid var(--line); }
 .batch-toolbar select { margin-left: 8px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
 .batch-list { padding: 18px 22px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
 .batch-form { background: #10101a; border: 1px solid var(--line); border-radius: 13px; padding: 14px; min-width: 0; }
 .batch-card-head { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
 .batch-preview { display: block; width: 100%; max-width: 240px; aspect-ratio: 9 / 16; margin: 0 auto 12px; border-radius: 10px; background: #000; object-fit: cover; }
-.batch-footer { position: sticky; bottom: 0; z-index: 3; display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 14px 22px; background: var(--panel); border-top: 1px solid var(--line); }
+.batch-footer { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px; padding: 14px 22px; background: var(--panel); border-top: 1px solid var(--line); }
 .batch-footer button { background: var(--accent); color: #0b0b12; border: 0; border-radius: 10px; padding: 10px 15px; font-weight: 700; }
 .batch-footer button:disabled { opacity: .45; cursor: not-allowed; }
 .spinner { display: inline-block; width: 15px; height: 15px; border: 2px solid currentColor; border-right-color: transparent;
@@ -159,3 +159,6 @@ dialog::backdrop { background: #000c; backdrop-filter: blur(3px); }
   dialog { max-height: calc(100dvh - 16px); overflow: auto; }
   h1 { font-size: 16px; }
 }
+.month-grid { padding: 18px 22px; }
+.batch-footer .consent { flex: 1 1 320px; }
+.copy { margin: 8px 0 4px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); border-radius: 9px; padding: 7px 12px; }

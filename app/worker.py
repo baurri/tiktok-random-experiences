@@ -1,8 +1,8 @@
-"""Background workers: keep the plan full, render ahead of time, post on time.
+"""Background workers: keep the plan full, render ahead of time, send on time.
 
-Two threads so a long render never delays a post:
+Two threads so a long render never delays a send:
 - render thread: earliest planned video inside the render window -> mp4 + thumbnail
-- post thread: approved videos whose time has come -> TikTok (or needs_auth)
+- post thread: approved videos whose time has come -> TikTok inbox as a draft (or needs_auth)
 """
 from __future__ import annotations
 
@@ -32,7 +32,8 @@ _wake = threading.Event()      # set by the API on "post now" so we don't wait f
 
 def thumbnail(video: Path, out: Path, at: float) -> None:
     subprocess.run([get_ffmpeg_exe(), "-y", "-loglevel", "error", "-ss", f"{at:.2f}", "-i", str(video),
-                    "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", str(out)], check=True)
+                    "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", str(out)], check=True,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))   # no console flash under pythonw
 
 
 def render_one(row: dict) -> None:
@@ -113,19 +114,10 @@ def post_loop() -> None:
                     continue
                 db.update(row["id"], status="posting", error=None)
                 try:
-                    result = tiktok.post_video(
-                        cfg, VIDEOS / row["video_path"], row["caption"] or "",
-                        cover_ms=int(json.loads(row["meta_json"] or "{}").get("cover_ms", 1500)),
-                        privacy=row["privacy"],
-                        disable_comment=bool(row["disable_comment"]),
-                        disable_duet=bool(row["disable_duet"]),
-                        disable_stitch=bool(row["disable_stitch"]),
-                        brand_content=bool(row["brand_content_toggle"]),
-                        brand_organic=bool(row["brand_organic_toggle"]),
-                        is_aigc=bool(row["is_aigc"]),
-                    )
+                    result = tiktok.upload_draft(cfg, VIDEOS / row["video_path"])
                     db.update(row["id"], status="posted", posted_at=db.iso(db.now_utc()),
-                              publish_id=result.get("publish_id"), privacy=result.get("privacy"))
+                              publish_id=result.get("publish_id"), privacy=None,
+                              error=None if result["status"] != "PROCESSING" else "TikTok still processing")
                 except Exception as exc:
                     db.update(row["id"], status="failed", error=f"post: {exc}")
                     state["last_error"] = traceback.format_exc()

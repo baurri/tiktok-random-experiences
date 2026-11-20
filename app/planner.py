@@ -1,7 +1,7 @@
 """Daily schedule: which video goes out when.
 
 Strategy (v1, before we have analytics):
-- 6 posts/day at Brazilian peak-ish times (configurable), +-12 min of jitter
+- 2 posts/day at Brazilian peak-ish times (configurable), +-12 min of jitter
 - never the same style twice within the last 3 posts, nor the same rule
   within the last 2, nor the exact same combo within the last 30
 - style/rule pairs must match moods (no frantic rule on a calm style)
@@ -38,12 +38,24 @@ def _pick(rng: random.Random, recent: list[tuple[str, str]], weights: dict) -> t
     return rng.choices(pool, weights=w, k=1)[0]
 
 
+def _drop_off_slot(cfg: dict, zone, now: datetime) -> None:
+    """When the slots change, future videos that no longer sit on a slot are skipped."""
+    slots = [tuple(map(int, s.split(":"))) for s in cfg["slots"]]
+    for r in db.query("SELECT id, scheduled_at FROM videos WHERE status IN "
+                      "('planned', 'ready', 'approved', 'needs_auth') AND scheduled_at > ?", (db.iso(now),)):
+        local = datetime.fromisoformat(r["scheduled_at"]).astimezone(zone)
+        minute = local.hour * 60 + local.minute
+        if not any(abs(minute - (h * 60 + m)) < 40 for h, m in slots):
+            db.update(r["id"], status="skipped", error="schedule changed: no longer a time slot")
+
+
 def ensure_plan(now: datetime | None = None) -> int:
     """Fill every empty future slot for today + N days. Returns how many were added."""
     cfg = load()
     zone = tz(cfg)
     now = now or db.now_utc()
     local_now = now.astimezone(zone)
+    _drop_off_slot(cfg, zone, now)
     rows = db.query("SELECT style, mechanic, scheduled_at, status FROM videos ORDER BY scheduled_at")
     taken = [datetime.fromisoformat(r["scheduled_at"]) for r in rows if r["status"] in OCCUPIED]
     recent = [(r["style"], r["mechanic"]) for r in rows if r["status"] in OCCUPIED]

@@ -727,7 +727,9 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
            "-movflags", "+faststart", out_path]
     err_path = out_path + ".ffmpeg.log"                     # pythonw has no console: keep ffmpeg's errors
     err = open(err_path, "w", encoding="utf-8", errors="replace")
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=err)
+    # pythonw has no console, so Windows would open a new console window per child: suppress it
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=err,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     painter = _Painter(tl, style, rng, bg, char_seed)
     try:
         for f in range(tl.n_frames):
