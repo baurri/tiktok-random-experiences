@@ -7,6 +7,7 @@ A failed notification never breaks posting.
 from __future__ import annotations
 
 import logging
+import time
 
 import requests
 
@@ -28,9 +29,13 @@ def send(cfg: dict, text: str) -> bool:
     token, chat = cfg.get("telegram_bot_token"), cfg.get("telegram_chat_id")
     if not token or not chat:
         return False
-    try:
-        call(token, "sendMessage", chat_id=chat, text=text, disable_web_page_preview=True)
-        return True
-    except Exception:                     # network down, bot blocked...: posting goes on
-        log.exception("telegram notification failed")
-        return False
+    for attempt in range(3):              # flaky network: try a few times
+        try:
+            call(token, "sendMessage", chat_id=chat, text=text, disable_web_page_preview=True)
+            return True
+        except Exception:                 # network down, bot blocked...: posting goes on
+            if attempt == 2:
+                log.exception("telegram notification failed")
+            else:
+                time.sleep(5)
+    return False

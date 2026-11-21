@@ -24,9 +24,9 @@ DEFAULTS = {
     "duration_range": [62, 90],     # monetizable (> 1 min)
     # how a video reaches TikTok at its time slot:
     #   "private": Direct Post as "Only me" with caption + default settings; the creator
-    #              makes it public in the TikTok app (unaudited apps can only post privately)
+    #              makes it public in the TikTok app (unaudited apps: only works if the account itself is private)
     #   "draft":   sent to the creator's TikTok inbox; caption pasted by hand in the app
-    "post_mode": "private",
+    "post_mode": "draft",
     "auto_approve": True,           # every rendered video is posted on time, no approval step
     # TikTok Content Posting API (fill after creating the developer app)
     "tiktok_username": "quiabomocassim",   # profile link in the Telegram notifications

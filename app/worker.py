@@ -103,8 +103,11 @@ def notify_posted(cfg: dict, row: dict, result: dict) -> None:
                 "Para liberar: abra o vídeo → ⋯ → Privacidade → Todos\n"
                 f"👉 https://www.tiktok.com/@{cfg.get('tiktok_username', 'quiabomocassim')}")
     else:
-        text = (f"📥 Rascunho na sua caixa do TikTok\n{_label(row)}\n\nDescrição para colar:\n"
-                f"{row.get('caption') or ''}")
+        # notice first, then the caption alone in its own message: long-press -> copy -> paste
+        notify.send(cfg, f"📥 Rascunho na sua caixa do TikTok\n{_label(row)}\n\n"
+                         "Descrição na próxima mensagem 👇 (segure → Copiar)")
+        notify.send(cfg, row.get("caption") or "")
+        return
     notify.send(cfg, text)
 
 
