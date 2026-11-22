@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 
+from engine.hooks import QUESTIONS
 from engine.styles import STYLES
 
 CTAS = {
@@ -28,8 +29,17 @@ ILLUSION_CTAS = {
     "es": ["¿Funcionó contigo?", "Comenta lo que viste.", "¿Funcionó a la primera?"],
     "ko": ["효과가 있었나요?", "무엇을 봤는지 댓글로 알려주세요.", "처음에 바로 됐나요?"],
 }
+QUESTION_CTAS = {        # question hooks: the comment section becomes the guessing game
+    "pt": ["Qual foi o seu chute? 👇", "Acertou? Comenta 👇", "Comenta seu palpite antes do fim 👇",
+           "Você acertou de primeira?"],
+    "en": ["What was your guess? 👇", "Did you get it right? 👇", "Comment your guess before the end 👇",
+           "Did you guess it first try?"],
+    "es": ["¿Cuál fue tu apuesta? 👇", "¿Acertaste? Comenta 👇", "Comenta tu apuesta antes del final 👇",
+           "¿Acertaste a la primera?"],
+    "ko": ["예상이 뭐였나요? 👇", "맞혔나요? 👇", "끝나기 전에 예상을 댓글로 👇", "한 번에 맞혔나요?"],
+}
 TAGS = {
-    "pt": ["#desafio", "#satisfatorio", "#hipnotico", "#relaxante", "#arte"],
+    "pt": ["#curiosidades", "#satisfatorio", "#hipnotico", "#desafio", "#paravoce"],
     "en": ["#challenge", "#satisfying", "#oddlysatisfying", "#hypnotic", "#art"],
     "es": ["#reto", "#satisfactorio", "#hipnotico", "#relajante", "#arte"],
     "ko": ["#챌린지", "#힐링", "#만족", "#최면", "#아트"],
@@ -42,5 +52,8 @@ def make_caption(hook: str, style: str, mechanic: str, seed: int, lang: str = "p
     line = " ".join(hook.split())
     tags = ["#quiabomocassim"] + rng.sample(TAGS[lang], 3) + ["#" + STYLES[style].tags[0], "#fyp"]
     pool = BATTLE_CTAS if mechanic in ("battle", "territory", "royale", "race", "zone", "waves") else ILLUSION_CTAS if mechanic in ("spiral", "chaser", "afterimage") else CTAS
+    if line in QUESTIONS.get(lang, {}).get(mechanic, []):
+        pool = QUESTION_CTAS
     cta = rng.choice(pool[lang])
-    return f"{line}. {cta}\n\n{' '.join(list(dict.fromkeys(tags))[:6])}"
+    end = "" if line[-1:] in "?.!" else "."
+    return f"{line}{end} {cta}\n\n{' '.join(list(dict.fromkeys(tags))[:6])}"

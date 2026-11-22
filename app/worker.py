@@ -44,7 +44,8 @@ def render_one(row: dict) -> None:
     try:
         for attempt in range(3):          # transient failures (e.g. ffmpeg out of memory): try again
             try:
-                meta = generate_video(row["style"], row["mechanic"], row["seed"], row["duration"], VIDEOS)
+                meta = generate_video(row["style"], row["mechanic"], row["seed"], row["duration"], VIDEOS,
+                                      langs=load().get("langs"))
                 break
             except RuntimeError as exc:
                 if "ffmpeg" not in str(exc) or attempt == 2:

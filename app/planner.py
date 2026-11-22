@@ -1,7 +1,7 @@
 """Daily schedule: which video goes out when.
 
 Strategy (v1, before we have analytics):
-- 2 posts/day at Brazilian peak-ish times (configurable), +-12 min of jitter
+- 3 posts/day at Brazilian peak-ish times (configurable), +-12 min of jitter
 - never the same style twice within the last 3 posts, nor the same rule
   within the last 2, nor the exact same combo within the last 30
 - style/rule pairs must match moods (no frantic rule on a calm style)

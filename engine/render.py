@@ -466,7 +466,9 @@ def _text_centered(ctx: cairo.Context, text: str, cx: float, y: float, size: flo
     ctx.fill()
 
 
-HOOK_END = 3.9          # hook stays on screen until here (fades out over the last 0.5 s)
+HOOK_END = 3.9          # rules with their own on-screen text: hook fades out here
+HOOK_SHRINK = (2.4, 2.8)   # other rules: the big hook shrinks into a top banner that stays
+BANNER_SCALE, BANNER_Y = 0.58, 0.135
 COVER_END = 0.6         # the cover card (climax frame + hook) opens the video...
 COVER_FADE = 0.25       # ...then dissolves into the real start
 COVER_MS = 250          # frame TikTok uses as the thumbnail (inside the cover card)
@@ -492,7 +494,7 @@ def _lum(c) -> float:
 
 
 def draw_hook_card(ctx: cairo.Context, hook: str, style: Style, w: int, h: int, alpha: float,
-                   big: bool = False) -> None:
+                   big: bool = False, scale: float = 1.0, y_frac: float = 0.33) -> None:
     """The hook as bold caption 'stickers': one rounded box per line in the style's
     accent color, high-contrast text. Readable on any frame and in the profile grid."""
     if alpha <= 0:
@@ -504,7 +506,7 @@ def draw_hook_card(ctx: cairo.Context, hook: str, style: Style, w: int, h: int, 
     ctx.select_font_face(font, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     ctx.set_font_size(size)
     widest = max(ctx.text_extents(line).x_advance for line in lines)
-    size *= min(1.0, 0.80 * w / max(1.0, widest))
+    size *= min(1.0, 0.80 * w / max(1.0, widest)) * scale
     ctx.set_font_size(size)
     box = style.rgb("accent")
     if _lum(box) > 0.55:
@@ -515,7 +517,7 @@ def draw_hook_card(ctx: cairo.Context, hook: str, style: Style, w: int, h: int, 
     line_h = size * 1.32
     fe = ctx.font_extents()
     asc, desc = fe[0], fe[1]
-    top = h * 0.33 - len(lines) * line_h / 2
+    top = h * y_frac - len(lines) * line_h / 2
     for i, line in enumerate(lines):
         ext = ctx.text_extents(line)
         tw = ext.x_advance
@@ -553,9 +555,16 @@ def _rounded(ctx, x, y, w, h, r):
 def draw_overlay(ctx: cairo.Context, tl: Timeline, f: int, style: Style, hook: str,
                  pulse: float = 0.0, pops: list[tuple[float, float, float]] = ()) -> None:
     t = f / tl.fps
-    if t < HOOK_END:                       # fully visible from frame 0 (continues the cover card)
-        a = 1.0 if t < HOOK_END - 0.5 else max(0.0, (HOOK_END - t) / 0.5)
-        draw_hook_card(ctx, hook, style, tl.width, tl.height, a)
+    if "_decor_state" in tl.meta:          # battles/illusions write their own text: get out of the way
+        if t < HOOK_END:                   # fully visible from frame 0 (continues the cover card)
+            a = 1.0 if t < HOOK_END - 0.5 else max(0.0, (HOOK_END - t) / 0.5)
+            draw_hook_card(ctx, hook, style, tl.width, tl.height, a)
+        return
+    # the question stays on screen the whole time: whoever lands mid-video knows what to wait for
+    u = min(1.0, max(0.0, (t - HOOK_SHRINK[0]) / (HOOK_SHRINK[1] - HOOK_SHRINK[0])))
+    u = u * u * (3 - 2 * u)
+    draw_hook_card(ctx, hook, style, tl.width, tl.height, 1.0,
+                   scale=1.0 + (BANNER_SCALE - 1.0) * u, y_frac=0.33 + (BANNER_Y - 0.33) * u)
     # No numbers on screen (counters, %, "+1"): the animation alone carries the story.
 
 

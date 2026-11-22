@@ -1,9 +1,13 @@
 """On-screen hooks: small personal / social / mental challenges that make the
 viewer commit to watching until the animation's natural goal.
 
-Each video picks ONE language at random (pt, en, es, ko); the hook and the
-post caption share that language. No gimmicks ("watch the loop again"):
-the challenge is the hook, the animation is the timer.
+Each video picks ONE language from settings "langs" (default pt only: one audience
+per account); the hook and the post caption share that language.
+
+Most hooks are short QUESTIONS that open a curiosity gap only the end of the video
+closes (who survives, where it lands, does it make it). Viewers decide in the first
+second: the question must be readable at a glance and the answer must really be in
+the video. The older "don't blink until..." challenges stay as a minority.
 """
 from __future__ import annotations
 
@@ -96,6 +100,64 @@ CHALLENGES = {
 }
 
 
+# curiosity questions per rule: each one is answered by the rule's own ending
+QUESTIONS = {
+    "pt": {
+        "multiply": ["Quantos quiabos cabem na tela?", "Até onde isso vai?", "Chuta: quantos no final?"],
+        "pendulum": ["Eles vão se alinhar de novo?", "Espera o momento em que todos se alinham",
+                     "Repara no padrão que aparece"],
+        "arcs": ["Eles vão bater juntos de novo?", "Espera o momento em que todos batem juntos",
+                 "Repara no padrão que se forma"],
+        "shatter": ["Qual quiabo sobra no final?", "Escolhe um quiabo. Ele sobrevive?",
+                    "Quem é o último a sumir?"],
+        "orbits": ["Eles vão se alinhar de novo?", "Espera todos ficarem em linha",
+                   "Repara no desenho que surge"],
+        "grow": ["Será que ele enche o círculo?", "Ele consegue encher tudo?",
+                 "Chuta: em quantos segundos enche?"],
+        "escape": ["Ele consegue escapar?", "Quantos anéis ele atravessa?", "Aposto que ele não sai"],
+        "spiro": ["Que desenho vai sair daqui?", "Adivinha o desenho antes do fim",
+                  "Ninguém adivinha esse desenho"],
+        "chain": ["Qual quiabo explode por último?", "Uma explosão muda tudo. Espera.",
+                  "Chuta onde termina a reação"],
+        "drops": ["Onde cai o último quiabo?", "Espera a última gota", "O último é diferente. Repara."],
+    },
+    "en": {
+        "multiply": ["How many okras fit on the screen?", "How far does this go?", "Guess: how many at the end?"],
+        "pendulum": ["Will they line up again?", "Wait for the moment they all line up",
+                     "Watch the pattern appear"],
+        "arcs": ["Will they all hit together again?", "Wait for the moment they all hit at once",
+                 "Watch the pattern form"],
+        "shatter": ["Which okra is left at the end?", "Pick one okra. Does it survive?",
+                    "Who's the last one standing?"],
+        "orbits": ["Will they line up again?", "Wait until they're all in a line", "Watch the shape appear"],
+        "grow": ["Will it fill the circle?", "Can it fill everything?", "Guess: how many seconds to fill?"],
+        "escape": ["Can it escape?", "How many rings can it break?", "Bet it doesn't get out"],
+        "spiro": ["What drawing comes out of this?", "Guess the drawing before the end",
+                  "Nobody guesses this drawing"],
+        "chain": ["Which okra explodes last?", "One explosion changes everything. Wait.",
+                  "Guess where the reaction ends"],
+        "drops": ["Where does the last okra land?", "Wait for the last drop", "The last one is different. Watch."],
+    },
+    "es": {
+        "multiply": ["¿Cuántos quimbombós caben en la pantalla?", "¿Hasta dónde llega esto?",
+                     "Adivina: ¿cuántos al final?"],
+        "pendulum": ["¿Se van a alinear otra vez?", "Espera el momento en que todos se alinean",
+                     "Mira el patrón que aparece"],
+        "arcs": ["¿Van a chocar juntos otra vez?", "Espera el momento en que todos chocan juntos",
+                 "Mira el patrón que se forma"],
+        "shatter": ["¿Qué quimbombó queda al final?", "Elige uno. ¿Sobrevive?", "¿Quién es el último en caer?"],
+        "orbits": ["¿Se van a alinear otra vez?", "Espera a que estén todos en línea", "Mira la figura que aparece"],
+        "grow": ["¿Llenará el círculo?", "¿Puede llenarlo todo?", "Adivina: ¿en cuántos segundos se llena?"],
+        "escape": ["¿Logrará escapar?", "¿Cuántos anillos atraviesa?", "Apuesto a que no sale"],
+        "spiro": ["¿Qué dibujo saldrá de aquí?", "Adivina el dibujo antes del final", "Nadie adivina este dibujo"],
+        "chain": ["¿Qué quimbombó explota al final?", "Una explosión lo cambia todo. Espera.",
+                  "Adivina dónde termina la reacción"],
+        "drops": ["¿Dónde cae el último quimbombó?", "Espera la última gota", "El último es distinto. Mira."],
+    },
+}
+QUESTION_SHARE = 0.75       # the rest keep the "don't ... until" challenges
+
+
 # color battles invite a choice: the comment section becomes the scoreboard
 BATTLE_HOOKS = {
     "pt": ["Escolha uma cor antes de começar", "Qual cor vence? Escolha agora",
@@ -139,8 +201,9 @@ ILLUSION_HOOKS = {
 BATTLE_RULES = {"battle", "territory", "royale", "race", "zone", "waves"}
 
 
-def pick_lang(rng: np.random.Generator) -> str:
-    return str(rng.choice(LANGS))
+def pick_lang(rng: np.random.Generator, langs: list[str] | None = None) -> str:
+    pool = [lang for lang in (langs or ["pt"]) if lang in LANGS] or ["pt"]
+    return str(rng.choice(pool))
 
 
 def pick_hook(mechanic: str, lang: str, rng: np.random.Generator) -> str:
@@ -148,5 +211,8 @@ def pick_hook(mechanic: str, lang: str, rng: np.random.Generator) -> str:
         return str(rng.choice(BATTLE_HOOKS[lang]))
     if mechanic in ILLUSION_HOOKS:
         return str(rng.choice(ILLUSION_HOOKS[mechanic][lang]))
+    questions = QUESTIONS.get(lang, {}).get(mechanic)
+    if questions and rng.random() < QUESTION_SHARE:
+        return str(rng.choice(questions))
     goal = (GOALS[lang].get(mechanic) or GOALS[lang]["shatter"]).format(**OBJECTS[lang]["okra"])
     return str(rng.choice(CHALLENGES[lang])).format(g=goal)

@@ -16,7 +16,8 @@ TOKEN_PATH = DATA / "tiktok_token.json"
 DEFAULTS = {
     "timezone": "America/Sao_Paulo",
     # posting slots (local time): lunch break and evening, when TikTok usage in Brazil peaks
-    "slots": ["11:30", "20:00"],
+    "slots": ["11:30", "18:00", "21:00"],   # lunch, after work, prime time (Brazil)
+    "langs": ["pt"],                # hook/caption language(s): one audience per account
     "slot_jitter_min": 12,          # +-minutes, so posts don't look robotic
     "plan_days_ahead": 30,          # bulk approval: the next 30 days are always planned
     "render_hours_ahead": 30 * 24,  # ...and rendered, ready to approve in one click

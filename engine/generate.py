@@ -8,9 +8,9 @@ from pathlib import Path
 import numpy as np
 
 from .audio import synthesize
-from .hooks import pick_hook, pick_lang
+from .hooks import ILLUSION_HOOKS, pick_hook, pick_lang
 from .mechanics import MECHANICS
-from .mechanics.pacing import accelerate, sim_duration
+from .mechanics.pacing import accelerate, sim_duration, warmup
 from .render import render_video
 from .styles import STYLES
 
@@ -23,7 +23,8 @@ MAX_DURATION = 90.0
 
 def generate_video(style_key: str, mechanic: str, seed: int, duration: float, out_dir: str | Path,
                    width: int = 1080, height: int = 1920, fps: int = 30,
-                   preset: str = "medium", progress=None, allow_short: bool = False) -> dict:
+                   preset: str = "medium", progress=None, allow_short: bool = False,
+                   langs: list[str] | None = None) -> dict:
     if not allow_short and not MIN_DURATION <= duration <= MAX_DURATION:
         raise ValueError(f"duration {duration}s outside the supported range "
                          f"{MIN_DURATION:.0f}-{MAX_DURATION:.0f}s (pass allow_short for drafts)")
@@ -35,16 +36,25 @@ def generate_video(style_key: str, mechanic: str, seed: int, duration: float, ou
     audio_path = out_dir / f"{name}.wav"
 
     t0 = time.perf_counter()
-    rng_sim = np.random.default_rng([seed, 1])
     # every video only gets more dynamic: simulate a longer stretch, play it back ever faster
-    tl = MECHANICS[mechanic](style, rng_sim, width=width, height=height, fps=fps,
-                             duration=sim_duration(duration))
-    tl = accelerate(tl, duration)
+    need = sim_duration(duration)
+    tl = MECHANICS[mechanic](style, np.random.default_rng([seed, 1]), width=width, height=height,
+                             fps=fps, duration=need)
+    start = 0.0
+    w = 0.0 if mechanic in ILLUSION_HOOKS else warmup(tl)     # illusions time their own phases
+    if w > 0.06:
+        # viewers swipe away from an empty screen: simulate the warm-up too, and skip it,
+        # so the first second already shows the rule in full swing
+        total = need / (1.0 - w)
+        tl = MECHANICS[mechanic](style, np.random.default_rng([seed, 1]), width=width, height=height,
+                                 fps=fps, duration=total)
+        start = tl.duration - need
+    tl = accelerate(tl, duration, start)
     t1 = time.perf_counter()
     music = synthesize(tl, style, np.random.default_rng([seed, 2]), str(audio_path))
     t2 = time.perf_counter()
     hook_rng = np.random.default_rng([seed, 3])
-    lang = pick_lang(hook_rng)                    # one random language per video: pt/en/es/ko
+    lang = pick_lang(hook_rng, langs)             # one language per video (settings "langs")
     hook = pick_hook(mechanic, lang, hook_rng)
     if "_decor_state" in tl.meta:                 # mechanics with on-screen text (battle) speak the same language
         tl.meta["_decor_state"]["lang"] = lang

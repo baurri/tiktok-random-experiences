@@ -31,19 +31,31 @@ def sim_duration(duration: float) -> float:
     return duration * (1.0 + (PEAK_SPEED - 1.0) / (CURVE + 1.0))
 
 
-def _sim_time(t: np.ndarray, duration: float) -> np.ndarray:
+def _sim_time(t: np.ndarray, duration: float, start: float = 0.0) -> np.ndarray:
     u = np.clip(t / duration, 0, 1)
-    return duration * (u + (PEAK_SPEED - 1.0) * u ** (CURVE + 1.0) / (CURVE + 1.0))
+    return start + duration * (u + (PEAK_SPEED - 1.0) * u ** (CURVE + 1.0) / (CURVE + 1.0))
 
 
-def accelerate(sim: Timeline, duration: float) -> Timeline:
-    """Resample a timeline simulated over sim_duration(duration) into `duration` seconds
-    of video with ever-increasing playback speed."""
+def warmup(sim: Timeline, threshold: float = 0.2, cap: float = 0.35) -> float:
+    """Fraction of a simulation spent warming up (almost nothing on screen) before its
+    intensity reaches `threshold` of its peak; capped so the rule's story stays intact."""
+    def reached(a: np.ndarray, th: float) -> float:
+        return float(np.argmax(a >= th * a.max())) / a.size if a.size and a.max() > 0 else 0.0
+    # intensity (how much is happening) and, where the rule has them, visible objects
+    w = max(reached(np.asarray(sim.intensity, float), threshold),
+            reached(np.asarray(sim.counts, float), 1.5 * threshold))
+    return min(cap, w)
+
+
+def accelerate(sim: Timeline, duration: float, start: float = 0.0) -> Timeline:
+    """Resample a timeline simulated over start + sim_duration(duration) into `duration`
+    seconds of video with ever-increasing playback speed. `start` (rule seconds) skips the
+    warm-up, so the video opens with the action already going."""
     fps = sim.fps
     n_sim = sim.n_frames
     n = int(round(duration * fps))
     t_video = np.arange(n) / fps
-    s = np.minimum(_sim_time(t_video, duration) * fps, n_sim - 1)    # fractional sim frame per video frame
+    s = np.minimum(_sim_time(t_video, duration, start) * fps, n_sim - 1)    # fractional sim frame per video frame
     idx = np.rint(s).astype(int)
 
     frames = []
@@ -65,13 +77,13 @@ def accelerate(sim: Timeline, duration: float) -> Timeline:
 
     # invert the time map for sound events (monotonic -> interpolation is exact enough)
     t_fine = np.linspace(0, duration, n * 4 + 1)
-    s_fine = _sim_time(t_fine, duration)
+    s_fine = _sim_time(t_fine, duration, start)
     sim_end = s_fine[-1]
     events = []
     for e in sim.events:
         if e.kind == "end":
             continue
-        if e.t > sim_end + 1e-6:
+        if e.t > sim_end + 1e-6 or e.t < start:          # skipped warm-up: no pile of sounds at 0 s
             continue
         events.append(Event(float(np.interp(e.t, s_fine, t_fine)), e.kind, e.x, e.y, e.pitch, e.strength))
     events.append(Event(duration, "end", 0.5, 0.5, 0.5, 1.0))
@@ -85,6 +97,7 @@ def accelerate(sim: Timeline, duration: float) -> Timeline:
     meta = dict(sim.meta)
     meta["pace_peak"] = PEAK_SPEED              # primitives only: generate() keeps them in the json
     meta["sim_duration"] = round(sim.duration, 2)
+    meta["skip_warmup"] = round(start, 2)
     return Timeline(
         width=sim.width, height=sim.height, fps=fps, duration=duration,
         frames=frames,

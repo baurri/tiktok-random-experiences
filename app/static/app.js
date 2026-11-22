@@ -1,7 +1,7 @@
 "use strict";
 
 const STATUS = {
-  posted: "Posted", ready: "Awaiting approval", approved: "Approved", planned: "Queued", rendering: "Rendering",
+  posted: "Posted", ready: "Ready", approved: "Scheduled", planned: "Queued", rendering: "Rendering",
   posting: "Sending", failed: "Failed", needs_auth: "Waiting for TikTok", missed: "Missed",
   skipped: "Skipped",
 };
@@ -112,8 +112,8 @@ function renderHeader() {
         <div class="what">${fmtTime(n.scheduled_at)} · ${esc(n.style_name)} · ${esc(n.rule_name)}</div></div></div>`
     : `<div class="next"><div><div class="label">Next post</div><div class="big">—</div></div></div>`;
   const stat = (num, label, cls) => `<div class="card-stat"><div class="n ${cls}">${num || 0}</div><div class="l">${label}</div></div>`;
-  $("#hero").innerHTML = nextHtml + stat(c.posted, "Posted", "s-posted") + stat(c.ready, "To approve", "s-ready")
-    + stat(c.approved, "Approved", "s-approved")
+  $("#hero").innerHTML = nextHtml + stat(c.posted, "Posted", "s-posted")
+    + stat((c.approved || 0) + (c.ready || 0), "Scheduled", "s-approved")
     + stat((c.planned || 0) + (c.rendering || 0), "Queued", "s-planned")
     + stat((c.failed || 0) + (c.missed || 0) + (c.needs_auth || 0), "Issues", "s-failed");
   const banner = $("#banner");
@@ -137,7 +137,7 @@ function openModal(id) {
   } else {
     player.removeAttribute("src"); player.load();
     player.classList.add("hidden"); nop.classList.remove("hidden");
-    nop.textContent = v.status === "rendering" ? "Rendering now…" : "Not rendered yet. It will be ready up to ~30 h before its time slot.";
+    nop.textContent = v.status === "rendering" ? "Rendering now…" : "Not rendered yet. It will be ready well before its time slot.";
   }
   const m = v.meta || {};
   const when = new Date(v.scheduled_at).toLocaleString("en-US", { timeZone: state.tz, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
@@ -145,7 +145,6 @@ function openModal(id) {
   const canRe = !["rendering", "posting", "posted"].includes(v.status);
   const connected = !!state.status?.tiktok_connected;
   const canSend = ["ready", "approved", "needs_auth"].includes(v.status) && v.video_url && connected;
-  const canUnapprove = v.status === "approved" && !inProgress(v) && !state.status?.auto_approve;
   const canRetry = v.status === "failed" && !!v.approved_at && !!v.video_url;
   const needsConnection = !connected && (canRetry || (["ready", "approved", "needs_auth", "failed"].includes(v.status) && v.video_url));
   $("#details").innerHTML = `
@@ -158,7 +157,6 @@ function openModal(id) {
       ${m.key ? `<dt>Key</dt><dd>${esc(m.key)}</dd>` : ""}
       <dt>Seed</dt><dd>${v.seed}</dd>
       ${v.render_seconds ? `<dt>Render</dt><dd>${v.render_seconds}s</dd>` : ""}
-      ${v.approved_at ? `<dt>Approved</dt><dd>${new Date(v.approved_at).toLocaleString("en-US", { timeZone: state.tz })}</dd>` : ""}
       ${v.posted_at ? `<dt>Sent</dt><dd>${new Date(v.posted_at).toLocaleString("en-US", { timeZone: state.tz })}</dd>` : ""}
       <dt>ID</dt><dd>#${v.id}</dd>
     </dl>
@@ -171,53 +169,11 @@ function openModal(id) {
     <div class="actions">
       ${canRetry && connected && !inProgress(v) ? `<button class="primary" data-act="retry">Retry sending</button>` : ""}
       ${canSend && !inProgress(v) ? `<button data-act="send-now">Send to TikTok now</button>` : ""}
-      ${canUnapprove ? `<button data-act="unapprove">Remove approval</button>` : ""}
       ${canRe ? `<button data-act="rerender">Generate another video</button>` : ""}
       ${canSkip ? `<button data-act="skip">Skip this time slot</button>` : ""}
     </div>`;
   const dlg = $("#modal");
   if (!dlg.open) dlg.showModal();
-}
-
-const monthKey = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: state.tz }).slice(0, 7);
-const monthName = (key) => new Date(key + "-15T12:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
-const future = (v) => new Date(v.scheduled_at) > new Date();
-const OPEN = ["planned", "rendering", "ready", "approved", "needs_auth"];
-
-function renderMonth() {
-  const key = $("#month-pick").value;
-  const vids = state.videos.filter((v) => (key === "all" || monthKey(v.scheduled_at) === key) && future(v) && OPEN.includes(v.status));
-  const ready = vids.filter((v) => v.status === "ready" && v.video_url);
-  const approved = vids.filter((v) => v.status === "approved");
-  const pending = vids.filter((v) => v.status === "planned" || v.status === "rendering");
-  $("#month-summary").innerHTML = `<b>${ready.length}</b> to approve · <b>${approved.length}</b> approved`
-    + (pending.length ? ` · <b>${pending.length}</b> still being generated` : "");
-  $("#month-grid").innerHTML = vids.length ? vids.map((v) => card(v, new Date())).join("") : `<p class="sub">Nothing planned for this month yet.</p>`;
-  const btn = $("#month-submit");
-  btn.disabled = !ready.length;
-  btn.textContent = ready.length ? `Approve ${ready.length} video${ready.length > 1 ? "s" : ""}${key === "all" ? "" : " of " + monthName(key)}` : "Nothing to approve";
-}
-
-function openMonth() {
-  const keys = [...new Set(state.videos.filter((v) => future(v) && OPEN.includes(v.status)).map((v) => monthKey(v.scheduled_at)))].sort();
-  $("#month-pick").innerHTML = `<option value="all">All upcoming</option>` + keys.map((k) => `<option value="${k}">${monthName(k)}</option>`).join("");
-  $("#month-error").classList.add("hidden");
-  renderMonth();
-  $("#month-modal").showModal();
-}
-
-async function submitMonth() {
-  const btn = $("#month-submit");
-  btn.disabled = true;
-  btn.innerHTML = `<span class="spinner" aria-hidden="true"></span> Approving…`;
-  const r = await fetch("/api/approve-month", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ month: $("#month-pick").value }) });
-  if (!r.ok) {
-    $("#month-error").textContent = (await r.json()).detail || "Could not approve";
-    $("#month-error").classList.remove("hidden");
-  }
-  await refresh();
-  renderMonth();
 }
 
 async function copyCaption(button) {
@@ -247,10 +203,8 @@ async function refresh() {
     state.status = s;
     state.tz = s.timezone || state.tz;
     renderHeader();
-    $("#month-open").classList.toggle("hidden", !!s.auto_approve);
     renderTimeline();
     if (state.openId && $("#modal").open) openModal(state.openId);
-    if ($("#month-modal").open) renderMonth();
     const open = state.videos.find((x) => x.id === state.openId);
     if ($("#modal").open && inProgress(open) && !state.fastTimer) {
       state.fastTimer = setTimeout(() => { state.fastTimer = null; refresh(); }, 2000);
@@ -263,7 +217,7 @@ async function refresh() {
 
 document.addEventListener("click", (e) => {
   const v = e.target.closest("[data-id]");
-  if (v && (!e.target.closest("dialog") || e.target.closest("#month-grid"))) { openModal(Number(v.dataset.id)); return; }
+  if (v && !e.target.closest("dialog")) { openModal(Number(v.dataset.id)); return; }
   const a = e.target.closest("[data-act]");
   if (a) {
     if (a.dataset.act === "copy-caption") copyCaption(a);
@@ -281,10 +235,6 @@ $("#filters").addEventListener("click", (e) => {
   renderTimeline();
 });
 $("#jump").addEventListener("click", () => document.getElementById("now")?.scrollIntoView({ behavior: "smooth", block: "center" }));
-$("#month-open").addEventListener("click", openMonth);
-$("#month-close").addEventListener("click", () => $("#month-modal").close());
-$("#month-pick").addEventListener("change", renderMonth);
-$("#month-submit").addEventListener("click", submitMonth);
 window.addEventListener("scroll", () => {
   const n = document.getElementById("now");
   if (!n) return;
