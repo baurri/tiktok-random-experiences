@@ -21,7 +21,7 @@ DEFAULTS = {
     "plan_days_ahead": 30,          # bulk approval: the next 30 days are always planned
     "render_hours_ahead": 30 * 24,  # ...and rendered, ready to approve in one click
     "late_post_grace_hours": 3,     # PC was off: still post if this late, else mark missed
-    "duration_range": [62, 90],     # monetizable (> 1 min)
+    "duration_range": [20, 35],     # short loops for reach (Creator Rewards needs > 60 s: [62, 90])
     # how a video reaches TikTok at its time slot:
     #   "private": Direct Post as "Only me" with caption + default settings; the creator
     #              makes it public in the TikTok app (unaudited apps: only works if the account itself is private)

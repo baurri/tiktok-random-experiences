@@ -56,7 +56,8 @@ TEXT = {
 
 def _phases(duration: float, rng: np.random.Generator) -> float:
     """Length of the staring phase: long enough for the effect to build."""
-    return float(np.clip(duration * rng.uniform(0.55, 0.62), 32.0, 52.0))
+    # 32+ s on long videos; on short ones leave >= 8 s for the reveal and the ending
+    return float(np.clip(duration * rng.uniform(0.55, 0.62), min(32.0, duration - 8.0), 52.0))
 
 
 def _font(lang: str, style: Style) -> str:
