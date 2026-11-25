@@ -469,6 +469,8 @@ def _text_centered(ctx: cairo.Context, text: str, cx: float, y: float, size: flo
 HOOK_END = 3.9          # rules with their own on-screen text: hook fades out here
 HOOK_SHRINK = (2.4, 2.8)   # other rules: the big hook shrinks into a top banner that stays
 BANNER_SCALE, BANNER_Y = 0.58, 0.135
+CTA_SECONDS = 2.6          # comment call-to-action card over the last seconds
+CTA_Y = 0.70               # above TikTok's caption/buttons area
 COVER_END = 0.6         # the cover card (climax frame + hook) opens the video...
 COVER_FADE = 0.25       # ...then dissolves into the real start
 COVER_MS = 250          # frame TikTok uses as the thumbnail (inside the cover card)
@@ -553,8 +555,13 @@ def _rounded(ctx, x, y, w, h, r):
 
 
 def draw_overlay(ctx: cairo.Context, tl: Timeline, f: int, style: Style, hook: str,
-                 pulse: float = 0.0, pops: list[tuple[float, float, float]] = ()) -> None:
+                 pulse: float = 0.0, pops: list[tuple[float, float, float]] = (), cta: str = "") -> None:
     t = f / tl.fps
+    left = tl.duration - t
+    if cta and left < CTA_SECONDS:         # pops in, slightly bigger first, then settles
+        u = min(1.0, (CTA_SECONDS - left) / 0.3)
+        draw_hook_card(ctx, cta, style, tl.width, tl.height, u, big=True,
+                       scale=0.72 * (1.0 + 0.15 * (1.0 - u)), y_frac=CTA_Y)
     if "_decor_state" in tl.meta:          # battles/illusions write their own text: get out of the way
         if t < HOOK_END:                   # fully visible from frame 0 (continues the cover card)
             a = 1.0 if t < HOOK_END - 0.5 else max(0.0, (HOOK_END - t) / 0.5)
@@ -620,6 +627,7 @@ class _Painter:
         self.max_jump = 0.15 * w
         self.angles = np.zeros(0)
         self.char_seed = char_seed
+        self.cta = ""                 # end-of-video comment ask (set by render_video)
 
     def paint(self, f: int, hook: str | None) -> np.ndarray:
         tl, style, pal, k = self.tl, self.style, self.pal, self.k
@@ -689,7 +697,7 @@ class _Painter:
             draw_characters(frame_ctx, rows, style, pal, "all", angles, t, self.char_seed)
 
         if hook is not None:
-            draw_overlay(frame_ctx, tl, f, style, hook, pulse, self.pops)
+            draw_overlay(frame_ctx, tl, f, style, hook, pulse, self.pops, cta=self.cta)
         frame_surf.flush()
         frame[..., 3] = 255
         return frame
@@ -720,7 +728,7 @@ def make_cover(tl: Timeline, style: Style, rng: np.random.Generator, bg: np.ndar
 
 def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_path: str,
                  out_path: str, hook: str, crf: int = 23, preset: str = "medium",
-                 progress=None, cover: bool = True) -> dict:
+                 progress=None, cover: bool = True, cta: str = "") -> dict:
     w, h, fps = tl.width, tl.height, tl.fps
     bg = make_background(style, w, h, rng)
     char_seed = int(rng.integers(1 << 30))
@@ -740,6 +748,7 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=err,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     painter = _Painter(tl, style, rng, bg, char_seed)
+    painter.cta = cta
     try:
         for f in range(tl.n_frames):
             t = f / fps
@@ -748,7 +757,7 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
                 u = 1.0 if t < COVER_END else 1.0 - (t - COVER_END) / COVER_FADE
                 cv2.addWeighted(cover_img, u, frame, 1.0 - u, 0, dst=frame)
                 painter.frame_surf.mark_dirty()
-                draw_overlay(painter.frame_ctx, tl, f, style, hook)   # ...one crisp hook card on top
+                draw_overlay(painter.frame_ctx, tl, f, style, hook, cta=cta)   # ...one crisp hook card on top
                 painter.frame_surf.flush()
                 frame[..., 3] = 255
             else:

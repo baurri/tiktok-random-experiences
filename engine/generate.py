@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from .audio import synthesize
-from .hooks import ILLUSION_HOOKS, pick_hook, pick_lang
+from .hooks import ILLUSION_HOOKS, end_cta, pick_hook, pick_lang
 from .mechanics import MECHANICS
 from .mechanics.pacing import accelerate, sim_duration, warmup
 from .render import render_video
@@ -59,7 +59,7 @@ def generate_video(style_key: str, mechanic: str, seed: int, duration: float, ou
     if "_decor_state" in tl.meta:                 # mechanics with on-screen text (battle) speak the same language
         tl.meta["_decor_state"]["lang"] = lang
     cover = render_video(tl, style, np.random.default_rng([seed, 4]), str(audio_path), str(video_path),
-                         hook=hook, preset=preset, progress=progress)
+                         hook=hook, preset=preset, progress=progress, cta=end_cta(mechanic, lang, hook))
     t3 = time.perf_counter()
     audio_path.unlink(missing_ok=True)
 

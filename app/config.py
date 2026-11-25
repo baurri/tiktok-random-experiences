@@ -16,8 +16,15 @@ TOKEN_PATH = DATA / "tiktok_token.json"
 DEFAULTS = {
     "timezone": "America/Sao_Paulo",
     # posting slots (local time): lunch break and evening, when TikTok usage in Brazil peaks
-    "slots": ["11:30", "18:00", "21:00"],   # lunch, after work, prime time (Brazil)
-    "langs": ["pt"],                # hook/caption language(s): one audience per account
+    # TikTok analytics (Nov 2026): viewers most active around midnight, then 8 pm and lunch
+    "slots": ["12:30", "20:00", "23:30"],
+    # hook/caption languages, repeats = weight: Brazil 68% / Bolivia 26% of viewers,
+    # and the top video so far was in Spanish
+    "langs": ["pt", "pt", "pt", "es"],
+    # planner bias: color battles get the most views (viewers pick a side); calm
+    # pattern rules the fewest
+    "weights": {"mechanic": {"race": 3.0, "battle": 2.5, "territory": 2.5, "zone": 2.5, "waves": 2.5,
+                             "multiply": 1.5, "pendulum": 0.5, "arcs": 0.5, "orbits": 0.5}},
     "slot_jitter_min": 12,          # +-minutes, so posts don't look robotic
     "plan_days_ahead": 30,          # bulk approval: the next 30 days are always planned
     "render_hours_ahead": 30 * 24,  # ...and rendered, ready to approve in one click

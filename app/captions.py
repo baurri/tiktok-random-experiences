@@ -38,6 +38,7 @@ QUESTION_CTAS = {        # question hooks: the comment section becomes the guess
            "¿Acertaste a la primera?"],
     "ko": ["예상이 뭐였나요? 👇", "맞혔나요? 👇", "끝나기 전에 예상을 댓글로 👇", "한 번에 맞혔나요?"],
 }
+MAX_TAGS = 5                # TikTok rejects captions with more than 5 hashtags
 TAGS = {
     "pt": ["#curiosidades", "#satisfatorio", "#hipnotico", "#desafio", "#paravoce"],
     "en": ["#challenge", "#satisfying", "#oddlysatisfying", "#hypnotic", "#art"],
@@ -56,4 +57,4 @@ def make_caption(hook: str, style: str, mechanic: str, seed: int, lang: str = "p
         pool = QUESTION_CTAS
     cta = rng.choice(pool[lang])
     end = "" if line[-1:] in "?.!" else "."
-    return f"{line}{end} {cta}\n\n{' '.join(list(dict.fromkeys(tags))[:6])}"
+    return f"{line}{end} {cta}\n\n{' '.join(list(dict.fromkeys(tags))[:MAX_TAGS])}"
