@@ -124,6 +124,15 @@ def notify_posted(cfg: dict, row: dict, result: dict) -> None:
     notify.send(cfg, text)
 
 
+def send_due_notices(cfg: dict, now: datetime) -> None:
+    """Announce posted videos once TikTok has probably delivered them (see notify_after_upload_minutes)."""
+    wait = timedelta(minutes=cfg.get("notify_after_upload_minutes", 0))
+    for row in db.query("SELECT * FROM videos WHERE status = 'posted' AND notified_at IS NULL "
+                        "AND posted_at <= ? ORDER BY posted_at", (db.iso(now - wait),)):
+        db.update(row["id"], notified_at=db.iso(db.now_utc()))     # first: never announce twice
+        notify_posted(cfg, row, row)
+
+
 def render_loop() -> None:
     while not _stop.is_set():
         state["last_render_tick"] = db.iso(db.now_utc())
@@ -150,9 +159,14 @@ def post_loop() -> None:
             cfg = load()
             now = db.now_utc()
             grace = timedelta(hours=cfg["late_post_grace_hours"])
+            # TikTok takes ~30 min to show an inbox draft to the creator: upload that much earlier,
+            # so the draft is there at the time slot
+            lead = timedelta(minutes=cfg.get("upload_lead_minutes", 0))
             due = db.query("SELECT * FROM videos WHERE status IN ('approved', 'needs_auth', 'planned', 'ready') "
-                           "AND scheduled_at <= ? ORDER BY scheduled_at", (db.iso(now),))
+                           "AND scheduled_at <= ? ORDER BY scheduled_at", (db.iso(now + lead),))
             for row in due:
+                if row["status"] in ("ready", "planned") and row["scheduled_at"] > db.iso(now):
+                    continue                    # not rendered/approved yet, but its slot hasn't come: wait
                 if row["status"] == "approved" and row.get("consent_version") != db.CONSENT_VERSION:
                     db.update(row["id"], status="ready", error="please review and approve again with the current flow")
                     row["status"] = "ready"
@@ -175,11 +189,12 @@ def post_loop() -> None:
                 try:
                     result = send(cfg, row)
                     db.update(row["id"], status="posted", posted_at=db.iso(db.now_utc()), **result)
-                    notify_posted(cfg, row, result)
+                    # the Telegram notice goes out later, when the draft has most likely reached the app
                 except Exception as exc:
                     db.update(row["id"], status="failed", error=f"post: {exc}")
                     notify.send(cfg, f"⚠️ Falha ao postar no TikTok\n{_label(row)}\n{str(exc)[:300]}")
                     state["last_error"] = traceback.format_exc()
+            send_due_notices(cfg, now)
         except Exception:
             state["last_error"] = traceback.format_exc()
             log.exception("post loop")

@@ -87,10 +87,13 @@ def init() -> None:
             "is_aigc": "INTEGER",
             "approved_at": "TEXT",
             "consent_version": "TEXT",
+            "notified_at": "TEXT",      # Telegram notice sent (it waits until TikTok shows the draft)
         }
         for name, kind in additions.items():
             if name not in columns:
                 con.execute(f"ALTER TABLE videos ADD COLUMN {name} {kind}")
+                if name == "notified_at":       # everything posted before this column was already announced
+                    con.execute("UPDATE videos SET notified_at = posted_at WHERE posted_at IS NOT NULL")
 
 
 def insert(**fields) -> int:

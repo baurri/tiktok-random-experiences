@@ -44,6 +44,10 @@ DEFAULTS = {
     #   "draft":   sent to the creator's TikTok inbox; caption pasted by hand in the app
     "post_mode": "draft",
     "auto_approve": True,           # every rendered video is posted on time, no approval step
+    # TikTok shows an inbox draft to the creator ~30 min after the upload: upload this much
+    # before the slot, and send the Telegram notice this long after the upload (when it's there)
+    "upload_lead_minutes": 35,
+    "notify_after_upload_minutes": 32,
     # TikTok Content Posting API (fill after creating the developer app)
     "tiktok_username": "quiabomocassim",   # profile link in the Telegram notifications
     "tiktok_client_key": "",
