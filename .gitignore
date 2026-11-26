@@ -4,3 +4,6 @@ __pycache__/
 output/
 data/
 .env
+
+# Raw ChatGPT sprite sheets (27 MB); scripts/build_sprites.py turns them into engine/assets/
+assets/sprites/

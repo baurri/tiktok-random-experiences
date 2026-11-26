@@ -69,6 +69,8 @@ def accelerate(sim: Timeline, duration: float, start: float = 0.0) -> Timeline:
             continue
         out = fa + (fb - fa) * np.float32(w)                       # smooth motion between sim frames
         out[:, COLOR] = fa[:, COLOR] if w < 0.5 else fb[:, COLOR]
+        if out.shape[1] > COLOR + 3:                              # sprite kind / pose: never blended
+            out[:, 6:] = (fa if w < 0.5 else fb)[:, 6:]
         jump = np.abs(fb[:, 0] - fa[:, 0]) + np.abs(fb[:, 1] - fa[:, 1]) > 0.2 * sim.width
         if jump.any():                                              # teleports (laps, respawns): no smear
             out[jump] = (fa if w < 0.5 else fb)[jump]

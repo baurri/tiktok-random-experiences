@@ -25,6 +25,7 @@ import math
 import cairo
 import numpy as np
 
+from .. import gametext
 from ..styles import Style
 from .base import ALPHA, COLOR, FLASH, N_COLS, R, X, Y, Event, Timeline, safe_arena
 from .battle import COLOR_NAMES, WINS, color_bucket
@@ -57,7 +58,7 @@ def draw_legend(ctx, style, lang, names, colors, width, y, kk, alive=None, share
     size = 44 * kk
     ctx.select_font_face(_font(lang, style), cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     ctx.set_font_size(size)
-    widths = [ctx.text_extents(lb).x_advance + 56 * kk for lb in labels]
+    widths = [gametext.width(ctx, lb, size) + 56 * kk for lb in labels]
     gap = 24 * kk
     total = sum(widths) + gap * (len(labels) - 1)
     scale = min(1.0, 0.92 * width / total)
@@ -77,7 +78,8 @@ def draw_legend(ctx, style, lang, names, colors, width, y, kk, alive=None, share
         ctx.fill()
         ctx.move_to(x + 40 * kk * scale, y)
         ctx.set_source_rgba(*text_rgb, a)
-        ctx.show_text(lb)
+        gametext.path(ctx, lb, *ctx.get_current_point(), size)
+        ctx.fill()
         if not on:
             ctx.set_source_rgba(*text_rgb, 0.6)
             ctx.set_line_width(3 * kk)
@@ -109,13 +111,13 @@ def draw_legend(ctx, style, lang, names, colors, width, y, kk, alive=None, share
 
 
 def draw_banner(ctx, style, lang, name, width, y, kk, alpha):
-    from ..render import _text_centered                        # local import: avoids a cycle
+    """Winner banner: game font, lands with a springy bounce (alpha ramps over 0.35 s)."""
     text = WINS[lang].format(c=COLOR_NAMES[name][lang])
-    size = 96 * kk
-    ctx.select_font_face(_font(lang, style), cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    ctx.set_font_size(size)
-    size *= min(1.0, 0.86 * width / max(1.0, ctx.text_extents(text).width))
-    _text_centered(ctx, text, width / 2, y, size, style, alpha)
+    since = alpha * 0.35
+    size = gametext.fit(ctx, text, 104 * kk, 0.86 * width)
+    pop = 1 + 0.35 * math.exp(-since * 9) * math.cos(since * 22)
+    gametext.draw(ctx, text, width / 2, y, size, (1.0, 0.86, 0.22), (0.16, 0.05, 0.18), alpha, scale=pop,
+                  outline_w=0.2, angle=-0.04)
 
 
 def _walls(pos, vel, r, aw, ah):
@@ -181,7 +183,27 @@ def _rows(p, rad, colors, alpha, flash, ax0, ay0):
     return out
 
 
-def _finish(width, height, fps, duration, frames, events, intensity, meta, arena, decor, state):
+def _faces(frames, fps, end_t, win_color):
+    """Slices react to the result: after the whistle the winners smile, the others fume."""
+    from .. import sprites as sp
+    from .base import EXPR, KIND, N_EXT
+    out = []
+    for f, rows in enumerate(frames):
+        ext = np.zeros((len(rows), N_EXT), np.float32)
+        ext[:, :rows.shape[1]] = rows
+        ext[:, KIND] = sp.SLICE
+        ext[:, EXPR] = -1
+        if end_t is not None and f / fps >= end_t and len(rows):
+            mine = np.rint(rows[:, COLOR]) == win_color
+            ext[:, EXPR] = np.where(mine, sp.S_HAPPY, np.where(np.arange(len(rows)) % 2, sp.S_ANGRY, sp.S_SCARED))
+        out.append(ext)
+    return out
+
+
+def _finish(width, height, fps, duration, frames, events, intensity, meta, arena, decor, state,
+            end_t=None, win_color=None):
+    if win_color is not None:
+        frames = _faces(frames, fps, end_t, win_color)
     events.append(Event(duration, "end", 0.5, 0.5, 0.5, 1.0))
     events.sort(key=lambda e: e.t)
     tl = Timeline(width, height, fps, duration, frames, [0] * len(frames), events, intensity,
@@ -253,7 +275,7 @@ def simulate_territory(style: Style, rng, *, width, height, fps, duration) -> Ti
     return _finish(width, height, fps, duration, frames, events, intensity,
                    {"mechanic": "territory", "lanes": nt, "rule": "paint_territory",
                     "teams": [COLOR_NAMES[x]["en"] for x in tname], "winner": COLOR_NAMES[tname[winner]]["en"]},
-                   (ax0, ay0, ax1, ay1), decor, state)
+                   (ax0, ay0, ax1, ay1), decor, state, end_t=end_t, win_color=tcol[winner])
 
 
 # ------------------------------------------------------------------ royale
@@ -484,7 +506,7 @@ def simulate_race(style: Style, rng, *, width, height, fps, duration) -> Timelin
     aw, ah = ax1 - ax0, ay1 - ay0
     tcol, tname = pick_teams(style, rng, options=(3, 4, 4, 5))
     nt = len(tcol)
-    r = 26 * k
+    r = 36 * k                     # big enough to read the faces
     peg_r = 9 * k
     finish = ah - 40 * k
     pegs = []
@@ -552,7 +574,7 @@ def simulate_race(style: Style, rng, *, width, height, fps, duration) -> Timelin
                    {"mechanic": "race", "lanes": nt, "rule": "plinko_laps", "laps": int(laps),
                     "gravity": round(g / k), "teams": [COLOR_NAMES[x]["en"] for x in tname],
                     "winner": COLOR_NAMES[tname[first]]["en"], "end_t": round(first_t, 2)},
-                   (ax0, ay0, ax1, ay1), decor, state)
+                   (ax0, ay0, ax1, ay1), decor, state, end_t=first_t, win_color=tcol[first])
 
 
 # -------------------------------------------------------------------- zone
@@ -625,7 +647,7 @@ def simulate_zone(style: Style, rng, *, width, height, fps, duration) -> Timelin
     return _finish(width, height, fps, duration, frames, events, np.clip(intensity, 0, 1),
                    {"mechanic": "zone", "lanes": nt, "rule": "king_of_the_hill",
                     "teams": [COLOR_NAMES[x]["en"] for x in tname], "winner": COLOR_NAMES[tname[winner]]["en"]},
-                   (ax0, ay0, ax1, ay1), decor, state)
+                   (ax0, ay0, ax1, ay1), decor, state, end_t=end_t, win_color=tcol[winner])
 
 
 # ------------------------------------------------------------------- waves
@@ -720,4 +742,4 @@ def simulate_waves(style: Style, rng, *, width, height, fps, duration) -> Timeli
                    {"mechanic": "waves", "lanes": nt, "rule": "color_waves",
                     "teams": [COLOR_NAMES[x]["en"] for x in tname], "winner": COLOR_NAMES[tname[winner]]["en"],
                     "end_t": round(end_t, 2)},
-                   (ax0, ay0, ax1, ay1), decor, state)
+                   (ax0, ay0, ax1, ay1), decor, state, end_t=end_t, win_color=tcol[winner])

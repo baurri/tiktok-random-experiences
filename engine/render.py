@@ -15,8 +15,8 @@ import cv2
 import numpy as np
 from imageio_ffmpeg import get_ffmpeg_exe
 
-from .mechanics.base import ALPHA, COLOR, FLASH, R, X, Y, Timeline
-from . import characters
+from .mechanics.base import ALPHA, COLOR, EXPR, FLASH, KIND, R, X, Y, Timeline
+from . import characters, gametext, sprites
 from .styles import Style, hex_rgb
 
 TAU = 2 * math.pi
@@ -284,37 +284,115 @@ def draw_streaks(ctx: cairo.Context, rows: np.ndarray, prev: np.ndarray | None,
         ctx.stroke()
 
 
+class Motion:
+    """Per-object squash & stretch, tilt and facing, from frame-to-frame movement
+    (row i is assumed to be the same object from one frame to the next)."""
+
+    def __init__(self):
+        self.vel = np.zeros((0, 2))
+        self.sq = np.zeros(0)
+        self.ax = np.zeros(0, int)
+        self.face = np.ones(0)
+
+    def update(self, rows: np.ndarray, prev: np.ndarray | None, max_jump: float) -> None:
+        n = len(rows)
+        if len(self.vel) < n:
+            extra = n - len(self.vel)
+            self.vel = np.vstack([self.vel, np.zeros((extra, 2))])
+            self.sq = np.concatenate([self.sq, np.zeros(extra)])
+            self.ax = np.concatenate([self.ax, np.zeros(extra, int)])
+            self.face = np.concatenate([self.face, np.ones(extra)])
+        self.sq *= 0.78
+        if prev is None or not len(prev) or not n:
+            return
+        m = min(n, len(prev))
+        v = rows[:m, [X, Y]] - prev[:m, [X, Y]]
+        ok = np.abs(v).sum(1) < max_jump
+        v[~ok] = 0
+        acc = v - self.vel[:m]
+        r = np.maximum(rows[:m, R], 4)
+        imp = np.clip(np.hypot(acc[:, 0], acc[:, 1]) / (r * 0.5), 0, 1) * 0.32
+        hit = ok & (imp > 0.08) & (imp > self.sq[:m])             # a bounce: squash along the impact
+        self.sq[:m] = np.where(hit, imp, self.sq[:m])
+        self.ax[:m] = np.where(hit, (np.abs(acc[:, 1]) > np.abs(acc[:, 0])).astype(int), self.ax[:m])
+        self.vel[:m] = np.where(ok[:, None], self.vel[:m] * 0.4 + v * 0.6, 0)
+        self.face[:m] = np.where(v[:, 0] < -0.8, -1, np.where(v[:, 0] > 0.8, 1, self.face[:m]))
+
+    def scales(self, i: int, r: float, amount: float = 1.0) -> tuple[float, float]:
+        if i >= len(self.vel):
+            return 1.0, 1.0
+        vx, vy = self.vel[i]
+        st = min(0.18, math.hypot(vx, vy) / max(r, 4.0) * 0.12) * amount   # stretch along the motion
+        sx = sy = 1.0
+        if abs(vy) > abs(vx):
+            sy, sx = sy + st, sx - st * 0.6
+        else:
+            sx, sy = sx + st, sy - st * 0.6
+        q = self.sq[i] * amount
+        if self.ax[i] == 1:
+            sy, sx = sy - q, sx + q * 0.8
+        else:
+            sx, sy = sx - q, sy + q * 0.8
+        return sx, sy
+
+
+AUTO_FACES = (sprites.S_NEUTRAL, sprites.S_CONFIDENT, sprites.S_HAPPY, sprites.S_NEUTRAL, sprites.S_CONFIDENT,
+              sprites.S_NEUTRAL, sprites.S_HAPPY)
+
+
 def draw_characters(ctx: cairo.Context, rows: np.ndarray, style: Style,
-                    pal: list[tuple[float, float, float]], part: str, angles: np.ndarray,
+                    pal: list[tuple[float, float, float]], part: str, motion: "Motion",
                     t: float, seed: int, alpha_scale: float = 1.0) -> None:
-    """Okra slices (see engine/characters.py), each with its own shape and slow spin."""
+    """Every object is a sprite (engine/sprites.py): okra slices with faces by default,
+    or the character / pose its row asks for. part "body" = soft colored blob for the glow layer."""
     if len(rows) == 0:
         return
-    outline = style.shape in ("ring", "bubble")
-    light = style.look == "light"
+    ext = rows.shape[1] > EXPR
+    use = sprites.available()
     for i in range(len(rows)):
         x, y, r, c, a, fl = rows[i, X], rows[i, Y], rows[i, R], rows[i, COLOR], rows[i, ALPHA], rows[i, FLASH]
-        characters.draw(ctx, characters.variant_for(i, seed), x, y, r, t, pal[int(c) % len(pal)],
-                        a * alpha_scale, fl, part, outline, light)
-
-
-def update_angles(angles: np.ndarray, rows: np.ndarray, prev: np.ndarray | None,
-                  max_jump: float) -> np.ndarray:
-    """Heading of each object, smoothed, from last frame's displacement."""
-    n = len(rows)
-    if len(angles) < n:                                    # newborns start with a varied heading
-        extra = np.array([(i * 2.399963) % (2 * math.pi) for i in range(len(angles), n)])
-        angles = np.concatenate([angles, extra])
-    if prev is not None and len(prev):
-        m = min(n, len(prev))
-        dx = rows[:m, X] - prev[:m, X]
-        dy = rows[:m, Y] - prev[:m, Y]
-        dist = np.hypot(dx, dy)
-        moving = (dist > 0.6) & (dist < max_jump)
-        target = np.arctan2(dy, dx)
-        diff = (target - angles[:m] + math.pi) % (2 * math.pi) - math.pi
-        angles[:m] = np.where(moving, angles[:m] + diff * 0.35, angles[:m])
-    return angles
+        a *= alpha_scale
+        if r <= 0.3 or a <= 0.01:
+            continue
+        col = pal[int(c) % len(pal)]
+        kind = int(rows[i, KIND]) if ext else sprites.SLICE
+        if part == "body":                                     # glow: slices only (a disc behind a
+            if kind == sprites.SLICE:                          # character reads as a stain)
+                ctx.set_source_rgba(*col, a)
+                ctx.arc(x, y, r * (0.85 + 0.2 * fl), 0, TAU)
+                ctx.fill()
+            continue
+        if not use:
+            characters.draw(ctx, characters.variant_for(i, seed), x, y, r, t, col, a, fl, part, False,
+                            style.look == "light")
+            continue
+        phase = (i * 0.618034 + seed * 0.1) % 1.0
+        expr = int(rows[i, EXPR]) if ext else -1
+        if kind == sprites.SLICE:
+            h = 2.2 * r * (1 + 0.22 * fl)
+            if h < 18:                                         # too small for a face: a clean dot
+                ctx.arc(x, y, max(1.5, r * 1.05), 0, TAU)
+                ctx.set_source_rgba(*col, a)
+                ctx.fill_preserve()
+                ctx.set_source_rgba(0, 0, 0, 0.55 * a)
+                ctx.set_line_width(max(1.0, r * 0.25))
+                ctx.stroke()
+                continue
+            if expr < 0:                                       # automatic face
+                expr = AUTO_FACES[(i * 7 + seed) % len(AUTO_FACES)]
+                if fl > 0.45:
+                    expr = sprites.S_SCARED
+                if a < 0.85:
+                    expr = sprites.S_KO
+            sx, sy = motion.scales(i, r)
+            vx = motion.vel[i, 0] if i < len(motion.vel) else 0.0
+            ang = max(-0.4, min(0.4, vx * 0.025)) + sprites.wobble(t, phase)
+            sprites.draw(ctx, kind, expr, x, y, h, rgb=col, alpha=a, angle=ang, sx=sx, sy=sy, flash=fl * 0.8)
+        else:
+            sx, sy = motion.scales(i, r, 0.5)
+            flip = kind == sprites.HERO and i < len(motion.face) and motion.face[i] < 0
+            sprites.draw(ctx, kind, max(0, expr), x, y, 2 * r, rgb=col, alpha=a,
+                         angle=sprites.wobble(t, phase, 0.05), sx=sx, sy=sy, flash=fl, t=t, phase=phase, flip=flip)
 
 
 def draw_objects(ctx: cairo.Context, rows: np.ndarray, style: Style,
@@ -449,21 +527,9 @@ def _font_for(text: str, style: Style) -> str:
 
 def _text_centered(ctx: cairo.Context, text: str, cx: float, y: float, size: float,
                    style: Style, alpha: float, bold: bool = True) -> None:
-    ctx.select_font_face(_font_for(text, style), cairo.FONT_SLANT_NORMAL,
-                         cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
-    ctx.set_font_size(size)
-    ext = ctx.text_extents(text)
-    x = cx - ext.width / 2 - ext.x_bearing
-    ctx.move_to(x, y)
-    ctx.text_path(text)
-    sr, sg, sb = style.rgb("text_shadow")
-    ctx.set_source_rgba(sr, sg, sb, alpha * 0.9)
-    ctx.set_line_width(size * 0.14)
-    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
-    ctx.stroke_preserve()
-    tr, tg, tb = style.rgb("text_color")
-    ctx.set_source_rgba(tr, tg, tb, alpha)
-    ctx.fill()
+    """Outlined game-font label; `y` is the baseline (kept from the toy-font version)."""
+    _, _, cap = gametext.metrics(size)
+    gametext.draw(ctx, text, cx, y - cap / 2, size, style.rgb("text_color"), style.rgb("text_shadow"), alpha)
 
 
 HOOK_END = 3.9          # rules with their own on-screen text: hook fades out here
@@ -497,51 +563,54 @@ def _lum(c) -> float:
 
 def draw_hook_card(ctx: cairo.Context, hook: str, style: Style, w: int, h: int, alpha: float,
                    big: bool = False, scale: float = 1.0, y_frac: float = 0.33) -> None:
-    """The hook as bold caption 'stickers': one rounded box per line in the style's
-    accent color, high-contrast text. Readable on any frame and in the profile grid."""
+    """The hook as bold caption 'stickers' in the game font: one rounded box per line in
+    the style's accent color, with a darker rim and a glossy top, high-contrast text."""
     if alpha <= 0:
         return
     k = w / 1080
     lines = _wrap(hook, style)
-    font = _font_for(hook, style)
-    size = (104 if big else 92) * k
-    ctx.select_font_face(font, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    ctx.set_font_size(size)
-    widest = max(ctx.text_extents(line).x_advance for line in lines)
+    size = (104 if big else 94) * k
+    widest = max(gametext.width(ctx, line, size) for line in lines)
     size *= min(1.0, 0.80 * w / max(1.0, widest)) * scale
-    ctx.set_font_size(size)
     box = style.rgb("accent")
     if _lum(box) > 0.55:
         ink = tuple(v * 0.18 for v in style.rgb("bg_top"))
     else:
         ink = (1.0, 1.0, 1.0)
-    pad_x, pad_y = size * 0.38, size * 0.20
-    line_h = size * 1.32
-    fe = ctx.font_extents()
-    asc, desc = fe[0], fe[1]
+    asc, desc, cap = gametext.metrics(size)
+    pad_x, pad_y = size * 0.36, size * 0.24
+    line_h = size * 1.30
     top = h * y_frac - len(lines) * line_h / 2
     for i, line in enumerate(lines):
-        ext = ctx.text_extents(line)
-        tw = ext.x_advance
+        tw = gametext.width(ctx, line, size)
         bx = (w - tw) / 2 - pad_x
         by = top + i * line_h
-        bw, bh = tw + 2 * pad_x, asc * 0.92 + desc + 2 * pad_y
-        rad = bh * 0.28
+        bw, bh = tw + 2 * pad_x, cap + 2 * pad_y + size * 0.12
+        rad = bh * 0.32
         tilt = (-0.018 if i % 2 == 0 else 0.014) if big else 0.0
         ctx.save()
         ctx.translate(w / 2, by + bh / 2)
         ctx.rotate(tilt)
         ctx.translate(-w / 2, -(by + bh / 2))
-        ctx.new_sub_path()                                   # drop shadow
-        _rounded(ctx, bx + 6 * k, by + 9 * k, bw, bh, rad)
-        ctx.set_source_rgba(0, 0, 0, 0.28 * alpha)
+        _rounded(ctx, bx + 5 * k, by + 10 * k, bw, bh, rad)          # drop shadow
+        ctx.set_source_rgba(0, 0, 0, 0.32 * alpha)
         ctx.fill()
-        _rounded(ctx, bx, by, bw, bh, rad)
-        ctx.set_source_rgba(*box, 0.97 * alpha)
+        _rounded(ctx, bx, by, bw, bh, rad)                             # the sticker, lit from the top
+        g = cairo.LinearGradient(0, by, 0, by + bh)
+        g.add_color_stop_rgba(0, *[v + (1 - v) * 0.22 for v in box], 0.98 * alpha)
+        g.add_color_stop_rgba(1, *[v * 0.82 for v in box], 0.98 * alpha)
+        ctx.set_source(g)
+        ctx.fill_preserve()
+        ctx.set_source_rgba(*[v * 0.55 for v in box], 0.9 * alpha)  # darker rim
+        ctx.set_line_width(4 * k)
+        ctx.stroke()
+        _rounded(ctx, bx + bh * 0.18, by + bh * 0.1, bw - bh * 0.36, bh * 0.3, bh * 0.15)   # gloss
+        ctx.set_source_rgba(1, 1, 1, 0.16 * alpha)
         ctx.fill()
-        ctx.move_to((w - tw) / 2, by + pad_y + asc * 0.92)
+        ctx.new_path()
+        gametext.path(ctx, line, (w - tw) / 2, by + bh / 2 + cap / 2, size)
         ctx.set_source_rgba(*ink, alpha)
-        ctx.show_text(line)
+        ctx.fill()
         ctx.restore()
 
 
@@ -591,6 +660,93 @@ def cover_frame_index(tl: Timeline) -> int:
 
 
 # --------------------------------------------------------------- pipeline
+class Juice:
+    """Game feel driven by the sound events: confetti bursts and a "puf" where something
+    pops, a comic impact star and screen shake on big moments."""
+
+    def __init__(self, tl: Timeline, pal, rng: np.random.Generator, k: float):
+        ax0, ay0, ax1, ay1 = tl.arena or (0, 0, tl.width, tl.height)
+        strong = 0.6 if tl.meta.get("juice") else 1.15          # arcade formats shake on every big hit
+        self.k = k
+        self.pal = pal
+        self.rng = rng
+        self.events = []
+        last = -1.0
+        for e in tl.events:
+            big = e.kind == "implode" or (e.kind in ("pop", "spawn") and e.strength >= strong)
+            if e.kind == "pop" or big:
+                if e.kind == "pop" and not big and e.t - last < 0.06:
+                    continue
+                self.events.append((e.t, ax0 + e.x * (ax1 - ax0), ay0 + e.y * (ay1 - ay0), e.kind, e.strength, big))
+                last = e.t
+        self.i = 0
+        self.parts = np.zeros((0, 8))       # x, y, vx, vy, born, life, color index, spin
+        self.puffs: list[tuple[float, float, float, float]] = []    # t, x, y, size
+        self.impacts: list[tuple[float, float, float, float]] = []
+        self.shake_t, self.shake_a = -10.0, 0.0
+        self.phase = float(rng.uniform(0, 100))
+
+    def advance(self, t: float) -> None:
+        k = self.k
+        while self.i < len(self.events) and self.events[self.i][0] <= t:
+            et, x, y, kind, strength, big = self.events[self.i]
+            self.i += 1
+            if kind == "pop":
+                n = int(8 + 6 * min(2.0, strength))
+                ang = self.rng.uniform(0, TAU, n)
+                sp = self.rng.uniform(260, 720, n) * k * (0.8 + 0.3 * min(2.0, strength))
+                new = np.column_stack([np.full(n, x), np.full(n, y), np.cos(ang) * sp, np.sin(ang) * sp - 220 * k,
+                                       np.full(n, et), self.rng.uniform(0.4, 0.75, n),
+                                       self.rng.integers(0, len(self.pal), n), self.rng.uniform(-9, 9, n)])
+                self.parts = np.vstack([self.parts, new])[-400:]
+                self.puffs.append((et, x, y, (70 + 40 * min(2.0, strength)) * k))
+            if big:
+                a = (16 if kind == "implode" else 7 + 7 * min(1.5, strength)) * k
+                if a >= self.shake_a * math.exp(-(t - self.shake_t) * 14):
+                    self.shake_t, self.shake_a = et, a
+                if kind != "implode":
+                    self.impacts.append((et, x, y, (150 + 60 * min(1.5, strength)) * k))
+        self.puffs = [p for p in self.puffs if t - p[0] < 0.4][-12:]
+        self.impacts = [p for p in self.impacts if t - p[0] < 0.25][-4:]
+        if len(self.parts):
+            self.parts = self.parts[t - self.parts[:, 4] < self.parts[:, 5]]
+
+    def draw(self, ctx: cairo.Context, t: float) -> None:
+        k = self.k
+        for (pt, x, y, size) in self.impacts:                    # comic impact star, quick
+            u = (t - pt) / 0.25
+            sprites.draw(ctx, sprites.PROP, sprites.P_IMPACT, x, y, size * (0.6 + 0.6 * u), alpha=1 - u,
+                         angle=pt * 7)
+        for (pt, x, y, size) in self.puffs:                      # "puf" cloud where it popped
+            u = (t - pt) / 0.4
+            sprites.draw(ctx, sprites.PROP, sprites.P_PUFF, x, y, size * (0.5 + 0.7 * u), alpha=0.85 * (1 - u) ** 1.5)
+        if len(self.parts):
+            dt = t - self.parts[:, 4]
+            xs = self.parts[:, 0] + self.parts[:, 2] * dt
+            ys = self.parts[:, 1] + self.parts[:, 3] * dt + 0.5 * 1500 * k * dt ** 2
+            for j in range(len(self.parts)):
+                life = 1 - dt[j] / self.parts[j, 5]
+                cr, cg, cb = self.pal[int(self.parts[j, 6]) % len(self.pal)]
+                ctx.save()
+                ctx.translate(xs[j], ys[j])
+                ctx.rotate(self.parts[j, 7] * dt[j])
+                sz = 9 * k * (0.6 + 0.4 * life)
+                ctx.rectangle(-sz, -sz * 0.55, 2 * sz, 1.1 * sz)    # confetti
+                ctx.set_source_rgba(cr, cg, cb, min(1.0, life * 1.6))
+                ctx.fill_preserve()
+                ctx.set_source_rgba(0, 0, 0, 0.35 * life)
+                ctx.set_line_width(1.5 * k)
+                ctx.stroke()
+                ctx.restore()
+
+    def shake(self, t: float) -> tuple[float, float]:
+        a = self.shake_a * math.exp(-(t - self.shake_t) * 14)
+        if a < 0.6:
+            return 0.0, 0.0
+        q = (t + self.phase) * 70
+        return a * math.sin(q), a * math.cos(q * 1.3)
+
+
 class _Painter:
     """Renders frame f of a timeline (stateful: trails, glow, ripples, angles)."""
 
@@ -625,7 +781,8 @@ class _Painter:
         self.small = (w // 4, h // 4)
         self.k = w / 1080
         self.max_jump = 0.15 * w
-        self.angles = np.zeros(0)
+        self.motion = Motion()
+        self.juice = Juice(tl, self.pal, np.random.default_rng(char_seed), self.k)
         self.char_seed = char_seed
         self.cta = ""                 # end-of-video comment ask (set by render_video)
 
@@ -642,9 +799,10 @@ class _Painter:
         self.ripples = [r for r in self.ripples if t - r[0] <= 0.7]
         rows = tl.frames[f]
         prev = tl.frames[f - 1] if f > 0 else None
+        self.juice.advance(t)
         inten = float(tl.intensity[f])
-        self.angles = update_angles(self.angles, rows, prev, self.max_jump)
-        angles = self.angles
+        self.motion.update(rows, prev, self.max_jump)
+        angles = self.motion
         portals = tl.portals[f] if tl.portals else []
         if tl.counts[f] != self.last_count:
             self.last_count, self.last_change = tl.counts[f], t
@@ -682,6 +840,7 @@ class _Painter:
             if tl.decor:
                 tl.decor(frame_ctx, f, t, False, k)
             draw_characters(frame_ctx, rows, style, pal, "all", angles, t, self.char_seed)
+            self.juice.draw(frame_ctx, t)
             if tl.hud:
                 tl.hud(frame_ctx, f, t, not self.dark, k)
         else:
@@ -697,9 +856,16 @@ class _Painter:
             if tl.trail_decor:
                 tl.trail_decor(frame_ctx, f, t, True, k)
             draw_characters(frame_ctx, rows, style, pal, "all", angles, t, self.char_seed)
+            self.juice.draw(frame_ctx, t)
             if tl.hud:
                 tl.hud(frame_ctx, f, t, not self.dark, k)
 
+        dx, dy = self.juice.shake(t)
+        if dx or dy:
+            frame_surf.flush()
+            m = np.float32([[1, 0, dx], [0, 1, dy]])
+            np.copyto(frame, cv2.warpAffine(frame, m, (self.w, self.h), borderMode=cv2.BORDER_REPLICATE))
+            frame_surf.mark_dirty()
         if hook is not None:
             draw_overlay(frame_ctx, tl, f, style, hook, pulse, self.pops, cta=self.cta)
         frame_surf.flush()
@@ -735,6 +901,9 @@ def render_video(tl: Timeline, style: Style, rng: np.random.Generator, audio_pat
                  progress=None, cover: bool = True, cta: str = "") -> dict:
     w, h, fps = tl.width, tl.height, tl.fps
     bg = make_background(style, w, h, rng)
+    brand = sprites.background(tl.meta["brand_bg"], w, h) if tl.meta.get("brand_bg") else None
+    if brand is not None:                         # arcade formats: logo-style backdrop
+        bg = brand
     char_seed = int(rng.integers(1 << 30))
     cover_img = None
     if cover:

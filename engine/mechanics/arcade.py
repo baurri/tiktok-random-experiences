@@ -24,8 +24,9 @@ import math
 import cairo
 import numpy as np
 
+from .. import gametext, sprites as sp
 from ..styles import Style
-from .base import ALPHA, COLOR, FLASH, N_COLS, R, X, Y, Event, Timeline, safe_arena
+from .base import ALPHA, COLOR, EXPR, FLASH, KIND, N_EXT, R, X, Y, Event, Timeline, safe_arena
 from .battles import pick_teams
 
 TAU = 2 * math.pi
@@ -35,6 +36,9 @@ EXTRA = int(HOLD * 2.4 / STEP)   # steps simulated after the outcome (covers the
 MIN_SPEED, MAX_SPEED = 0.6, 2.0  # how much the fitted playback may stretch the story
 GOOD = (0.25, 0.80, 0.42)
 BAD = (0.93, 0.28, 0.30)
+INK = (0.13, 0.06, 0.17)          # outline of every game label
+WHITE = (1.0, 1.0, 1.0)
+GOLD = (1.0, 0.86, 0.22)
 
 TEXT = {
     "win": {"pt": "VENCEU!", "en": "VICTORY!", "es": "¡GANÓ!", "ko": "승리!"},
@@ -73,42 +77,59 @@ class Run:
 
 
 def _pack(parts, ox, oy) -> np.ndarray:
-    """parts: (xs, ys, radii, colors, alphas, flashes), scalars broadcast."""
+    """parts: (xs, ys, radii, colors, alphas, flashes[, kind[, expr]]), scalars broadcast.
+    kind/expr pick the sprite (engine/sprites.py); expr -1 = automatic face."""
     out = []
-    for xs, ys, rs, cs, al, fl in parts:
+    for part in parts:
+        xs, ys, rs, cs, al, fl = part[:6]
+        kind = part[6] if len(part) > 6 else sp.SLICE
+        expr = part[7] if len(part) > 7 else -1
         xs = np.atleast_1d(np.asarray(xs, np.float32))
         m = len(xs)
         if m == 0:
             continue
-        a = np.zeros((m, N_COLS), np.float32)
+        a = np.zeros((m, N_EXT), np.float32)
         a[:, X] = xs + ox
         a[:, Y] = np.broadcast_to(np.asarray(ys, np.float32), (m,)) + oy
         a[:, R] = np.broadcast_to(np.asarray(rs, np.float32), (m,))
         a[:, COLOR] = np.broadcast_to(np.asarray(cs, np.float32), (m,))
         a[:, ALPHA] = np.clip(np.broadcast_to(np.asarray(al, np.float32), (m,)), 0, 1)
         a[:, FLASH] = np.broadcast_to(np.asarray(fl, np.float32), (m,))
+        a[:, KIND] = np.broadcast_to(np.asarray(kind, np.float32), (m,))
+        a[:, EXPR] = np.broadcast_to(np.asarray(expr, np.float32), (m,))
         out.append(a)
-    return np.concatenate(out) if out else np.zeros((0, N_COLS), np.float32)
+    return np.concatenate(out) if out else np.zeros((0, N_EXT), np.float32)
 
 
-def _label(ctx, text, x, y, size, style, alpha=1.0):
-    """Bold outlined text centred on (x, y)."""
-    from ..render import _text_centered                        # local import: avoids a cycle
+def _label(ctx, text, x, y, size, style=None, alpha=1.0, scale=1.0, fill=WHITE, angle=0.0):
+    """Mobile-game number/label centred on (x, y): white, thick dark outline, shadow."""
     if alpha > 0.01 and size > 4:
-        _text_centered(ctx, str(text), x, y + size * 0.36, size, style, min(1.0, alpha))
+        gametext.draw(ctx, str(text), x, y, size, fill, INK, min(1.0, alpha), scale=scale, angle=angle)
+
+
+class Bouncer:
+    """Numbers that pop when they change: scale(key, value, t) -> 1.0 .. 1.35."""
+
+    def __init__(self):
+        self.seen: dict = {}
+
+    def __call__(self, key, value, t) -> float:
+        v0, t0 = self.seen.get(key, (value, -10.0))
+        if value != v0:
+            t0 = t
+        self.seen[key] = (value, t0)
+        dt = t - t0
+        return 1.0 + (0.35 * math.exp(-dt * 9) if dt >= 0 else 0.0)
 
 
 def _banner(ctx, style, text, width, y, kk, since):
-    """Result banner: pops in a bit bigger, then settles."""
-    from ..render import _font_for
+    """Result banner: lands with a springy bounce, gold game font."""
     if since < 0:
         return
     u = min(1.0, since / 0.3)
-    size = 112 * kk
-    ctx.select_font_face(_font_for(text, style), cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    ctx.set_font_size(size)
-    size *= min(1.0, 0.88 * width / max(1.0, ctx.text_extents(text).width))
-    _label(ctx, text, width / 2, y, size * (1 + 0.25 * (1 - u)), style, u)
+    size = gametext.fit(ctx, text, 120 * kk, 0.88 * width)
+    pop = 1 + 0.35 * math.exp(-since * 9) * math.cos(since * 22)
+    gametext.draw(ctx, text, width / 2, y, size, GOLD, INK, u, scale=pop, outline_w=0.2, angle=-0.04)
 
 
 def _rounded(ctx, x, y, w, h, r):
@@ -119,6 +140,79 @@ def _rounded(ctx, x, y, w, h, r):
     ctx.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
     ctx.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
     ctx.close_path()
+
+
+def _shade(c, k):
+    return tuple(max(0.0, min(1.0, v * k)) for v in c)
+
+
+def _lift(c, k):
+    return tuple(v + (1 - v) * k for v in c)
+
+
+def _panel(ctx, x, y, w, h, r, color, alpha=1.0, kk=1.0, gloss=True, depth=8.0):
+    """Mobile-game button/block: drop shadow, darker base for depth, top-lit body, dark rim,
+    glossy highlight."""
+    if alpha <= 0.01:
+        return
+    d = depth * kk
+    _rounded(ctx, x + 3 * kk, y + d + 4 * kk, w, h, r)               # soft shadow
+    ctx.set_source_rgba(0, 0, 0, 0.30 * alpha)
+    ctx.fill()
+    _rounded(ctx, x, y + d, w, h, r)                                 # side (depth)
+    ctx.set_source_rgba(*_shade(color, 0.55), alpha)
+    ctx.fill()
+    _rounded(ctx, x, y, w, h, r)                                     # face
+    g = cairo.LinearGradient(0, y, 0, y + h)
+    g.add_color_stop_rgba(0, *_lift(color, 0.25), alpha)
+    g.add_color_stop_rgba(1, *_shade(color, 0.85), alpha)
+    ctx.set_source(g)
+    ctx.fill_preserve()
+    ctx.set_source_rgba(*INK, 0.85 * alpha)
+    ctx.set_line_width(4 * kk)
+    ctx.stroke()
+    if gloss:
+        _rounded(ctx, x + r * 0.5, y + h * 0.1, w - r, h * 0.28, h * 0.14)
+        ctx.set_source_rgba(1, 1, 1, 0.28 * alpha)
+        ctx.fill()
+
+
+def _glass(ctx, path_fn, kk, alpha=1.0, tint=(1, 1, 1)):
+    """Glass container outline (jar, cup, tube): faint fill, dark rim, white rim light, shine."""
+    path_fn()
+    ctx.set_source_rgba(*tint, 0.07 * alpha)
+    ctx.fill_preserve()
+    ctx.set_source_rgba(*INK, 0.8 * alpha)
+    ctx.set_line_width(9 * kk)
+    ctx.stroke_preserve()
+    ctx.set_source_rgba(1, 1, 1, 0.55 * alpha)
+    ctx.set_line_width(3.5 * kk)
+    ctx.stroke()
+
+
+def _presenter(ctx, t, over_t, mode, ox, oy, aw, ah, kk, think_from=None):
+    """The Quiabo Mocassim reacts to the result in the corner: jumps in at the outcome.
+    mode: "win" | "lose" | "show" (neutral result, he points at it)."""
+    pose = None
+    if think_from is not None and think_from <= t < over_t:
+        pose, since = sp.H_THINK, t - think_from
+    elif t >= over_t:
+        pose = {"win": sp.H_VICTORY, "lose": sp.H_SAD, "show": sp.H_POINT}[mode]
+        since = t - over_t
+    if pose is None:
+        return
+    u = min(1.0, since / 0.35)
+    hop = (1 - u) * 260 * kk + abs(math.sin(since * 7)) * (14 * kk if mode == "win" else 0)
+    h = 330 * kk
+    sp.draw(ctx, sp.HERO, pose, ox + aw * 0.13, oy + ah * 0.74 + hop, h * (0.85 + 0.15 * u),
+            anchor="bottom", angle=0.06 * math.sin(since * 5) if mode == "win" else 0.0)
+
+
+def _brand_background(style, salt: int):
+    """Arcade formats on dark styles play over one of the logo-style backgrounds."""
+    if style.look != "dark" or not sp.available():
+        return None
+    return sp.BACKGROUNDS[salt % len(sp.BACKGROUNDS)]
 
 
 def _timeline(mech, style, width, height, fps, duration, run, rows_of, decor, hud, meta, lanes):
@@ -146,7 +240,8 @@ def _timeline(mech, style, width, height, fps, duration, run, rows_of, decor, hu
 
     tl = Timeline(width, height, fps, duration, frames, [0] * n, events, intensity,
                   meta={**meta, "mechanic": mech, "lanes": lanes, "pop_label": "", "win": bool(run.win),
-                        "fit_speed": round(speed, 2)},
+                        "fit_speed": round(speed, 2), "juice": True,
+                        "brand_bg": _brand_background(style, run.end + len(run.events)) or ""},
                   arena=(ax0, ay0, ax1, ay1), decor=dec, hud=hd)
     tl.meta["_decor_state"] = state
     return tl
@@ -202,22 +297,18 @@ def _draw_gates(ctx, gates, ox, oy, aw, pass_y, style, kk):
             continue
         for side, op in enumerate(ops):
             col = GOOD if op[0] in "+x" else BAD
-            x0 = ox + side * aw / 2 + 10 * kk
-            w, h = aw / 2 - 20 * kk, 90 * kk
-            _rounded(ctx, x0, oy + y - h / 2, w, h, 18 * kk)
-            ctx.set_source_rgba(*col, 0.32 * fade)
-            ctx.fill_preserve()
-            ctx.set_source_rgba(*col, 0.9 * fade)
-            ctx.set_line_width(5 * kk)
-            ctx.stroke()
-            _label(ctx, _oplabel(op), x0 + w / 2, oy + y, 64 * kk, style, fade)
+            x0 = ox + side * aw / 2 + 12 * kk
+            w, h = aw / 2 - 24 * kk, 96 * kk
+            _panel(ctx, x0, oy + y - h / 2, w, h, 24 * kk, col, 0.92 * fade, kk)
+            _label(ctx, _oplabel(op), x0 + w / 2, oy + y, 68 * kk, style, fade)
 
 
 def _popups(ctx, pops, t, ox, oy, style, kk):
     for (pt, px, py, text, good) in pops:
         age = t - pt
         if 0 <= age < 0.9:
-            _label(ctx, text, ox + px, oy + py - 90 * kk * age, 70 * kk, style, 1 - age / 0.9)
+            _label(ctx, text, ox + px, oy + py - 90 * kk * age, 76 * kk, style, 1 - age / 0.9,
+                   scale=1 + 0.4 * math.exp(-age * 10), fill=GOOD if good else BAD)
 
 
 # -------------------------------------------------------------------- horde
@@ -384,57 +475,89 @@ def simulate_horde(style: Style, rng, *, width, height, fps, duration) -> Timeli
     run = _play_horde(seed, k, aw, ah, waves, hp)
     ys, rb, t_boss = run.info["ys"], run.info["rb"], run.info["t_boss"]
     over_t = run.end * STEP
-    sq_dx = np.array([d[0] for d in SQUAD]) * k
-    sq_dy = np.array([d[1] for d in SQUAD]) * k
-    sq_r = np.array([34] + [24] * (len(SQUAD) - 1)) * k
+    sq_dx = np.array([d[0] for d in SQUAD]) * k * 1.15
+    sq_dy = np.array([d[1] for d in SQUAD]) * k + 18 * k
+    hero_r = 70 * k                                    # the Quiabo Mocassim leads the squad
+    mini_r = 34 * k
+    bump = Bouncer()
 
     def rows_of(s):
         t, sx, guns, E, B, P, gates, boss, pops, leak_t, dead_t = s
-        sa = (np.arange(len(SQUAD)) < guns).astype(float)
-        if t >= dead_t:
-            sa *= max(0.0, 1 - (t - dead_t) / 0.3)
-        parts = [(sx + sq_dx, ys + sq_dy, sq_r, c_sq, sa, 0.0)]
+        over = t >= over_t
+        n_mini = len(SQUAD) - 1
+        ma = (np.arange(1, len(SQUAD)) < guns).astype(float)
+        mpose = sp.M_BACK
+        if over:
+            mpose = sp.M_CHEER if run.win else sp.M_FALL
+            if not run.win:
+                ma *= max(0.0, 1 - (t - dead_t) / 0.6)
+        parts = [(sx + sq_dx[1:], ys + sq_dy[1:], mini_r, c_sq, ma, 0.0, sp.MINI, mpose)]
         if boss is None:
-            parts.append(([aw / 2], -3 * rb, rb, c_boss, 0.0, 0.0))
+            parts.append(([aw / 2], -3 * rb, rb * 1.1, c_boss, 0.0, 0.0, sp.BOSS, sp.B_IDLE))
         else:
-            by, _, popt, hitt = boss
-            since = max(0.0, t - popt)
-            parts.append(([aw / 2], by, rb * (1 + min(1.0, since / 0.3)), c_boss, max(0.0, 1 - since / 0.3),
-                          0.6 * math.exp(-(t - hitt) * 10)))
-        since = np.clip((t - E[:, 4]) / 0.25, 0, 1)
-        parts.append((E[:, 0], E[:, 1], E[:, 3] * (1 + 1.2 * since), c_en, 1 - since,
-                      0.7 * np.exp(-np.clip(t - E[:, 5], 0, 9) * 14)))
-        parts.append((P[:, 0], P[:, 1], 12 * k, c_boss, np.clip(1 - (t - P[:, 2]) / 1.4, 0, 1), 0.0))
+            by, left, popt, hitt = boss
+            hurt = t - hitt < 0.12 and int(t * 20) % 2 == 0
+            pose = sp.B_ROAR if t > t_boss + H_BOSS * 0.35 else sp.B_IDLE
+            if hurt:
+                pose = sp.B_HURT
+            if t >= popt:
+                pose = sp.B_DEFEATED
+            fade = max(0.0, 1 - (t - popt - 1.2) / 0.6) if t >= popt else 1.0
+            parts.append(([aw / 2], by, rb * 1.1, c_boss, fade, 0.5 * math.exp(-(t - hitt) * 10), sp.BOSS, pose))
+        dying = t - E[:, 4]
+        since = np.clip(dying / 0.35, 0, 1)
+        hit = np.clip(t - E[:, 5], 0, 9) < 0.12
+        pose = np.where(dying >= 0, sp.X_KO, np.where(hit, sp.X_HIT, sp.X_WALK))
+        parts.append((E[:, 0], E[:, 1], E[:, 3] * 1.15, c_en, 1 - since,
+                      0.6 * np.exp(-np.clip(t - E[:, 5], 0, 9) * 14), sp.MAXIXE, pose))
+        hpose = sp.H_SHOOT
+        if over:
+            hpose = sp.H_VICTORY if run.win else sp.H_HIT
+        parts.append(([sx], ys + 4 * k, hero_r, c_sq, 1.0, 0.0, sp.HERO, hpose))
+        parts.append((P[:, 0], P[:, 1], 16 * k, c_boss, np.clip(1 - (t - P[:, 2]) / 1.4, 0, 1), 0.0,
+                      sp.SLICE, sp.S_KO))
         parts.append((B[:, 0], B[:, 1], 8 * k, c_sq, 1.0, 0.0))
         return _pack(parts, ox, oy)
 
     def decor(ctx, s, lang, light, kk):
         t, sx, guns, E, B, P, gates, boss, pops, leak_t, dead_t = s
         _draw_gates(ctx, gates, ox, oy, aw, ys, style, kk)
-        a = 0.3 + 0.6 * math.exp(-(t - leak_t) * 4)          # the line the horde must not cross
+        a = 0.35 + 0.6 * math.exp(-(t - leak_t) * 4)          # the line the horde must not cross
         ctx.set_source_rgba(*BAD, a)
-        ctx.set_line_width(5 * kk)
-        ctx.set_dash([16 * kk, 12 * kk])
-        ctx.move_to(ox, oy + ys + 40 * kk)
-        ctx.line_to(ox + aw, oy + ys + 40 * kk)
+        ctx.set_line_width(7 * kk)
+        ctx.set_dash([20 * kk, 14 * kk])
+        ctx.move_to(ox, oy + ys + 60 * kk)
+        ctx.line_to(ox + aw, oy + ys + 60 * kk)
         ctx.stroke()
         ctx.set_dash([])
 
     def hud(ctx, s, lang, light, kk):
         t, sx, guns, E, B, P, gates, boss, pops, leak_t, dead_t = s
-        for x, y, hp, r, popt, _ in E:
+        for x, y, hp_, r, popt, _ in E:
             if math.isinf(popt) and y > -r:
-                _label(ctx, int(math.ceil(hp)), ox + x, oy + y, r * 1.05, style)
+                _label(ctx, int(math.ceil(hp_)), ox + x, oy + y + r * 0.45, r * 0.9, style)
         if boss is not None:
             by, left, popt, _ = boss
-            if t - popt < 0.2:
-                _label(ctx, max(0, int(math.ceil(left))), ox + aw / 2, oy + by, rb * 0.55, style)
+            if t - popt < 0.25:                                # boss HP bar + number above the crown
+                bw, bh = 300 * kk, 30 * kk
+                bx, byy = ox + aw / 2 - bw / 2, oy + by - rb * 1.25 - 40 * kk
+                frac = max(0.0, min(1.0, left / max(1, hp)))
+                _rounded(ctx, bx, byy, bw, bh, bh / 2)
+                ctx.set_source_rgba(0.1, 0.05, 0.12, 0.85)
+                ctx.fill()
+                if frac > 0:
+                    _rounded(ctx, bx + 4 * kk, byy + 4 * kk, (bw - 8 * kk) * frac, bh - 8 * kk, (bh - 8 * kk) / 2)
+                    ctx.set_source_rgb(*BAD)
+                    ctx.fill()
+                _label(ctx, max(0, int(math.ceil(left))), ox + aw / 2, byy - 34 * kk, 66 * kk, style,
+                       scale=bump("boss", int(left) // 10, t))
         if t < dead_t:
-            _label(ctx, f"x{guns}", ox + sx, oy + ys + 112 * kk, 50 * kk, style)
+            _label(ctx, f"x{guns}", ox + sx, oy + ys + 128 * kk, 54 * kk, style, scale=bump("guns", guns, t),
+                   fill=GOLD)
         _popups(ctx, pops, t, ox, oy, style, kk)
         if t_boss <= t < t_boss + 1.6 and t < over_t:
-            _label(ctx, _tx("boss", lang), ox + aw / 2, oy + ah * 0.45, 120 * kk, style,
-                   0.55 + 0.45 * math.sin((t - t_boss) * 14))
+            _label(ctx, _tx("boss", lang), ox + aw / 2, oy + ah * 0.45, 130 * kk, style,
+                   0.55 + 0.45 * math.sin((t - t_boss) * 14), scale=1 + 0.3 * math.exp(-(t - t_boss) * 6), fill=BAD)
         if t >= over_t:
             _banner(ctx, style, _tx("win" if run.win else "close", lang), width, oy + ah * 0.36, kk, t - over_t)
 
@@ -646,34 +769,51 @@ def simulate_crowd(style: Style, rng, *, width, height, fps, duration) -> Timeli
     cy, n_saws, saw_r = run.info["cy"], run.info["n_saws"], run.info["saw_r"]
     over_t = run.end * STEP
     proto = _Blob(1, 1)
+    bump = Bouncer()
 
-    def blob_rows(b, t, color):
+    def blob_rows(b, t, color, kind, pose, dead_pose):
         proto.P, proto.alive, proto.popt, proto.born = b
         proto.rs = 17 * k
-        return proto.rows(t, color, ox, oy)
+        xs, ys, r, col, a, fl = proto.rows(t, color, ox, oy)
+        since = np.clip((t - proto.popt) / 0.25, 0, 1)
+        r = np.where(proto.alive, r, proto.rs * (1 - 0.3 * since)) * 1.6     # characters: half-height
+        return (xs, ys, r, col, a, fl, kind, np.where(proto.alive, pose, dead_pose))
 
     def rows_of(s):
         t, cx, N, M, ey, me, foe, gates, saws, pops, R_c, R_f = s
-        parts = [blob_rows(me, t, c_me), blob_rows(foe, t, c_foe)]
-        sx = np.array([p[0] for p in saws] + [0.0] * (n_saws - len(saws)))
-        sy = np.array([p[1] for p in saws] + [-500.0] * (n_saws - len(saws)))
-        inside = np.clip(np.minimum(sy + saw_r, ah - sy + saw_r) / (2 * saw_r), 0, 1)   # fades at the arena edges
-        parts.append((sx, sy, saw_r, c_foe, (np.arange(n_saws) < len(saws)) * inside, 0.0))
+        over = t >= over_t
+        me_pose = (sp.M_CHEER if run.win else sp.M_FALL) if over else sp.M_BACK
+        foe_pose = (sp.X_KO if run.win else sp.X_LAUGH) if over else sp.X_WALK
+        parts = [blob_rows(foe, t, c_foe, sp.MAXIXE, foe_pose, sp.X_KO),
+                 blob_rows(me, t, c_me, sp.MINI, me_pose, sp.M_FALL)]
         return _pack(parts, ox, oy)
 
     def decor(ctx, s, lang, light, kk):
-        _draw_gates(ctx, s[7], ox, oy, aw, cy, style, kk)
+        t, cx, N, M, ey, me, foe, gates, saws, pops, R_c, R_f = s
+        _draw_gates(ctx, gates, ox, oy, aw, cy, style, kk)
+        for (x, y) in saws:                                   # spinning angry slices = saws
+            inside = max(0.0, min(1.0, min(y + saw_r, ah - y + saw_r) / (2 * saw_r)))
+            if inside <= 0:
+                continue
+            ctx.set_source_rgba(*BAD, 0.35 * inside)
+            ctx.set_line_width(6 * kk)
+            ctx.arc(ox + x, oy + y, saw_r * 1.25, 0, TAU)
+            ctx.stroke()
+            sp.draw(ctx, sp.SLICE, sp.S_ANGRY, ox + x, oy + y, saw_r * 2.3, rgb=style.palette_rgb()[c_foe],
+                    alpha=inside, angle=t * 9)
 
     def hud(ctx, s, lang, light, kk):
         t, cx, N, M, ey, me, foe, gates, saws, pops, R_c, R_f = s
         if N > 0:
-            _label(ctx, N, ox + cx, oy + cy + R_c + 56 * kk, 76 * kk, style)
+            _label(ctx, N, ox + cx, oy + cy + R_c + 60 * kk, 84 * kk, style, scale=bump("N", N, t), fill=GOLD)
         if M is not None and M > 0:
-            _label(ctx, M, ox + aw / 2, oy + max(30 * kk, ey - R_f - 50 * kk), 76 * kk, style)
+            _label(ctx, M, ox + aw / 2, oy + max(34 * kk, ey - R_f - 56 * kk), 84 * kk, style,
+                   scale=bump("M", M, t), fill=BAD)
         _popups(ctx, pops, t, ox, oy, style, kk)
         if t >= over_t:
             text = _tx("kept", lang, n=N) if run.win else _tx("lost", lang)
             _banner(ctx, style, text, width, oy + ah * 0.36, kk, t - over_t)
+            _presenter(ctx, t, over_t, "win" if run.win else "lose", ox, oy, aw, ah, kk)
 
     return _timeline("crowd", style, width, height, fps, duration, run, rows_of, decor, hud,
                      {"rule": "crowd_gates", "gates": n_gates, "enemy": int(M)}, lanes=6)
@@ -872,6 +1012,7 @@ def simulate_pixels(style: Style, rng, *, width, height, fps, duration) -> Timel
         n = int(np.clip(round(n * math.sqrt(1.1 / speed)), 12, 26))
     info = run.info
     cell, gx, gy = info["cell"], info["gx"], info["gy"]
+    gw_ = info["grid0"].shape[0] * cell
     tx0, ty0, tx1, ty1 = info["track"]
     track = info["track_fn"]
     items = info["items"]
@@ -879,10 +1020,12 @@ def simulate_pixels(style: Style, rng, *, width, height, fps, duration) -> Timel
     colors = np.array([tcol[c] for c, _ in items], float)
     qslots = [(aw / 2 + (i % 3 - 1) * 170 * k, ty1 + 150 * k + (i // 3) * 128 * k) for i in range(10)]
     over_t = run.end * STEP
+    bump = Bouncer()
 
     def rows_of(s):
         t, g, entered, Q, bxy, pops, remaining, last_enter = s
         xs, ys, rs, al = np.zeros(n_items), np.full(n_items, -500.0), np.full(n_items, 34 * k), np.zeros(n_items)
+        ex = np.full(n_items, float(sp.S_NEUTRAL))
         slide = max(0.0, 1 - (t - last_enter) / 0.25)
         for i in range(n_items):
             if i < entered:
@@ -892,13 +1035,14 @@ def simulate_pixels(style: Style, rng, *, width, height, fps, duration) -> Timel
                 xs[i], ys[i] = x, y
                 rs[i] = 34 * k * (1 + min(1.0, since / 0.25))
                 al[i] = max(0.0, 1 - since / 0.25)
+                ex[i] = sp.S_HAPPY if t >= popt else (sp.S_CONFIDENT if ammo > 5 else sp.S_SCARED)
             else:
                 rank = i - entered
                 if rank < 9:
                     (x0, y0), (x1, y1) = qslots[rank], qslots[rank + 1]
                     xs[i], ys[i] = x0 + (x1 - x0) * slide, y0 + (y1 - y0) * slide
                     rs[i], al[i] = 40 * k, 1.0
-        parts = [(xs, ys, rs, colors, al, 0.0)]
+        parts = [(xs, ys, rs, colors, al, 0.0, sp.SLICE, ex)]
         if len(bxy):
             parts.append((bxy[:, 0], bxy[:, 1], 9 * k, [tcol[int(c)] for c in bxy[:, 2]], 1.0, 0.0))
         return _pack(parts, ox, oy)
@@ -906,9 +1050,12 @@ def simulate_pixels(style: Style, rng, *, width, height, fps, duration) -> Timel
     def decor(ctx, s, lang, light, kk):
         t, g, entered, Q, bxy, pops, remaining, last_enter = s
         text_rgb = style.rgb("text_color")
-        ctx.set_source_rgba(*text_rgb, 0.18)                   # the conveyor the shooters ride on
+        _rounded(ctx, ox + tx0, oy + ty0, tx1 - tx0, ty1 - ty0, 30 * kk)   # the conveyor the shooters ride on
+        ctx.set_source_rgba(*INK, 0.85)
+        ctx.set_line_width(58 * kk)
+        ctx.stroke_preserve()
+        ctx.set_source_rgba(0.32, 0.30, 0.38, 1.0)
         ctx.set_line_width(46 * kk)
-        _rounded(ctx, ox + tx0, oy + ty0, tx1 - tx0, ty1 - ty0, 30 * kk)
         ctx.stroke()
         ctx.set_source_rgba(*text_rgb, 0.28)
         ctx.set_line_width(4 * kk)
@@ -946,19 +1093,22 @@ def simulate_pixels(style: Style, rng, *, width, height, fps, duration) -> Timel
         for i in range(min(n_items, entered + 9)):
             if i < entered:
                 ammo, u, popt, _ = Q[i]
-                if math.isinf(popt):
+                if math.isinf(popt):                         # ammo badge on the shooter's shoulder
                     x, y, _ = track(u)
-                    _label(ctx, int(ammo), ox + x, oy + y, 32 * kk, style)
+                    _label(ctx, int(ammo), ox + x + 26 * kk, oy + y - 30 * kk, 34 * kk, style,
+                           scale=bump(i, int(ammo) // 5, t), fill=GOLD)
             else:
                 rank = i - entered
                 slide = max(0.0, 1 - (t - last_enter) / 0.25)
                 (x0, y0), (x1, y1) = qslots[rank], qslots[rank + 1]
-                _label(ctx, items[i][1], ox + x0 + (x1 - x0) * slide, oy + y0 + (y1 - y0) * slide, 36 * kk, style)
+                _label(ctx, items[i][1], ox + x0 + (x1 - x0) * slide + 30 * kk, oy + y0 + (y1 - y0) * slide - 34 * kk,
+                       36 * kk, style, fill=GOLD)
         if t < over_t:
-            _label(ctx, remaining, ox + aw / 2, oy + ty1 + 62 * kk, 48 * kk, style, 0.9)
+            _label(ctx, remaining, ox + aw / 2, oy + ty1 + 62 * kk, 56 * kk, style, scale=bump("left", remaining, t))
         else:
             text = _tx("clear", lang) if run.win else _tx("left", lang, n=run.info.get("left", remaining))
-            _banner(ctx, style, text, width, oy + ty1 + 70 * kk, kk, t - over_t)
+            _banner(ctx, style, text, width, oy + gy + gw_ / 2, kk, t - over_t)
+            _presenter(ctx, t, over_t, "win" if run.win else "lose", ox, oy, aw, ah, kk)
 
     return _timeline("pixels", style, width, height, fps, duration, run, rows_of, decor, hud,
                      {"rule": "pixel_shooters", "grid": n, "shooters": n_items}, lanes=8)
@@ -1146,6 +1296,8 @@ def simulate_merge(style: Style, rng, *, width, height, fps, duration) -> Timeli
     def color(v):
         return tcol[(int(math.log2(v)) - 1) % len(tcol)]
 
+    bump = Bouncer()
+
     def rows_of(s):
         t, pos, val, rr, ids, born, held, gone, best, overflow_t = s
         xs, ys, rs = np.zeros(n_ids), np.full(n_ids, -500.0), np.zeros(n_ids)
@@ -1153,29 +1305,38 @@ def simulate_merge(style: Style, rng, *, width, height, fps, duration) -> Timeli
         u = np.clip((t - born) / 0.18, 0, 1)
         xs[ids], ys[ids], rs[ids] = pos[:, 0], pos[:, 1], rr * (0.5 + 0.5 * u)
         cs[ids], al[ids], fl[ids] = [color(v) for v in val], 1.0, 1 - u
+        ex = np.full(n_ids, -1.0)                       # faces: fresh merges smile, the top of the pile panics
+        ex[ids] = np.where(t - born < 0.7, sp.S_HAPPY,
+                           np.where(pos[:, 1] - rr < danger + 90 * k, sp.S_SCARED, -1))
         dx, held_v, held_id, playing = held
         if playing and held_id < n_ids:
             xs[held_id], ys[held_id] = dx, drop_y
             rs[held_id] = 34 * k * (1 + 0.30 * (math.log2(held_v) - 1))
             cs[held_id], al[held_id] = color(held_v), 1.0
+            ex[held_id] = sp.S_CONFIDENT
         for (i, x, y, v, gt) in gone:
             q = (t - gt) / 0.3
             if 0 <= q < 1:
                 xs[i], ys[i] = x, y
                 rs[i] = 34 * k * (1 + 0.30 * (math.log2(v) - 1)) * (1 - 0.6 * q)
                 cs[i], al[i] = color(v), 1 - q
-        return _pack([(xs, ys, rs, cs, al, fl)], ox, oy)
+        return _pack([(xs, ys, rs, cs, al, fl, sp.SLICE, ex)], ox, oy)
 
     def decor(ctx, s, lang, light, kk):
         t, pos, val, rr, ids, born, held, gone, best, overflow_t = s
         text_rgb = style.rgb("text_color")
-        ctx.set_source_rgba(*text_rgb, 0.55)                   # the jar
-        ctx.set_line_width(7 * kk)
-        ctx.move_to(ox + jx0 - 6 * kk, oy + jy0)
-        ctx.line_to(ox + jx0 - 6 * kk, oy + jy1 + 6 * kk)
-        ctx.line_to(ox + jx1 + 6 * kk, oy + jy1 + 6 * kk)
-        ctx.line_to(ox + jx1 + 6 * kk, oy + jy0)
-        ctx.stroke()
+
+        def jar():
+            ctx.move_to(ox + jx0 - 8 * kk, oy + jy0 - 20 * kk)
+            ctx.line_to(ox + jx0 - 8 * kk, oy + jy1 - 30 * kk)
+            ctx.curve_to(ox + jx0 - 8 * kk, oy + jy1 + 8 * kk, ox + jx0 + 20 * kk, oy + jy1 + 8 * kk,
+                         ox + jx0 + 40 * kk, oy + jy1 + 8 * kk)
+            ctx.line_to(ox + jx1 - 40 * kk, oy + jy1 + 8 * kk)
+            ctx.curve_to(ox + jx1 - 20 * kk, oy + jy1 + 8 * kk, ox + jx1 + 8 * kk, oy + jy1 + 8 * kk,
+                         ox + jx1 + 8 * kk, oy + jy1 - 30 * kk)
+            ctx.line_to(ox + jx1 + 8 * kk, oy + jy0 - 20 * kk)
+
+        _glass(ctx, jar, kk)
         warn = math.exp(-max(0.0, t - overflow_t) * 3) if overflow_t > 0 else 0.0
         ctx.set_source_rgba(*BAD, 0.45 + 0.5 * warn)            # overflow line
         ctx.set_line_width(5 * kk)
@@ -1196,15 +1357,18 @@ def simulate_merge(style: Style, rng, *, width, height, fps, duration) -> Timeli
 
     def hud(ctx, s, lang, light, kk):
         t, pos, val, rr, ids, born, held, gone, best, overflow_t = s
-        for (x, y), v, r in zip(pos, val, rr):
-            _label(ctx, int(v), ox + x, oy + y, r * min(0.85, 1.7 / len(str(v))), style)
+        for (x, y), v, r in zip(pos, val, rr):                 # the number sits on the slice's chin
+            _label(ctx, int(v), ox + x, oy + y + r * 0.42, r * min(0.62, 1.45 / len(str(v))), style)
         dx, held_v, held_id, playing = held
         if playing:
-            _label(ctx, held_v, ox + dx, oy + drop_y, 34 * kk * (1 + 0.3 * (math.log2(held_v) - 1)) * 0.8, style)
-        _label(ctx, _tx("goal", lang, n=goal), ox + aw / 2, oy + drop_y - 110 * kk, 64 * kk, style, 0.95)
+            hr = 34 * kk * (1 + 0.3 * (math.log2(held_v) - 1))
+            _label(ctx, held_v, ox + dx, oy + drop_y + hr * 0.42, hr * 0.6, style)
+        _label(ctx, _tx("goal", lang, n=goal), ox + aw / 2, oy + drop_y - 120 * kk, 72 * kk, style, fill=GOLD,
+               scale=bump("best", best, t) if best else 1.0)
         if t >= over_t:
             text = f"{goal}!" if win else _tx("overflow", lang)
             _banner(ctx, style, text, width, oy + jy0 + 110 * kk, kk, t - over_t)
+            _presenter(ctx, t, over_t, "win" if win else "lose", ox, oy, aw, ah, kk)
 
     return _timeline("merge", style, width, height, fps, duration, run, rows_of, decor, hud,
                      {"rule": "merge_jar", "goal": int(goal)}, lanes=11)
@@ -1408,8 +1572,8 @@ def simulate_bricks(style: Style, rng, *, width, height, fps, duration) -> Timel
         xs[: len(B)], ys[: len(B)] = B[:, 0], B[:, 1]
         al[: len(B)] = B[:, 2]
         if len(B) and t < over_t:
-            xs[0], ys[0], al[0] = (B[0, 0], B[0, 1], 1.0) if B[0, 2] else (lx, ly, 1.0)
-        return _pack([(xs, ys, br, tcol[0], al, 0.0)], ox, oy)
+            xs[0], ys[0], al[0] = (B[0, 0], B[0, 1], 1.0) if B[0, 2] else (lx, ly - 70 * k, 1.0)
+        return _pack([(xs, ys, br * 1.15, tcol[0], al, 0.0, sp.SLICE, sp.S_CONFIDENT)], ox, oy)
 
     def block_y(r, t, shift_t):
         return top + (r - (1 - min(1.0, (t - shift_t) / 0.25))) * bh
@@ -1430,17 +1594,16 @@ def simulate_bricks(style: Style, rng, *, width, height, fps, duration) -> Timel
             y = block_y(r, t, shift_t)
             cr, cg, cb = pal[tcol[1 + min(2, int(3 * mx / (hi + 1)))]] if len(tcol) > 3 else pal[tcol[-1]]
             fl = math.exp(-max(0.0, t - hitt) * 12)
-            _rounded(ctx, ox + c * bw + 4 * kk, oy + y + 4 * kk, bw - 8 * kk, bh - 8 * kk, 14 * kk)
-            ctx.set_source_rgb(cr + (1 - cr) * 0.5 * fl, cg + (1 - cg) * 0.5 * fl, cb + (1 - cb) * 0.5 * fl)
-            ctx.fill()
-            _label(ctx, int(hp), ox + (c + 0.5) * bw, oy + y + bh / 2, min(56 * kk, bh * 0.5), style)
+            shake = 3 * kk * fl * math.sin(t * 90)
+            _panel(ctx, ox + c * bw + 6 * kk + shake, oy + y + 4 * kk, bw - 12 * kk, bh - 16 * kk, 16 * kk,
+                   _lift((cr, cg, cb), 0.5 * fl), 1.0, kk, depth=7)
+            _label(ctx, int(hp), ox + (c + 0.5) * bw + shake, oy + y + bh / 2 - 6 * kk, min(58 * kk, bh * 0.5), style,
+                   scale=1 + 0.25 * fl)
         for (r, c) in picks:
             y = block_y(r, t, shift_t)
-            ctx.set_source_rgba(*GOOD, 0.9)
-            ctx.set_line_width(5 * kk)
-            ctx.arc(ox + (c + 0.5) * bw, oy + y + bh / 2, 22 * kk + 3 * kk * math.sin(t * 8), 0, TAU)
-            ctx.stroke()
-            _label(ctx, "+1", ox + (c + 0.5) * bw, oy + y + bh / 2, 26 * kk, style)
+            sp.draw(ctx, sp.PROP, sp.P_COIN, ox + (c + 0.5) * bw, oy + y + bh / 2, 58 * kk * (1 + 0.08 * math.sin(t * 8)),
+                    angle=0.15 * math.sin(t * 3 + c))
+            _label(ctx, "+1", ox + (c + 0.5) * bw, oy + y + bh / 2, 30 * kk, style, fill=GOLD)
         for (pt, r, c, mx) in pops:
             u = (t - pt) / 0.4
             if 0 <= u < 1:
@@ -1449,6 +1612,8 @@ def simulate_bricks(style: Style, rng, *, width, height, fps, duration) -> Timel
                 ctx.set_source_rgba(*text_rgb, 0.5 * (1 - u))
                 ctx.rectangle(ox + (c + 0.5) * bw - sz / 2, oy + y - sz * 0.36, sz, sz * 0.72)
                 ctx.fill()
+        pose = sp.H_SHOOT if t < over_t else sp.H_SHOCKED       # the Quiabo Mocassim is the launcher
+        sp.draw(ctx, sp.HERO, pose, ox + lx, oy + ly + 52 * kk, 150 * kk, anchor="bottom")
         if phase == "aim" and t < over_t:                      # dotted aim line
             ctx.set_source_rgba(*text_rgb, 0.5)
             for i in range(1, 9):

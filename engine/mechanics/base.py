@@ -15,6 +15,9 @@ import numpy as np
 # Columns of a frame-state row.
 X, Y, R, COLOR, ALPHA, FLASH = range(6)
 N_COLS = 6
+# optional extra columns (engine/sprites.py): which character, which pose/expression (-1 = automatic)
+KIND, EXPR = 6, 7
+N_EXT = 8
 
 
 def safe_arena(width: int, height: int) -> tuple[float, float, float, float]:

@@ -21,6 +21,7 @@ import math
 import cairo
 import numpy as np
 
+from .. import gametext
 from ..styles import Style
 from .base import ALPHA, COLOR, FLASH, N_COLS, R, X, Y, Event, Timeline, safe_arena
 
@@ -241,7 +242,7 @@ def simulate(style: Style, rng: np.random.Generator, *, width: int, height: int,
         ctx.select_font_face("Malgun Gothic" if lang == "ko" else style.font, cairo.FONT_SLANT_NORMAL,
                              cairo.FONT_WEIGHT_BOLD)
         ctx.set_font_size(size)
-        widths = [ctx.text_extents(nm).x_advance + 56 * kk for nm in names]
+        widths = [gametext.width(ctx, nm, size) + 56 * kk for nm in names]
         gap = 26 * kk
         x = (width - (sum(widths) + gap * (len(names) - 1))) / 2
         y = ay0 - 62 * kk
@@ -254,7 +255,8 @@ def simulate(style: Style, rng: np.random.Generator, *, width: int, height: int,
             ctx.fill()
             ctx.move_to(x + 42 * kk, y)
             ctx.set_source_rgba(*text_rgb, a)
-            ctx.show_text(nm)
+            gametext.path(ctx, nm, *ctx.get_current_point(), size)
+            ctx.fill()
             if not on:                                         # eliminated: struck through
                 ctx.set_source_rgba(*text_rgb, 0.6)
                 ctx.set_line_width(3 * kk)
