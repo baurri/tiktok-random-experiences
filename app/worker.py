@@ -6,6 +6,7 @@ Two threads so a long render never delays a send:
 """
 from __future__ import annotations
 
+import gc
 import json
 import logging
 import random
@@ -43,7 +44,7 @@ def render_one(row: dict) -> None:
     state["rendering"] = vid
     t0 = time.perf_counter()
     try:
-        for attempt in range(3):          # transient failures (e.g. ffmpeg out of memory): try again
+        for attempt in range(4):          # transient failures (out of memory, ffmpeg): try again
             try:
                 cfg = load()
                 # some videos carry only impact sounds: the creator adds a trending sound in TikTok
@@ -51,11 +52,15 @@ def render_one(row: dict) -> None:
                 meta = generate_video(row["style"], row["mechanic"], row["seed"], row["duration"], VIDEOS,
                                       langs=cfg.get("langs"), sfx=sfx)
                 break
-            except RuntimeError as exc:
-                if "ffmpeg" not in str(exc) or attempt == 2:
+            except Exception as exc:
+                # other heavy programs on the PC can exhaust RAM mid-render (numpy/OpenCV then raise
+                # MemoryError, or a SystemError caused by one): wait for memory to free up
+                low_mem = isinstance(exc, MemoryError) or isinstance(exc.__cause__, MemoryError)
+                if not (low_mem or (isinstance(exc, RuntimeError) and "ffmpeg" in str(exc))) or attempt == 3:
                     raise
                 log.warning("render #%s attempt %s failed (%s); retrying", vid, attempt + 1, exc)
-                time.sleep(20)
+                gc.collect()
+                time.sleep(90 if low_mem else 20)
         video = Path(meta["video"])
         thumb = THUMBS / f"{video.stem}.jpg"
         thumbnail(video, thumb, meta.get("cover_ms", 1500) / 1000)   # same frame TikTok shows
