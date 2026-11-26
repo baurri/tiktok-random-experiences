@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 import subprocess
 import threading
 import time
@@ -44,8 +45,11 @@ def render_one(row: dict) -> None:
     try:
         for attempt in range(3):          # transient failures (e.g. ffmpeg out of memory): try again
             try:
+                cfg = load()
+                # some videos carry only impact sounds: the creator adds a trending sound in TikTok
+                sfx = random.Random(row["seed"] * 7919 + 17).random() < cfg.get("sfx_share", 0.0)
                 meta = generate_video(row["style"], row["mechanic"], row["seed"], row["duration"], VIDEOS,
-                                      langs=load().get("langs"))
+                                      langs=cfg.get("langs"), sfx=sfx)
                 break
             except RuntimeError as exc:
                 if "ffmpeg" not in str(exc) or attempt == 2:
@@ -105,7 +109,10 @@ def notify_posted(cfg: dict, row: dict, result: dict) -> None:
                 f"👉 https://www.tiktok.com/@{cfg.get('tiktok_username', 'quiabomocassim')}")
     else:
         # notice first, then the caption alone in its own message: long-press -> copy -> paste
-        notify.send(cfg, f"📥 Rascunho na sua caixa do TikTok\n{_label(row)}\n\n"
+        meta = json.loads(row.get("meta_json") or "{}")
+        sound = ("\n🔇 Vídeo SEM MÚSICA: no TikTok toque em “Adicionar som” e escolha um som viral\n"
+                 if meta.get("audio") == "sfx" else "")
+        notify.send(cfg, f"📥 Rascunho na sua caixa do TikTok\n{_label(row)}\n{sound}\n"
                          "Descrição na próxima mensagem 👇 (segure → Copiar)")
         notify.send(cfg, row.get("caption") or "")
         return

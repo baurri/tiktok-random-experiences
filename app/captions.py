@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 
-from engine.hooks import QUESTIONS
+from engine.hooks import ARCADE, QUESTIONS
 from engine.styles import STYLES
 
 CTAS = {
@@ -51,7 +51,7 @@ def make_caption(hook: str, style: str, mechanic: str, seed: int, lang: str = "p
     lang = lang if lang in CTAS else "pt"
     rng = random.Random(seed)
     line = " ".join(hook.split())
-    tags = ["#quiabomocassim"] + rng.sample(TAGS[lang], 3) + ["#" + STYLES[style].tags[0], "#fyp"]
+    tags = ["#quiabomocassim"] + (["#jogo"] if lang == "pt" and mechanic in ARCADE else []) + rng.sample(TAGS[lang], 3) + ["#" + STYLES[style].tags[0], "#fyp"]
     pool = BATTLE_CTAS if mechanic in ("battle", "territory", "royale", "race", "zone", "waves") else ILLUSION_CTAS if mechanic in ("spiral", "chaser", "afterimage") else CTAS
     if line in QUESTIONS.get(lang, {}).get(mechanic, []):
         pool = QUESTION_CTAS

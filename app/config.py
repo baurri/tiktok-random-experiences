@@ -21,15 +21,23 @@ DEFAULTS = {
     # hook/caption languages, repeats = weight: Brazil 68% / Bolivia 26% of viewers,
     # and the top video so far was in Spanish
     "langs": ["pt", "pt", "pt", "es"],
-    # planner bias: color battles get the most views (viewers pick a side); calm
-    # pattern rules the fewest
-    "weights": {"mechanic": {"race": 3.0, "battle": 2.5, "territory": 2.5, "zone": 2.5, "waves": 2.5,
-                             "multiply": 1.5, "pendulum": 0.5, "arcs": 0.5, "orbits": 0.5}},
+    # planner bias. Test phase (from Nov 26 2026): the ten "what happens next?" game-ad
+    # formats get equal weight (~85% of posts) so they can be compared; the best color
+    # battle (race) stays as the baseline; calm pattern rules are nearly gone
+    "weights": {"mechanic": {"horde": 3.0, "crowd": 3.0, "pixels": 3.0, "merge": 3.0, "bricks": 3.0,
+                             "tower": 3.0, "ballrun": 3.0, "elim": 3.0, "sort": 3.0, "guess": 4.5,   # creator's favorite
+                             "race": 1.5, "battle": 0.6, "territory": 0.5, "zone": 0.5, "waves": 0.5,
+                             "multiply": 0.3, "shatter": 0.2, "grow": 0.2, "escape": 0.2, "spiro": 0.2,
+                             "chain": 0.2, "drops": 0.1, "pendulum": 0.1, "arcs": 0.1, "orbits": 0.1}},
     "slot_jitter_min": 12,          # +-minutes, so posts don't look robotic
     "plan_days_ahead": 30,          # bulk approval: the next 30 days are always planned
     "render_hours_ahead": 30 * 24,  # ...and rendered, ready to approve in one click
     "late_post_grace_hours": 3,     # PC was off: still post if this late, else mark missed
-    "duration_range": [20, 35],     # short loops for reach (Creator Rewards needs > 60 s: [62, 90])
+    # long enough to build tension (20-35 s was too short for a story); Creator Rewards needs > 60 s
+    "duration_range": [35, 50],
+    # share of videos with impact sounds only (no music): the creator adds a trending
+    # TikTok sound to the draft; the Telegram notice says which ones
+    "sfx_share": 0.4,
     # how a video reaches TikTok at its time slot:
     #   "private": Direct Post as "Only me" with caption + default settings; the creator
     #              makes it public in the TikTok app (unaudited apps: only works if the account itself is private)

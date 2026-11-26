@@ -594,3 +594,72 @@ def synthesize(tl: Timeline, style: Style, rng: np.random.Generator, out_path: s
     wavfile.write(out_path, SR, (mix * 32767).astype(np.int16))
     names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
     return {"key": f"{names[h.root % 12]} {style.musical_mode}", "progression": list(h.progression)}
+
+
+# ------------------------------------------------- effects only (no music)
+# For videos where the creator adds a trending TikTok sound on top: only the
+# impacts and interactions, as short unpitched-ish effects (nothing to clash with
+# the key of whatever song goes over it), no pad, no groove, no melody.
+def _fx_hit(level: int) -> np.ndarray:
+    t = _t(0.05)
+    f = 1500 + 230 * level
+    return (np.sin(2 * math.pi * f * t) * np.exp(-t * 140) * 0.55
+            + np.random.default_rng(level).standard_normal(len(t)) * np.exp(-t * 400) * 0.25)
+
+
+def _fx_pop() -> np.ndarray:
+    t = _t(0.09)
+    f = 950 * np.exp(-t * 14) + 260                          # quick downward "bloop"
+    return np.sin(2 * math.pi * np.cumsum(f) / SR) * np.exp(-t * 38) * 0.8
+
+
+def _fx_rise() -> np.ndarray:
+    t = _t(0.12)
+    f = 380 + 1100 * (t / t[-1]) ** 1.5                      # upward "power-up" sweep
+    return np.sin(2 * math.pi * np.cumsum(f) / SR) * np.sin(math.pi * t / t[-1]) * 0.6
+
+
+def _fx_thud() -> np.ndarray:
+    t = _t(0.16)
+    f = 150 * np.exp(-t * 9) + 55
+    return np.sin(2 * math.pi * np.cumsum(f) / SR) * np.exp(-t * 26) * 0.9
+
+
+def synthesize_sfx(tl: Timeline, rng: np.random.Generator, out_path: str) -> dict:
+    n = int(math.ceil(tl.duration * SR)) + SR // 10
+    mix = np.zeros((n, 2))
+    hits = [_fx_hit(i) for i in range(12)]
+    sounds = {"pop": _fx_pop(), "spawn": _fx_rise(), "bounce": _fx_thud()}
+
+    def place(sig, t0, gain, x):
+        i0 = int(t0 * SR)
+        if i0 >= n:
+            return
+        i1 = min(n, i0 + len(sig))
+        pan = (0.2 + 0.6 * x) * math.pi / 2
+        mix[i0:i1, 0] += sig[: i1 - i0] * gain * math.cos(pan)
+        mix[i0:i1, 1] += sig[: i1 - i0] * gain * math.sin(pan)
+
+    last = {}
+    for ev in tl.events:
+        gap = ev.t - last.get(ev.kind, -1.0)
+        if ev.kind == "lane" and gap > 0.04:
+            place(hits[int(ev.pitch) % 12], ev.t, 0.35 * ev.strength * rng.uniform(0.85, 1.0), ev.x)
+        elif ev.kind in sounds and gap > 0.05:
+            place(sounds[ev.kind], ev.t, 0.45 * ev.strength * rng.uniform(0.85, 1.0), ev.x)
+        elif ev.kind == "implode":                           # tension: filtered noise swell to the end
+            seconds = max(0.5, tl.duration - ev.t)
+            sw = rng.standard_normal(int(seconds * SR)) * np.linspace(0, 1, int(seconds * SR)) ** 2
+            sw = sosfilt(butter(2, [300, 2500], "bandpass", fs=SR, output="sos"), sw) * 0.25
+            place(sw, ev.t, 1.0, 0.5)
+        else:
+            continue
+        last[ev.kind] = ev.t
+    peak = float(np.abs(mix).max()) or 1.0
+    mix *= 10 ** (-4 / 20) / peak                            # quieter than music: the song goes on top
+    mix = mix[: int(tl.duration * SR)]
+    fade = int(0.02 * SR)
+    mix[:fade] *= np.linspace(0, 1, fade)[:, None]
+    mix[-fade:] *= np.linspace(1, 0, fade)[:, None]
+    wavfile.write(out_path, SR, (mix * 32767).astype(np.int16))
+    return {"key": "sfx only", "progression": [], "audio": "sfx"}

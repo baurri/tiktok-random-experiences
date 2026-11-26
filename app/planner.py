@@ -5,7 +5,7 @@ Strategy (v1, before we have analytics):
 - never the same style twice within the last 3 posts, nor the same rule
   within the last 2, nor the exact same combo within the last 30
 - style/rule pairs must match moods (no frantic rule on a calm style)
-- short videos (20-35 s) to build reach and retention first; config duration_range
+- 35-50 s videos: long enough for a story with tension; config duration_range
 Later, `weights` in settings.json can bias styles/rules toward what performs.
 """
 from __future__ import annotations

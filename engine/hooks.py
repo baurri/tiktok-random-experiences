@@ -157,6 +157,51 @@ QUESTIONS = {
 }
 QUESTION_SHARE = 0.75       # the rest keep the "don't ... until" challenges
 
+# game-ad formats: always a question, answered on screen at the end (Nov 2026)
+ARCADE = {"horde", "crowd", "pixels", "merge", "bricks", "tower", "ballrun", "elim", "sort", "guess"}
+QUESTIONS['pt'].update({
+    'tower': ['Ele chega no topo da torre?', 'Chuta: ele vence o chefão lá em cima?', 'Aposto que ele não chega no topo'],
+    'ballrun': ['Enche o copo até a meta?', 'Chuta: bate a meta ou falta pouco?', 'Aposto que não enche'],
+    'elim': ['Escolhe um número. Ele sobrevive?', 'Comenta seu número antes de começar', 'Qual número vence?'],
+    'sort': ['Resolve dentro do limite?', 'Chuta: resolve ou passa do limite?', 'Aposto que passa do limite'],
+    'guess': ['Chuta quantos quiabos tem no pote', 'Quantos quiabos tem aqui? Comenta', 'Aposto que você erra a conta'],
+})
+QUESTIONS['en'].update({
+    'tower': ['Does he reach the top of the tower?', 'Guess: does he beat the boss up top?', "Bet he doesn't make it to the top"],
+    'ballrun': ['Does the cup reach the goal?', 'Guess: goal or just short?', "Bet it doesn't fill"],
+    'elim': ['Pick a number. Does it survive?', 'Comment your number before it starts', 'Which number wins?'],
+    'sort': ['Solved within the limit?', 'Guess: solved or over the limit?', 'Bet it goes over the limit'],
+    'guess': ['Guess how many okras are in the jar', 'How many okras are here? Comment', 'Bet you get the count wrong'],
+})
+QUESTIONS['es'].update({
+    'tower': ['¿Llega a la cima de la torre?', 'Adivina: ¿vence al jefe arriba?', 'Apuesto a que no llega a la cima'],
+    'ballrun': ['¿Se llena el vaso hasta la meta?', 'Adivina: ¿meta o le falta poco?', 'Apuesto a que no se llena'],
+    'elim': ['Elige un número. ¿Sobrevive?', 'Comenta tu número antes de empezar', '¿Qué número gana?'],
+    'sort': ['¿Lo resuelve dentro del límite?', 'Adivina: ¿lo resuelve o se pasa?', 'Apuesto a que se pasa del límite'],
+    'guess': ['Adivina cuántos quimbombós hay en el frasco', '¿Cuántos quimbombós hay? Comenta', 'Apuesto a que fallas la cuenta'],
+})
+QUESTIONS['pt'].update({
+    'horde': ['O chefão cai a tempo?', 'Chuta: ele derrota o chefão?', 'O esquadrão aguenta até o fim?', 'Aposto que você não sabe quem ganha'],
+    'crowd': ['A multidão vence o exército?', 'Chuta quantos sobram no final', 'Quantos chegam até o fim?', 'Você escolheria o mesmo portão?'],
+    'pixels': ['A munição dá pro último pixel?', 'Sobra algum pixel no final?', 'Chuta: limpa tudo ou falta um?'],
+    'merge': ['Chega na meta antes de transbordar?', 'Chuta: bate a meta ou transborda?', 'Aposto que transborda antes'],
+    'bricks': ['Em que rodada ele perde?', 'Chuta: quantas rodadas ele aguenta?', 'Aposto que você não acerta a rodada final'],
+})
+QUESTIONS['en'].update({
+    'horde': ['Does the boss fall in time?', 'Guess: does he beat the boss?', 'Can the squad hold to the end?', "Bet you can't guess who wins"],
+    'crowd': ['Does the crowd beat the army?', 'Guess how many are left at the end', 'How many make it to the end?', 'Would you pick the same gate?'],
+    'pixels': ['Is there ammo for the last pixel?', 'Is any pixel left at the end?', 'Guess: all clear or one short?'],
+    'merge': ['Does it hit the goal before it overflows?', 'Guess: goal or overflow?', 'Bet it overflows first'],
+    'bricks': ['On which round does it lose?', 'Guess: how many rounds does it last?', "Bet you can't guess the final round"],
+})
+QUESTIONS['es'].update({
+    'horde': ['¿Cae el jefe a tiempo?', 'Adivina: ¿derrota al jefe?', '¿El escuadrón aguanta hasta el final?', 'Apuesto a que no sabes quién gana'],
+    'crowd': ['¿La multitud vence al ejército?', 'Adivina cuántos quedan al final', '¿Cuántos llegan al final?', '¿Elegirías la misma puerta?'],
+    'pixels': ['¿Alcanza la munición para el último píxel?', '¿Queda algún píxel al final?', 'Adivina: ¿limpia todo o falta uno?'],
+    'merge': ['¿Llega a la meta antes de desbordarse?', 'Adivina: ¿meta o se desborda?', 'Apuesto a que se desborda antes'],
+    'bricks': ['¿En qué ronda pierde?', 'Adivina: ¿cuántas rondas aguanta?', 'Apuesto a que no aciertas la ronda final'],
+})
+
 
 # color battles invite a choice: the comment section becomes the scoreboard
 BATTLE_HOOKS = {
@@ -237,6 +282,8 @@ def pick_hook(mechanic: str, lang: str, rng: np.random.Generator) -> str:
         return str(rng.choice(BATTLE_HOOKS[lang]))
     if mechanic in ILLUSION_HOOKS:
         return str(rng.choice(ILLUSION_HOOKS[mechanic][lang]))
+    if mechanic in ARCADE:
+        return str(rng.choice(QUESTIONS.get(lang, QUESTIONS["en"])[mechanic]))
     questions = QUESTIONS.get(lang, {}).get(mechanic)
     if questions and rng.random() < QUESTION_SHARE:
         return str(rng.choice(questions))

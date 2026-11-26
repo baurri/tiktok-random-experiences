@@ -109,5 +109,6 @@ def accelerate(sim: Timeline, duration: float, start: float = 0.0) -> Timeline:
         arena=sim.arena,
         decor=wrap(sim.decor),
         trail_decor=wrap(sim.trail_decor),
+        hud=wrap(sim.hud),
         counter_suffix=sim.counter_suffix,
     )

@@ -682,6 +682,8 @@ class _Painter:
             if tl.decor:
                 tl.decor(frame_ctx, f, t, False, k)
             draw_characters(frame_ctx, rows, style, pal, "all", angles, t, self.char_seed)
+            if tl.hud:
+                tl.hud(frame_ctx, f, t, not self.dark, k)
         else:
             np.copyto(frame, self.bg)
             frame_surf.mark_dirty()
@@ -695,6 +697,8 @@ class _Painter:
             if tl.trail_decor:
                 tl.trail_decor(frame_ctx, f, t, True, k)
             draw_characters(frame_ctx, rows, style, pal, "all", angles, t, self.char_seed)
+            if tl.hud:
+                tl.hud(frame_ctx, f, t, not self.dark, k)
 
         if hook is not None:
             draw_overlay(frame_ctx, tl, f, style, hook, pulse, self.pops, cta=self.cta)

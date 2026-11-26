@@ -1,6 +1,6 @@
 """Rule registry. Each rule declares which style moods it suits, so a calm
 style never gets a frantic rule (and vice versa)."""
-from . import arcs, battle, battles, chain, drops, escape, grow, illusions, multiply, orbits, pendulum, shatter, spiro
+from . import arcade, arcade2, arcs, battle, battles, chain, drops, escape, grow, illusions, multiply, orbits, pendulum, shatter, spiro
 
 MECHANICS = {
     "multiply": multiply.simulate,
@@ -22,6 +22,17 @@ MECHANICS = {
     "race": battles.simulate_race,
     "zone": battles.simulate_zone,
     "waves": battles.simulate_waves,
+    # "what happens next?" game-ad formats (Nov 2026)
+    "horde": arcade.simulate_horde,
+    "crowd": arcade.simulate_crowd,
+    "pixels": arcade.simulate_pixels,
+    "merge": arcade.simulate_merge,
+    "bricks": arcade.simulate_bricks,
+    "tower": arcade2.simulate_tower,
+    "ballrun": arcade2.simulate_ballrun,
+    "elim": arcade2.simulate_elim,
+    "sort": arcade2.simulate_sort,
+    "guess": arcade2.simulate_guess,
 }
 
 # Rules kept in the code (old videos can still re-render) but never planned again.
@@ -51,4 +62,14 @@ MOODS = {
     "race": ALL,
     "zone": ALL,
     "waves": ALL,
+    "horde": ALL,
+    "crowd": ALL,
+    "pixels": ALL,
+    "merge": ALL,
+    "bricks": ALL,
+    "tower": ALL,
+    "ballrun": ALL,
+    "elim": ALL,
+    "sort": ALL,
+    "guess": ALL,
 }

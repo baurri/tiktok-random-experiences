@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .audio import synthesize
+from .audio import synthesize, synthesize_sfx
 from .hooks import ILLUSION_HOOKS, end_cta, pick_hook, pick_lang
 from .mechanics import MECHANICS
 from .mechanics.pacing import accelerate, sim_duration, warmup
@@ -24,7 +24,7 @@ MAX_DURATION = 90.0
 def generate_video(style_key: str, mechanic: str, seed: int, duration: float, out_dir: str | Path,
                    width: int = 1080, height: int = 1920, fps: int = 30,
                    preset: str = "medium", progress=None, allow_short: bool = False,
-                   langs: list[str] | None = None) -> dict:
+                   langs: list[str] | None = None, sfx: bool = False) -> dict:
     if not allow_short and not MIN_DURATION <= duration <= MAX_DURATION:
         raise ValueError(f"duration {duration}s outside the supported range "
                          f"{MIN_DURATION:.0f}-{MAX_DURATION:.0f}s (pass allow_short for drafts)")
@@ -51,7 +51,9 @@ def generate_video(style_key: str, mechanic: str, seed: int, duration: float, ou
         start = tl.duration - need
     tl = accelerate(tl, duration, start)
     t1 = time.perf_counter()
-    music = synthesize(tl, style, np.random.default_rng([seed, 2]), str(audio_path))
+    # sfx: impacts only, no music, so a trending TikTok sound can go on top
+    music = (synthesize_sfx(tl, np.random.default_rng([seed, 2]), str(audio_path)) if sfx
+             else synthesize(tl, style, np.random.default_rng([seed, 2]), str(audio_path)))
     t2 = time.perf_counter()
     hook_rng = np.random.default_rng([seed, 3])
     lang = pick_lang(hook_rng, langs)             # one language per video (settings "langs")

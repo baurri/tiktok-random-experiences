@@ -52,6 +52,8 @@ class Timeline:
     decor: Callable | None = None
     # optional drawing into the persistent light/trail layer (webs, ink): same signature
     trail_decor: Callable | None = None
+    # optional drawing ON TOP of the objects (numbers on slices, result banners): same signature
+    hud: Callable | None = None
     counter_suffix: str = ""          # e.g. "%" for fill-percentage counters
 
     @property

@@ -32,7 +32,9 @@ RULE_NAMES = {
     "battle": "Color battle", "spiral": "Spiral illusion", "chaser": "Ghost okra illusion",
     "afterimage": "Afterimage illusion", "territory": "Paint war", "royale": "Battle royale",
     "race": "Okra race", "zone": "King of the hill", "waves": "Color waves",
-    "drops": "Lake drops",
+    "drops": "Lake drops", "horde": "Horde vs boss", "crowd": "Crowd gates", "pixels": "Pixel shooters",
+    "merge": "Merge jar", "bricks": "Bricks rounds", "tower": "Power tower", "ballrun": "Ball multiplier",
+    "elim": "Number elimination", "sort": "Ball sort", "guess": "Guess the count",
 }
 
 
