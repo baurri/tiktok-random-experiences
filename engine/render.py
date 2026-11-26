@@ -390,8 +390,10 @@ def draw_characters(ctx: cairo.Context, rows: np.ndarray, style: Style,
             sprites.draw(ctx, kind, expr, x, y, h, rgb=col, alpha=a, angle=ang, sx=sx, sy=sy, flash=fl * 0.8)
         else:
             sx, sy = motion.scales(i, r, 0.5)
-            flip = kind == sprites.HERO and i < len(motion.face) and motion.face[i] < 0
-            sprites.draw(ctx, kind, max(0, expr), x, y, 2 * r, rgb=col, alpha=a,
+            lock = expr >= sprites.LOCK
+            expr = max(0, expr) % sprites.LOCK
+            flip = kind == sprites.HERO and not lock and i < len(motion.face) and motion.face[i] < 0
+            sprites.draw(ctx, kind, expr, x, y, 2 * r, rgb=col, alpha=a,
                          angle=sprites.wobble(t, phase, 0.05), sx=sx, sy=sy, flash=fl, t=t, phase=phase, flip=flip)
 
 

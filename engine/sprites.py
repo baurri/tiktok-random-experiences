@@ -47,6 +47,7 @@ POSES = {
 WALK = {"mini_back": ("mini_back_a", "mini_back_b"), "mini_front": ("mini_front_a", "mini_front_b"),
         "maxixe_walk": ("maxixe_walk_a", "maxixe_walk_b")}
 TINTED = {SLICE, MINI}                     # recolored to the team color
+LOCK = 100                                 # pose + LOCK: the hero keeps facing right (no auto-flip)
 STEP_HZ = 7.0                              # walk-cycle frame rate
 _KEEP: list = []
 

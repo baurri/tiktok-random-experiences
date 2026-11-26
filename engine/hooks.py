@@ -185,21 +185,21 @@ QUESTIONS['pt'].update({
     'crowd': ['A multidão vence o exército?', 'Chuta quantos sobram no final', 'Quantos chegam até o fim?', 'Você escolheria o mesmo portão?'],
     'pixels': ['A munição dá pro último pixel?', 'Sobra algum pixel no final?', 'Chuta: limpa tudo ou falta um?'],
     'merge': ['Chega na meta antes de transbordar?', 'Chuta: bate a meta ou transborda?', 'Aposto que transborda antes'],
-    'bricks': ['Em que rodada ele perde?', 'Chuta: quantas rodadas ele aguenta?', 'Aposto que você não acerta a rodada final'],
+    'bricks': ['Ele aguenta até a rodada meta?', 'Chuta: chega na última rodada?', 'Aposto que falta uma rodada'],
 })
 QUESTIONS['en'].update({
     'horde': ['Does the boss fall in time?', 'Guess: does he beat the boss?', 'Can the squad hold to the end?', "Bet you can't guess who wins"],
     'crowd': ['Does the crowd beat the army?', 'Guess how many are left at the end', 'How many make it to the end?', 'Would you pick the same gate?'],
     'pixels': ['Is there ammo for the last pixel?', 'Is any pixel left at the end?', 'Guess: all clear or one short?'],
     'merge': ['Does it hit the goal before it overflows?', 'Guess: goal or overflow?', 'Bet it overflows first'],
-    'bricks': ['On which round does it lose?', 'Guess: how many rounds does it last?', "Bet you can't guess the final round"],
+    'bricks': ['Does it last until the goal round?', 'Guess: does it reach the last round?', 'Bet it falls one round short'],
 })
 QUESTIONS['es'].update({
     'horde': ['¿Cae el jefe a tiempo?', 'Adivina: ¿derrota al jefe?', '¿El escuadrón aguanta hasta el final?', 'Apuesto a que no sabes quién gana'],
     'crowd': ['¿La multitud vence al ejército?', 'Adivina cuántos quedan al final', '¿Cuántos llegan al final?', '¿Elegirías la misma puerta?'],
     'pixels': ['¿Alcanza la munición para el último píxel?', '¿Queda algún píxel al final?', 'Adivina: ¿limpia todo o falta uno?'],
     'merge': ['¿Llega a la meta antes de desbordarse?', 'Adivina: ¿meta o se desborda?', 'Apuesto a que se desborda antes'],
-    'bricks': ['¿En qué ronda pierde?', 'Adivina: ¿cuántas rondas aguanta?', 'Apuesto a que no aciertas la ronda final'],
+    'bricks': ['¿Aguanta hasta la ronda meta?', 'Adivina: ¿llega a la última ronda?', 'Apuesto a que le falta una ronda'],
 })
 
 

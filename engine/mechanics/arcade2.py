@@ -2,8 +2,10 @@
 as arcade.py (story simulated at a fixed step, fitted so the outcome lands a few
 seconds before the end, numbers on screen on purpose).
 
-- tower:   a hero slice climbs a tower floor by floor, absorbing a weaker enemy on
-           each floor (its number adds up); a boss waits at the top: who is bigger?
+- tower:   the Quiabo Mocassim climbs a tower floor by floor, absorbing a weaker enemy on
+           each floor (his number adds up). Not a clean climb: mystery crates (x2 or ÷2),
+           Maxixe ambushes and stumbles cost him points; at the top, a blow-for-blow duel
+           with the boss where whoever wins falls behind first (comeback or heartbreak).
 - ballrun: waves of little slices fall through moving x2 / x3 / ÷2 gates past a saw
            into a moving cup: does the cup reach its goal?
 - elim:    numbered slices bounce inside a ring with a growing red arc; touching it
@@ -13,14 +15,16 @@ seconds before the end, numbers on screen on purpose).
 """
 from __future__ import annotations
 
+import bisect
 import math
 
 import numpy as np
 
 from ..styles import Style
 from .. import sprites as sp
-from .arcade import (BAD, EXTRA, GOLD, GOOD, HOLD, INK, MAX_SPEED, MIN_SPEED, STEP, TEXT, WHITE, Bouncer, Run,
-                     _banner, _geometry, _glass, _label, _lift, _pack, _panel, _presenter, _rounded, _timeline, _tx)
+from .arcade import (BAD, EXTRA, GOLD, GOOD, HOLD, INK, MAX_SPEED, MIN_SPEED, STEP, TEXT, WHITE, WIN_P, Bouncer, Run,
+                     _alert, _banner, _geometry, _glass, _label, _lift, _pack, _panel, _presenter, _rounded, _spread,
+                     _timeline, _tx)
 from .base import Timeline
 from .battles import _collide, pick_teams
 
@@ -52,34 +56,94 @@ def _states(run, end_step):
 
 
 # -------------------------------------------------------------------- tower
-T_MOVE, T_FIGHT, T_DUEL, T_START = 0.7, 1.0, 3.5, 0.6
+T_MOVE, T_FIGHT, T_HURT, T_START = 0.7, 1.0, 1.6, 0.6
+T_FACE, T_BLOW, N_BLOWS = 0.9, 0.85, 8          # boss duel: face-off, then blow for blow (the playback
+                                                # runs ~1.6x by then: ~0.5 s a blow on screen)
+T_DUEL = T_FACE + N_BLOWS * T_BLOW
+HIT_AT = 0.32                                   # share of a setback / blow where the hit lands
+CAM_UP = 0.3                                    # the boss arena sits a little lower on screen
+REVEAL = 0.35                                   # share of the fight when a mystery crate opens
 
 
 def _tower_plan(rng, floors):
+    """Rooms per floor, the hero's pick and his number before / after. Not a clean climb:
+    a mystery crate he gambles on (x2 or ÷2), and planned setbacks (a Maxixe ambush or a
+    stumble) that cost him points, so the climb has frustration and comebacks.
+    Floor = (rooms, pick, h before, h after the room, setback or None, h after the setback)."""
     h = int(rng.integers(3, 9))
     h0 = h
+    n_hurt = int(np.clip(floors // 6 + rng.integers(0, 2), 2, 5))      # about one every 5-6 floors
+    hurt_at = set(_spread(rng, 2, floors, n_hurt, gap=3))
     plan = []
-    for _ in range(floors):
+    for i in range(floors):
         rooms = []
         good = int(rng.integers(3))
+        mj = (good + 1 + int(rng.integers(2))) % 3 if i >= 1 and rng.random() < 0.2 else -1   # mystery crate
         for j in range(3):
             if j == good:
                 rooms.append(("e", max(1, int(round(h * rng.uniform(0.12, 0.35))))))
-                continue
-            r = rng.random()
-            if r < 0.10 and h < 150:
-                rooms.append(("x", 2))
-            elif r < 0.32:
-                rooms.append(("e", max(1, int(round(h * rng.uniform(0.04, 0.2))))))
+            elif j == mj:
+                rooms.append(("?", "x" if rng.random() < 0.5 else "/"))
             else:
-                rooms.append(("e", int(round(h * rng.uniform(1.15, 2.4))) + 1))   # too strong: skip it
-        gain = [h if kd == "x" else (v if v < h else -1) for kd, v in rooms]
+                r = rng.random()
+                if r < 0.10 and h < 150:
+                    rooms.append(("x", 2))
+                elif r < 0.32:
+                    rooms.append(("e", max(1, int(round(h * rng.uniform(0.04, 0.2))))))
+                else:
+                    rooms.append(("e", int(round(h * rng.uniform(1.15, 2.4))) + 1))   # too strong: skip it
+        gain = [h if kd == "x" else (v if kd == "e" and v < h else -1) for kd, v in rooms]
         ok = [j for j in range(3) if gain[j] > 0]
-        pick = int(np.argmax(gain)) if rng.random() < 0.85 else int(rng.choice(ok))
-        new = h * 2 if rooms[pick][0] == "x" else h + rooms[pick][1]
-        plan.append((rooms, pick, h, new))
-        h = new
+        if mj >= 0 and i not in hurt_at and rng.random() < 0.6:
+            pick = mj                                                  # he gambles on the crate
+        else:
+            pick = int(np.argmax(gain)) if rng.random() < 0.85 else int(rng.choice(ok))
+        kd, v = rooms[pick]
+        if kd == "?":
+            new = h * 2 if v == "x" else max(1, h // 2)
+        else:
+            new = h * 2 if kd == "x" else h + v
+        hurt, after = None, new
+        if i in hurt_at:
+            loss = max(1, int(round(new * rng.uniform(0.22, 0.38))))
+            hurt = ("ambush" if rng.random() < 0.55 else "trip", loss)
+            after = new - loss
+        plan.append((rooms, pick, h, new, hurt, after))
+        h = after
     return h0, plan, h
+
+
+def _duel_plan(rng, H, B, win):
+    """Blow for blow, the winner lands the last one. The winner's blows grow and the loser's
+    shrink, so whoever wins falls behind first: a comeback, or hope and then heartbreak.
+    The winner is left with a sliver: a close fight. -> [(hero attacks, hero hp, boss hp)]"""
+    r = float(rng.uniform(0.04, 0.13))
+    att = [((N_BLOWS - 1 - i) % 2 == 0) == win for i in range(N_BLOWS)]
+    n_h = sum(att)
+
+    def split(total, m, rising):
+        w = np.sort(rng.uniform(0.4, 1.6, m)) * np.linspace(0.6, 1.4, m)
+        w = w if rising else w[::-1]
+        return np.diff(np.concatenate([[0.0], np.round(np.cumsum(total * w / w.sum()))]))
+
+    out = []
+    for _ in range(40):
+        to_boss = split(B if win else B - max(1, round(B * r)), n_h, win)
+        to_hero = split(H - max(1, round(H * r)) if win else H, N_BLOWS - n_h, not win)
+        hh, bb, ih, ib, behind, out = H, B, 0, 0, False, []
+        for i, a in enumerate(att):
+            if a:
+                bb -= to_boss[ih]
+                ih += 1
+            else:
+                hh -= to_hero[ib]
+                ib += 1
+            out.append((a, int(hh), int(bb)))
+            if i < N_BLOWS - 1 and (hh / H < bb / B) == win:
+                behind = True
+        if behind and min(min(o[1], o[2]) for o in out[:-1]) > 0:
+            break
+    return out
 
 
 def simulate_tower(style: Style, rng, *, width, height, fps, duration) -> Timeline:
@@ -88,21 +152,36 @@ def simulate_tower(style: Style, rng, *, width, height, fps, duration) -> Timeli
     c_hero, c_en, c_boss = tcol[0], tcol[1], tcol[-1]
     end_t = duration - HOLD
     per = T_MOVE + T_FIGHT
-    floors = max(6, int((end_t - T_START - T_MOVE - T_DUEL) / per))
-    h0, plan, hf = _tower_plan(np.random.default_rng([int(rng.integers(2**31)), 61]), floors)
-    win = rng.random() < 0.6
-    boss = (max(1, int(hf * rng.uniform(0.86, 0.95))) if win
-            else int(math.ceil(hf * rng.uniform(1.05, 1.14))) + 1)
+    budget = end_t - T_START - T_MOVE - T_FACE - (N_BLOWS - 1 + HIT_AT) * T_BLOW
+    floors = max(6, int(budget / (per + T_HURT / 5.5)))
+    prng = np.random.default_rng([int(rng.integers(2**31)), 61])
+    h0, plan, hf = _tower_plan(prng, floors)
+    win = rng.random() < WIN_P
+    boss = max(2, int(round(hf * rng.uniform(0.95, 1.15))))       # about his size: anyone's fight
+    duel = _duel_plan(prng, hf, boss, win)
     tw = aw * 0.92
     tx0 = (aw - tw) / 2
     rw = tw / 3
     fh = 250 * k
-    s_boss = T_START + floors * per
+    segs = []                                                     # (start, floor, phase, length)
+    t = T_START
+    for i, fl in enumerate(plan):
+        segs += [(t, i + 1, "move", T_MOVE), (t + T_MOVE, i + 1, "fight", T_FIGHT)]
+        t += per
+        if fl[4]:
+            segs.append((t, i + 1, "hurt", T_HURT))
+            t += T_HURT
+    seg_t = [s_[0] for s_ in segs]
+    s_boss = t
     t_duel = s_boss + T_MOVE
-    t_end = t_duel + T_DUEL
+    t_end = t_duel + T_FACE + (N_BLOWS - 1 + HIT_AT) * T_BLOW     # the last blow lands
+    hx_duel, bx_duel = aw * 0.27, aw * 0.70
     run = Run()
     run.win = win
     _states(run, int(round(t_end / STEP)))
+    fly = np.random.default_rng([int(prng.integers(2**31)), 7])
+    fly_v = np.column_stack([fly.uniform(150, 420, 5) * np.where(np.arange(5) % 2, -1, 1),
+                             -fly.uniform(520, 820, 5)]) * k       # bits that fly off when he trips
 
     def room_x(j):
         return tx0 + (j + 0.5) * rw
@@ -111,37 +190,64 @@ def simulate_tower(style: Style, rng, *, width, height, fps, duration) -> Timeli
         return float(np.clip(42 * k + 9 * k * math.log10(v + 1), 42 * k, 70 * k))
 
     def hero_r(h):
-        return float(np.clip(62 * k + 8 * k * math.log10(h + 1), 62 * k, 88 * k))
+        return float(np.clip(68 * k + 8 * k * math.log10(max(1.0, h) + 1), 68 * k, 92 * k))
+
+    boss_r = 170 * k
+
+    def hero_place(hfl, cam, h, arc):
+        """Hero centre y and size. Stepping into the boss arena he grows (a fight at eye level)
+        and stands on its floor."""
+        w = min(1.0, max(0.0, hfl - floors))
+        hr = hero_r(hf if w > 0 else h) * (1 + 0.75 * w)
+        floor = sy(floors + 1, cam) + fh * 0.40
+        return (sy(hfl, cam) + fh * 0.12) * (1 - w) + (floor - hr * 1.05) * w - arc, hr
+
+    def duel_state(td):
+        """Hero hp, boss hp, current blow (-1 in the face-off), progress within the blow."""
+        q = int((td - T_FACE) // T_BLOW) if td >= T_FACE else -1
+        hh, bb = float(hf), float(boss)
+        for i in range(min(max(q, 0), N_BLOWS)):
+            hh, bb = float(duel[i][1]), float(duel[i][2])
+        u = 0.0
+        if 0 <= q < N_BLOWS:
+            u = (td - T_FACE - q * T_BLOW) / T_BLOW
+            _, h1, b1 = duel[q]
+            e = _ease((u - HIT_AT) / 0.25)
+            hh, bb = hh + (h1 - hh) * e, bb + (b1 - bb) * e
+        return hh, bb, q, u
 
     def scene(t):
         """Where everything is at story time t."""
         if t < T_START:
             f, phase, u = 0, "idle", 0.0
         elif t < s_boss:
-            i = int((t - T_START) // per)
-            f = i + 1
-            tt = t - T_START - i * per
-            phase, u = ("move", tt / T_MOVE) if tt < T_MOVE else ("fight", (tt - T_MOVE) / T_FIGHT)
+            s0, f, phase, dur = segs[bisect.bisect_right(seg_t, t) - 1]
+            u = min(1.0, (t - s0) / dur)
         elif t < t_duel:
             f, phase, u = floors + 1, "move", (t - s_boss) / T_MOVE
         else:
-            f, phase, u = floors + 1, "duel", min(1.0, (t - t_duel) / T_DUEL)
+            f, phase, u = floors + 1, "duel", t - t_duel           # duel: u = seconds into it
         cam = f - 1 + _ease(u) if phase == "move" else float(f)
-        prev_x = aw / 2 if f <= 1 else room_x(plan[f - 2][1])
-        cur_x = aw / 2 if f in (0, floors + 1) else room_x(plan[f - 1][1])
         if f > floors:
-            cur_x = aw * 0.3
+            cam = floors + (1 + CAM_UP) * (_ease(u) if phase == "move" else 1.0)
+        prev_x = aw / 2 if f <= 1 else room_x(plan[f - 2][1])
+        cur_x = hx_duel if f > floors else (aw / 2 if f == 0 else room_x(plan[f - 1][1]))
+        bv = float(boss)
         if f == 0:
-            h = h0
+            h = float(h0)
         elif f <= floors:
-            _, pick, hb, ha = plan[f - 1]
-            h = hb if phase == "move" else hb + (ha - hb) * _ease(u)
+            rooms, pick, hb, new, hurt, after = plan[f - 1]
+            if phase == "move":
+                h = float(hb)
+            elif phase == "fight":
+                q = u if rooms[pick][0] != "?" else (u - REVEAL) / (1 - REVEAL)
+                h = hb + (new - hb) * _ease(q)
+            else:
+                h = new + (after - new) * _ease((u - HIT_AT) / 0.3)
         else:
-            h = hf
-        bv = boss
-        if phase == "duel":
-            d = min(hf, boss) * _ease(u * 1.05)
-            h, bv = hf - d, boss - d
+            h = float(hf)
+            if phase == "duel":
+                h, bv, _, _ = duel_state(u)
         if phase == "move":
             hx = prev_x + (cur_x - prev_x) * _ease(u)
             hfl = f - 1 + _ease(u)
@@ -153,8 +259,35 @@ def simulate_tower(style: Style, rng, *, width, height, fps, duration) -> Timeli
     def sy(fl, cam):
         return ah * 0.70 - (fl - cam) * fh
 
-    n_en = floors * 3
+    def lunge(u, dist):
+        """Attack offset within a blow: dash in, hit, step back."""
+        if u < HIT_AT:
+            return dist * _ease(u / HIT_AT)
+        return dist * (1 - _ease((u - HIT_AT) / 0.45))
 
+    def ambusher(t, f, u, hx):
+        """The Maxixe that jumps him, steals the points and runs off laughing: x, y offset, alpha."""
+        side = -1 if hx < aw / 2 else 1
+        x0, xa = (aw / 2 + side * (aw / 2 + 110 * k)), hx + side * 75 * k
+        if u < HIT_AT:
+            q = u / HIT_AT
+            return x0 + (xa - x0) * _ease(q), -math.sin(math.pi * q) * 110 * k, 1.0
+        if u < 0.55:
+            return xa + side * 30 * k * _ease((u - HIT_AT) / 0.2), 0.0, 1.0
+        q = (u - 0.55) / 0.45
+        return xa + side * 30 * k + (x0 - xa) * _ease(q), -abs(math.sin(q * 9)) * 18 * k, 1.0
+
+    def duel_moves(td):
+        """Attack offsets in the duel: hero dx, hero dy (a hop), boss dx."""
+        _, _, q, bu = duel_state(td)
+        if not 0 <= q < N_BLOWS:
+            return 0.0, 0.0, 0.0
+        if duel[q][0]:
+            hop = math.sin(math.pi * bu / HIT_AT) * 60 * k if bu < HIT_AT else 0.0
+            return lunge(bu, bx_duel - hx_duel - 250 * k), -hop, 0.0
+        return 0.0, 0.0, -lunge(bu, 110 * k)
+
+    n_en = floors * 3
     bump = Bouncer()
 
     def rows_of(t):
@@ -162,7 +295,7 @@ def simulate_tower(style: Style, rng, *, width, height, fps, duration) -> Timeli
         xs, ys, rs, al = np.zeros(n_en), np.full(n_en, -500.0), np.zeros(n_en), np.zeros(n_en)
         fl = np.zeros(n_en)
         pose = np.full(n_en, float(sp.X_WALK))
-        for i, (rooms, pick, hb, ha) in enumerate(plan):
+        for i, (rooms, pick, hb, ha, hurt, after) in enumerate(plan):
             y = sy(i + 1, cam)
             if not -fh < y < ah + fh:
                 continue
@@ -174,28 +307,66 @@ def simulate_tower(style: Style, rng, *, width, height, fps, duration) -> Timeli
                 xs[q], ys[q], rs[q], al[q] = room_x(j), y + fh * 0.12, r, 1.0
                 pose[q] = sp.X_LAUGH if v >= h else sp.X_WALK      # too strong for him: it laughs
                 if j == pick and i + 1 <= f:
-                    if i + 1 < f or phase in ("fight", "duel") and i + 1 == f:
-                        done = i + 1 < f or (phase == "fight" and u >= 1)
-                        p = 1.0 if i + 1 < f else u
+                    if i + 1 < f or phase in ("fight", "hurt") and i + 1 == f:
+                        p = 1.0 if i + 1 < f or phase == "hurt" else u
                         rs[q] = r * (1 - 0.35 * p)
-                        al[q] = 0.0 if done else 1.0 - 0.3 * p
+                        al[q] = 0.0 if p >= 1 else 1.0 - 0.3 * p
                         fl[q] = 0.6 * p
                         pose[q] = sp.X_HIT if p < 0.7 else sp.X_KO
-        hr = hero_r(h)
         over = t >= t_end
-        boss_dead = phase == "duel" and win and u > 0.97
-        hpose = {"idle": sp.H_PEACE, "move": sp.H_JUMP, "fight": sp.H_ANGRY, "duel": sp.H_ANGRY}[phase]
+        hy, hr = hero_place(hfl, cam, h, arc)
+        boss_y = sy(floors + 1, cam) + fh * 0.40 - boss_r
+        hpose = {"idle": sp.H_PEACE, "move": sp.H_JUMP, "fight": sp.H_ANGRY, "hurt": sp.H_ANGRY,
+                 "duel": sp.H_ANGRY}[phase]
+        hflash = 0.4 if phase == "fight" and u < 0.3 else 0.0
+        bpose, bflash, bx = (sp.B_ROAR if phase == "duel" else sp.B_IDLE), 0.0, bx_duel
+        amb = ([-500.0], 0.0, 50 * k, 0.0, sp.X_RAGE)                # x, y, r, alpha, pose
+        bits = (np.full(5, -500.0), np.full(5, -500.0), 0.0)
+        if 1 <= f <= floors:
+            rooms, pick, hb, new, hurt, after = plan[f - 1]
+            if phase == "fight" and rooms[pick][0] == "?" and rooms[pick][1] == "/" and u >= REVEAL:
+                hpose, hflash = sp.H_SHOCKED, 0.6 * math.exp(-(u - REVEAL) * 8)
+            if phase == "hurt":
+                kind, loss = hurt
+                hpose = sp.H_SHOCKED if u < HIT_AT else (sp.H_HIT if u < 0.78 else sp.H_ANGRY)
+                if u >= HIT_AT:
+                    hflash = 0.8 * math.exp(-(u - HIT_AT) * 10)
+                if kind == "ambush":
+                    ax, ay, aa = ambusher(t, f, u, hx)
+                    amb = ([ax], hy + ay, enemy_r(loss) * 1.1, aa, sp.X_RAGE if u < HIT_AT else sp.X_LAUGH)
+                elif u >= HIT_AT:
+                    tau = (u - HIT_AT) * T_HURT
+                    bits = (hx + fly_v[:, 0] * tau, hy - hr * 0.3 + fly_v[:, 1] * tau + 0.5 * 1900 * k * tau ** 2,
+                            max(0.0, 1 - tau / (T_HURT * (1 - HIT_AT))))
+        lock = 0
+        if phase == "duel":
+            hh, bb, q, bu = duel_state(u)
+            lock = sp.LOCK                                       # he keeps facing the boss
+            dx, dy, bdx = duel_moves(u)
+            hx, hy, bx = hx + dx, hy + dy, bx + bdx
+            if 0 <= q < N_BLOWS:
+                if duel[q][0]:
+                    hpose = sp.H_JUMP if bu < HIT_AT + 0.2 else sp.H_ANGRY
+                    if bu >= HIT_AT:
+                        bpose = sp.B_HURT if bu < HIT_AT + 0.45 else sp.B_ROAR
+                        bflash = 0.8 * math.exp(-(bu - HIT_AT) * 10)
+                else:
+                    bpose = sp.B_ROAR
+                    if bu >= HIT_AT:
+                        hpose = sp.H_HIT if bu < HIT_AT + 0.45 else sp.H_ANGRY
+                        hflash = 0.8 * math.exp(-(bu - HIT_AT) * 10)
         if over:
-            hpose = sp.H_VICTORY if win else sp.H_HIT
-        bpose = sp.B_ROAR if phase == "duel" else sp.B_IDLE
-        if boss_dead:
-            bpose = sp.B_DEFEATED
-        boss_y = sy(floors + 1, cam) + fh * 0.12 - 40 * k
+            since = t - t_end
+            if win:
+                hpose, bpose = sp.H_VICTORY, sp.B_DEFEATED
+            else:
+                hpose, bpose = (sp.H_HIT if since < 0.9 else sp.H_SAD), sp.B_IDLE   # arms crossed, smug
         parts = [(xs, ys, rs, c_en, al, fl, sp.MAXIXE, pose),
-                 ([aw * 0.68], boss_y, 128 * k, c_boss, 1.0, 0.4 * u if phase == "duel" and u < 0.97 else 0.0,
-                  sp.BOSS, bpose),
-                 ([hx], sy(hfl, cam) + fh * 0.12 - arc, hr * 1.05, c_hero, 1.0,
-                  0.4 if phase == "fight" and u < 0.3 else 0.0, sp.HERO, hpose)]
+                 ([bx], boss_y, boss_r, c_boss, max(0.0, 1 - (t - t_end - 1.6) / 0.6) if over and win else 1.0,
+                  bflash, sp.BOSS, bpose),
+                 ([hx], hy, hr * 1.05, c_hero, 1.0, hflash, sp.HERO, hpose + lock),
+                 (amb[0], amb[1], amb[2], c_en, amb[3], 0.0, sp.MAXIXE, amb[4]),
+                 (bits[0], bits[1], 20 * k, c_hero, bits[2], 0.0, sp.SLICE, sp.S_SCARED)]
         return _pack(parts, ox, oy)
 
     def room(ctx, x, y, w, h_, kk, tint=None):
@@ -209,6 +380,14 @@ def simulate_tower(style: Style, rng, *, width, height, fps, duration) -> Timeli
         ctx.set_line_width(2.5 * kk)
         ctx.stroke()
 
+    def opened(fl_, j, f, phase, u):
+        """Has the hero already opened the crate in this room?"""
+        rooms, pick = plan[fl_ - 1][:2]
+        if j != pick:
+            return False
+        at = REVEAL if rooms[j][0] == "?" else 0.5
+        return fl_ < f or (fl_ == f and (phase == "hurt" or (phase == "fight" and u > at)))
+
     def decor(ctx, t, lang, light, kk):
         f, phase, u, cam, *_ = scene(t)
         for fl_ in range(max(0, int(cam) - 3), min(floors + 1, int(cam) + 4) + 1):
@@ -217,60 +396,148 @@ def simulate_tower(style: Style, rng, *, width, height, fps, duration) -> Timeli
             if fl_ == 0:
                 _panel(ctx, ox + tx0, oy + y + fh * 0.42, tw, 22 * kk, 10 * kk, (0.45, 0.3, 0.55), 1.0, kk, depth=6)
                 continue
-            if fl_ == floors + 1:
-                room(ctx, ox + tx0, top, tw, fh * 0.88, kk, BAD)
+            if fl_ == floors + 1:                          # the boss arena: two floors tall
+                room(ctx, ox + tx0, oy + y + fh * 0.46 - 1.95 * fh, tw, 1.95 * fh, kk, BAD)
                 continue
-            rooms, pick, hb, ha = plan[fl_ - 1]
+            rooms = plan[fl_ - 1][0]
             for j, (kind, v) in enumerate(rooms):
                 room(ctx, ox + tx0 + j * rw + 6 * kk, top, rw - 12 * kk, fh * 0.88, kk)
-                if kind == "x" and not (j == pick and (fl_ < f or (fl_ == f and phase == "fight" and u > 0.5))):
+                if kind in ("x", "?") and not opened(fl_, j, f, phase, u):
                     sp.draw(ctx, sp.PROP, sp.P_CRATE, ox + room_x(j), oy + y + 24 * kk, 118 * kk,
-                            angle=0.05 * math.sin(t * 3 + j))
+                            angle=0.05 * math.sin(t * 3 + j) + (0.08 * math.sin(t * 17) if kind == "?" else 0.0))
+
+    def hp_bar(ctx, x, y, frac, color, kk):
+        bw_, bh_ = 230 * kk, 28 * kk
+        _rounded(ctx, x - bw_ / 2, y, bw_, bh_, bh_ / 2)
+        ctx.set_source_rgba(0.1, 0.05, 0.12, 0.85)
+        ctx.fill()
+        if frac > 0:
+            _rounded(ctx, x - bw_ / 2 + 4 * kk, y + 4 * kk, (bw_ - 8 * kk) * frac, bh_ - 8 * kk, (bh_ - 8 * kk) / 2)
+            ctx.set_source_rgb(*color)
+            ctx.fill()
 
     def hud(ctx, t, lang, light, kk):
         f, phase, u, cam, hx, hfl, arc, h, bv = scene(t)
         for i in range(max(0, int(cam) - 3), min(floors, int(cam) + 4)):
-            rooms, pick, hb, ha = plan[i]
+            rooms, pick = plan[i][:2]
             y = sy(i + 1, cam)
             for j, (kind, v) in enumerate(rooms):
-                if j == pick and (i + 1 < f or (i + 1 == f and phase == "fight" and u >= 1)):
+                if j == pick and (i + 1 < f or (i + 1 == f and (phase == "hurt" or phase == "fight" and u >= 1))):
                     continue
-                shown = v
-                if j == pick and i + 1 == f and phase == "fight":
-                    shown = max(0, round(v * (1 - _ease(u)))) if kind == "e" else v
-                if kind == "x":
+                if kind == "?":
+                    if opened(i + 1, j, f, phase, u):
+                        good = v == "x"
+                        _label(ctx, "x2" if good else "÷2", ox + room_x(j), oy + y - fh * 0.27, 64 * kk, style,
+                               fill=GOLD if good else BAD, scale=1 + 0.5 * math.exp(-(u - REVEAL) * 8))
+                    else:
+                        _label(ctx, "?", ox + room_x(j), oy + y + 24 * kk, 64 * kk, style, fill=GOLD)
+                elif kind == "x":
                     _label(ctx, "x2", ox + room_x(j), oy + y + 24 * kk, 54 * kk, style, fill=GOLD)
                 else:
+                    shown = v
+                    if j == pick and i + 1 == f and phase == "fight":
+                        shown = max(0, round(v * (1 - _ease(u))))
                     r = enemy_r(v) * 1.1
                     _label(ctx, shown, ox + room_x(j), oy + y + fh * 0.12 + r * 0.45, r * 0.85, style,
                            fill=BAD if v >= h else WHITE)
         hv = int(round(h))                                     # his number, printed on the T-shirt
-        hr = hero_r(h) * 1.05
-        _label(ctx, hv, ox + hx, oy + sy(hfl, cam) + fh * 0.12 - arc + hr * 0.2,
-               min(hr * 0.5, hr * 1.7 / max(2, len(str(hv)))), style, scale=bump("hero", hv, t), fill=GOLD)
+        hy, hr = hero_place(hfl, cam, h, arc)
+        hr *= 1.05
+        if phase == "duel":
+            dx, dy, _ = duel_moves(u)
+            hx, hy = hx + dx, hy + dy
+        _label(ctx, hv, ox + hx, oy + hy + hr * 0.2, min(hr * 0.5, hr * 1.7 / max(2, len(str(hv)))), style,
+               scale=bump("hero", hv, t), fill=GOLD)
+        if 1 <= f <= floors:                                   # the setback, spelled out
+            rooms, pick, hb, new, hurt, after = plan[f - 1]
+            since, word, lost = None, None, 0
+            if phase == "hurt" and u >= HIT_AT:
+                since, word, lost = (u - HIT_AT) * T_HURT, hurt[0], new - after
+            elif phase == "fight" and rooms[pick][0] == "?" and u >= REVEAL:
+                since = (u - REVEAL) * T_FIGHT
+                word, lost = ("lucky", 0) if rooms[pick][1] == "x" else ("trap", hb - new)
+            if since is not None:
+                _alert(ctx, style, _tx(word, lang), since, ox + aw / 2, oy + hy - hr - 190 * kk, aw * 0.92, kk,
+                       good=word == "lucky")
+                if lost and since < 0.9:
+                    _label(ctx, f"-{lost}", ox + hx + 70 * kk, oy + hy - hr - 30 * kk - 110 * kk * since, 76 * kk,
+                           style, 1 - since / 0.9, fill=BAD)
+            if phase == "hurt" and hurt[0] == "ambush" and u >= 0.5:      # the thief runs off with them
+                ax, ay, _ = ambusher(t, f, u, hx)
+                _label(ctx, f"+{hurt[1]}", ox + ax, oy + hy + ay - enemy_r(hurt[1]) * 1.3, 52 * kk, style, fill=BAD)
+            if phase == "hurt" and hurt[0] == "trip" and HIT_AT <= u < 0.9:
+                sp.draw(ctx, sp.PROP, sp.P_DIZZY, ox + hx, oy + hy - hr * 1.05, 110 * kk, angle=0.3 * math.sin(t * 8))
         by = sy(floors + 1, cam)
-        if -fh < by < ah + fh and not (phase == "duel" and win and u > 0.97):
-            _label(ctx, int(round(bv)), ox + aw * 0.68, oy + by + fh * 0.12 - 40 * k - 128 * k - 26 * kk, 72 * kk,
-                   style, fill=BAD, scale=bump("boss", int(bv) // 10, t))
+        boss_dead = t >= t_end and win
+        if -fh < by < ah + fh and not boss_dead:
+            bx = bx_duel + (duel_moves(u)[2] if phase == "duel" else 0.0)
+            top_b = oy + by + fh * 0.40 - 2 * boss_r                # top of his crown
+            _label(ctx, int(round(bv)), ox + bx, top_b - 66 * kk, 72 * kk, style, fill=BAD,
+                   scale=bump("boss", int(round(bv)), t))
+            if phase == "duel":
+                hp_bar(ctx, ox + bx, top_b - 30 * kk, max(0.0, bv / boss), BAD, kk)
+        if phase == "duel":
+            hp_bar(ctx, ox + hx, oy + hy - hr - 40 * kk, max(0.0, h / hf), GOOD, kk)
+            hh, bb, q, bu = duel_state(u)
+            if 0 <= q < N_BLOWS and bu >= HIT_AT:              # damage numbers fly off the one hit
+                since = (bu - HIT_AT) * T_BLOW
+                prev = (hf, boss) if q == 0 else duel[q - 1][1:]
+                if duel[q][0]:                                 # beside the one who took it
+                    dmg, x, y = prev[1] - duel[q][2], ox + bx_duel + boss_r * 1.15, oy + by + fh * 0.40 - boss_r * 1.3
+                else:
+                    dmg, x, y = prev[0] - duel[q][1], ox + hx_duel - hr * 1.2, oy + hy - hr * 0.2
+                if dmg > 0 and since < 0.6:
+                    _label(ctx, f"-{dmg}", x, y - 120 * kk * since, 76 * kk, style, 1 - since / 0.6,
+                           fill=BAD, scale=1 + 0.4 * math.exp(-since * 10))
+        if s_boss <= t < t_duel + T_FACE:
+            since = t - s_boss
+            _label(ctx, _tx("boss", lang), ox + aw / 2, oy + ah * 0.40, 120 * kk, style,
+                   0.6 + 0.4 * math.sin(since * 14), scale=1 + 0.3 * math.exp(-since * 6), fill=BAD)
         _label(ctx, _tx("floor", lang, n=min(f, floors + 1)), ox + aw / 2, oy - 50 * kk, 58 * kk, style,
                scale=bump("floor", f, t), fill=GOLD)
         if t >= t_end:
             _banner(ctx, style, _tx("win" if win else "close", lang), width, oy + ah * 0.30, kk, t - t_end)
 
-    for i in range(floors):                                   # sounds: land, count up, absorb
-        s = T_START + i * per
-        run.ev(int(s / STEP), "bounce", 0.5, 0.7, 0.5, 0.6)
-        for q in range(6):
-            run.ev(int((s + T_MOVE + q * T_FIGHT / 6) / STEP), "lane", room_x(plan[i][1]) / aw, 0.7, q, 0.4)
-        run.ev(int((s + per - 0.05) / STEP), "spawn" if plan[i][0][plan[i][1]][0] == "x" else "pop",
-               room_x(plan[i][1]) / aw, 0.7, 0.7, 0.8)
-    run.ev(int(s_boss / STEP), "implode", 0.5, 0.2, 0.5, 1.0)
-    for q in range(int(T_DUEL / 0.12)):
-        run.ev(int((t_duel + q * 0.12) / STEP), "lane", 0.5, 0.6, min(5, q * 6 // int(T_DUEL / 0.12)), 0.45)
-    run.ev(run.end, "pop", 0.68 if win else 0.3, 0.6, 0.6, 1.3)
+    def at(s):
+        return int(round(s / STEP))
+
+    for (s0, f, phase, dur) in segs:                          # sounds
+        rooms, pick, hb, new, hurt, after = plan[f - 1]
+        x = room_x(pick) / aw
+        if phase == "move":
+            run.ev(at(s0), "bounce", 0.5, 0.7, 0.5, 0.6)
+        elif phase == "fight":
+            kind = rooms[pick][0]
+            if kind == "?":
+                good = rooms[pick][1] == "x"
+                run.ev(at(s0 + REVEAL * dur), "spawn" if good else "pop", x, 0.7, 0.9 if good else 0.4, 1.1)
+                if not good:
+                    run.ev(at(s0 + REVEAL * dur), "lane", x, 0.7, 0, 0.7)
+                for q in range(4):
+                    run.ev(at(s0 + (REVEAL + q * 0.12) * dur), "lane", x, 0.7, (q + 2) if good else (3 - q), 0.4)
+            else:
+                for q in range(6):
+                    run.ev(at(s0 + q * dur / 6), "lane", x, 0.7, q, 0.4)
+                run.ev(at(s0 + dur - 0.05), "spawn" if kind == "x" else "pop", x, 0.7, 0.7, 0.8)
+        else:
+            run.ev(at(s0 + HIT_AT * dur), "pop", x, 0.7, 0.4, 1.0)            # the hit: shake
+            run.ev(at(s0 + HIT_AT * dur), "lane", x, 0.7, 0, 0.7)
+            for q in range(4):
+                run.ev(at(s0 + (HIT_AT + 0.06 + q * 0.06) * dur), "lane", x, 0.7, 3 - q, 0.4)
+    run.ev(at(s_boss), "implode", 0.5, 0.2, 0.5, 1.0)
+    for q, (hero_hits, hh, bb) in enumerate(duel):
+        s_hit = t_duel + T_FACE + (q + HIT_AT) * T_BLOW
+        last = q == N_BLOWS - 1
+        x = (bx_duel if hero_hits else hx_duel) / aw
+        left = (bb / boss) if hero_hits else (hh / hf)
+        run.ev(at(s_hit), "pop", x, 0.65, 0.5, 1.4 if last else 0.9)
+        run.ev(at(s_hit), "lane", x, 0.65, int(5 * (1 - left)), 0.5)
+        run.ev(at(s_hit - HIT_AT * T_BLOW), "bounce", x, 0.65, 0.5, 0.4)
     run.ev(run.end, "spawn", 0.5, 0.5, 0.9, 1.4)
+    n_set = sum(1 for p in plan if p[4]) + sum(1 for p in plan if p[0][p[1]] == ("?", "/"))
     return _timeline("tower", style, width, height, fps, duration, run, rows_of, decor, hud,
-                     {"rule": "tower_absorb", "floors": floors, "boss": int(boss), "hero": int(hf)}, lanes=6)
+                     {"rule": "tower_absorb", "floors": floors, "boss": int(boss), "hero": int(hf),
+                      "setbacks": n_set}, lanes=6)
 
 
 # ------------------------------------------------------------------ ballrun
@@ -282,7 +549,7 @@ def _play_ballrun(seed, k, aw, ah, waves):
     run = Run()
     grav = 1100 * k
     br = 15 * k
-    bad = int(rng.integers(1, 3)) if rng.random() < 0.5 else -1   # never the first gate: let the crowd grow first
+    bad = int(rng.integers(1, 3))             # always one ÷2 gate, never the first: let the crowd grow first
     gates = []
     for i, yf in enumerate((0.24, 0.42, 0.62)):
         op = ("/", 2) if i == bad else ("x", int(rng.choice([2, 2, 3])))
@@ -402,8 +669,9 @@ def simulate_ballrun(style: Style, rng, *, width, height, fps, duration) -> Time
     waves = max(5, int((end_t - 3.0) / R_WAVE))
     run = _play_ballrun([int(rng.integers(2**31)), 67], k, aw, ah, waves)
     c = run.info["count"]
-    win = c > 4 and rng.random() < 0.6
-    goal = max(2, int(c * rng.uniform(0.88, 0.96))) if win else int(math.ceil(c * rng.uniform(1.04, 1.12))) + 1
+    win = c > 4 and rng.random() < WIN_P
+    goal = (max(2, min(c - 1, int(c * rng.uniform(0.92, 0.98)))) if win     # fills it with a handful to spare
+            else int(math.ceil(c * rng.uniform(1.02, 1.07))) + 1)           # a handful short
     run.win = win
     info = run.info
     gates, saw, cup_y, cup_w, br = info["gates"], info["saw"], info["cup_y"], info["cup_w"], info["br"]
@@ -701,6 +969,40 @@ def simulate_sort(style: Style, rng, *, width, height, fps, duration) -> Timelin
         sol = None
     if sol is None:
         raise RuntimeError("sort: no puzzle fits")
+
+    def apply_moves(tb, mvs):
+        st = [list(x) for x in tb]
+        for i, j in mvs:
+            st[j].append(st[i].pop())
+        return st
+
+    def legal(st):
+        out = []
+        for i, a in enumerate(st):
+            if not a or (len(a) == cap and len(set(a)) == 1):
+                continue
+            for j, b in enumerate(st):
+                if i != j and len(b) < cap and (not b or b[-1] == a[-1]) and (b or len(set(a)) > 1):
+                    out.append((i, j))
+        return out
+
+    mistakes: set = set()                                      # wrong moves: frustration, then recovery
+    for _ in range(int(rng.integers(1, 3))):
+        for _try in range(10):
+            q = int(rng.integers(2, max(3, int(len(sol) * 0.6))))
+            if any(abs(q - x) < 3 for x in mistakes):
+                continue
+            st = apply_moves(tubes, sol[:q])
+            opts = [mv for mv in legal(st) if mv != sol[q]]
+            if not opts:
+                continue
+            bad = opts[int(rng.integers(len(opts)))]
+            rest = _solve_sort(apply_moves(st, [bad]), cap)
+            if rest is None or len(rest) < len(sol) - q or q + 1 + len(rest) > (end_t - 1.5) / 0.4:
+                continue
+            sol = sol[:q] + [bad] + rest
+            mistakes = {x for x in mistakes if x < q} | {q}
+            break
     m = len(sol)
     mt = (end_t - 1.5) / m                                     # seconds per move (story time)
     nt = nc + 2
@@ -725,8 +1027,8 @@ def simulate_sort(style: Style, rng, *, width, height, fps, duration) -> Timelin
         snaps.append(cur)
         if len(cur[j]) == cap and len({colors[b] for b in cur[j]}) == 1:
             done_at.setdefault(j, q)
-    win = rng.random() < 0.6
-    limit = m + int(rng.integers(1, 6)) if win else max(5, m - int(rng.integers(1, 5)))
+    win = rng.random() < WIN_P
+    limit = m + int(rng.integers(0, 3)) if win else max(5, m - int(rng.integers(1, 3)))   # tight either way
     t_end = 1.0 + m * mt
     bump = Bouncer()
     run = Run()
@@ -764,7 +1066,8 @@ def simulate_sort(style: Style, rng, *, width, height, fps, duration) -> Timelin
             fl[b] = 0.3
         ex = np.full(nid, -1.0)
         if mv is not None:
-            ex[cur[mv[0]][-1]] = sp.S_SCARED if u < 0.65 else sp.S_HAPPY     # whee
+            ok = q not in mistakes
+            ex[cur[mv[0]][-1]] = sp.S_SCARED if u < 0.65 or not ok else sp.S_HAPPY     # whee (or oops)
         for tb, qd in done_at.items():
             if qd < q:
                 for b in cur[tb]:
@@ -794,6 +1097,10 @@ def simulate_sort(style: Style, rng, *, width, height, fps, duration) -> Timelin
         _label(ctx, _tx("moves", lang, n=q, m=limit), ox + aw / 2, oy + bottom - th - 210 * kk, 66 * kk, style,
                0.6 + 0.4 * math.sin(t * 12) ** 2 if over else 1.0, scale=bump("moves", q, t),
                fill=BAD if over else WHITE)
+        done = [x for x in mistakes if 1.0 + (x + 1) * mt <= t]
+        if done:
+            _alert(ctx, style, _tx("oops", lang), t - 1.0 - (max(done) + 1) * mt, ox + aw / 2,
+                   oy + bottom - th - 320 * kk, aw * 0.9, kk)
         if t >= t_end:
             _banner(ctx, style, _tx("solved" if win else "over", lang), width, oy + ah * 0.18, kk, t - t_end)
             _presenter(ctx, t, t_end, "win" if win else "lose", ox, oy, aw, ah, kk)
@@ -804,11 +1111,15 @@ def simulate_sort(style: Style, rng, *, width, height, fps, duration) -> Timelin
         run.ev(int((t0 + 0.98 * mt) / STEP), "lane", (j + 0.5) / nt, 0.6, colors[snaps[q][i][-1]] % 6, 0.45)
         if done_at.get(j) == q:
             run.ev(int((t0 + mt) / STEP), "spawn", (j + 0.5) / nt, 0.6, 0.9, 1.1)
+        if q in mistakes:
+            run.ev(int((t0 + mt) / STEP), "pop", (j + 0.5) / nt, 0.6, 0.4, 0.75)
+            run.ev(int((t0 + mt) / STEP), "lane", (j + 0.5) / nt, 0.6, 0, 0.6)
         if q == limit and not win:
             run.ev(int((t0 + mt) / STEP), "pop", 0.5, 0.3, 0.5, 1.0)
     run.ev(run.end, "spawn", 0.5, 0.4, 0.9, 1.4)
     return _timeline("sort", style, width, height, fps, duration, run, rows_of, decor, hud,
-                     {"rule": "ball_sort", "colors": nc, "moves": m, "limit": int(limit)}, lanes=6)
+                     {"rule": "ball_sort", "colors": nc, "moves": m, "limit": int(limit),
+                      "mistakes": len(mistakes)}, lanes=6)
 
 
 # -------------------------------------------------------------------- guess

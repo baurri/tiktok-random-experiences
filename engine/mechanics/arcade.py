@@ -11,10 +11,12 @@ sounds, with game stakes: numbers that tick down, upgrades, a boss, a final coun
 - merge:  numbered slices drop into a jar; equal numbers merge and double:
           does it reach the goal before the jar overflows?
 - bricks: a stream of slices bounces into numbered blocks that step down every
-          round: on which round does a block reach the bottom?
+          round: does it survive to the goal round before a block reaches the line?
 
 Every story is simulated at a fixed step until its outcome, then played back fitted
 to the video: the outcome lands a few seconds before the end, then the result banner.
+Drama rules (Nov 2026): the outcome is a coin flip (WIN_P), the finish is close either
+way, and the way there has setbacks (wrong doors, wrong moves, traps) before the comeback.
 Numbers are on screen here on purpose: counting down is the tension.
 """
 from __future__ import annotations
@@ -34,6 +36,7 @@ STEP = 1 / 60                 # simulation step (seconds of story)
 HOLD = 4.2                    # rule seconds from the outcome to the end (banner + comment card)
 EXTRA = int(HOLD * 2.4 / STEP)   # steps simulated after the outcome (covers the fastest fit)
 MIN_SPEED, MAX_SPEED = 0.6, 2.0  # how much the fitted playback may stretch the story
+WIN_P = 0.5                   # victory or heartbreak: a coin flip, so nobody can call the ending
 GOOD = (0.25, 0.80, 0.42)
 BAD = (0.93, 0.28, 0.30)
 INK = (0.13, 0.06, 0.17)          # outline of every game label
@@ -53,6 +56,16 @@ TEXT = {
     "round": {"pt": "RODADA {n}", "en": "ROUND {n}", "es": "RONDA {n}", "ko": "{n} 라운드"},
     "out": {"pt": "FIM NA RODADA {n}!", "en": "OUT ON ROUND {n}!", "es": "¡FIN EN LA RONDA {n}!",
             "ko": "{n} 라운드 종료!"},
+    # setbacks: the frustration before the comeback (or the heartbreak)
+    "ambush": {"pt": "EMBOSCADA!", "en": "AMBUSH!", "es": "¡EMBOSCADA!", "ko": "기습!"},
+    "trip": {"pt": "TROPEÇOU!", "en": "TRIPPED!", "es": "¡TROPEZÓ!", "ko": "넘어졌다!"},
+    "trap": {"pt": "ARMADILHA!", "en": "TRAP!", "es": "¡TRAMPA!", "ko": "함정!"},
+    "lucky": {"pt": "SORTE!", "en": "LUCKY!", "es": "¡SUERTE!", "ko": "행운!"},
+    "wrong": {"pt": "PORTA ERRADA!", "en": "WRONG DOOR!", "es": "¡PUERTA EQUIVOCADA!", "ko": "잘못된 문!"},
+    "oops": {"pt": "OPS!", "en": "OOPS!", "es": "¡UPS!", "ko": "앗!"},
+    "round_of": {"pt": "RODADA {n}/{m}", "en": "ROUND {n}/{m}", "es": "RONDA {n}/{m}", "ko": "{n}/{m} 라운드"},
+    "survived": {"pt": "SOBREVIVEU!", "en": "SURVIVED!", "es": "¡SOBREVIVIÓ!", "ko": "생존!"},
+    "one_short": {"pt": "FALTOU 1 RODADA!", "en": "ONE ROUND SHORT!", "es": "¡FALTÓ 1 RONDA!", "ko": "1라운드 부족!"},
 }
 
 
@@ -130,6 +143,16 @@ def _banner(ctx, style, text, width, y, kk, since):
     size = gametext.fit(ctx, text, 120 * kk, 0.88 * width)
     pop = 1 + 0.35 * math.exp(-since * 9) * math.cos(since * 22)
     gametext.draw(ctx, text, width / 2, y, size, GOLD, INK, u, scale=pop, outline_w=0.2, angle=-0.04)
+
+
+def _alert(ctx, style, text, since, x, y, max_w, kk, good=False):
+    """A setback (or a lucky break) spelled out: pops in big, holds a second, fades."""
+    if not 0 <= since < 1.3:
+        return
+    a = min(1.0, since / 0.12) * max(0.0, min(1.0, (1.3 - since) / 0.3))
+    size = gametext.fit(ctx, text, 92 * kk, max_w)
+    _label(ctx, text, x, y, size, style, a, scale=1 + 0.4 * math.exp(-since * 9), fill=GOLD if good else BAD,
+           angle=-0.05)
 
 
 def _rounded(ctx, x, y, w, h, r):
@@ -247,6 +270,19 @@ def _timeline(mech, style, width, height, fps, duration, run, rows_of, decor, hu
     return tl
 
 
+def _spread(rng, lo, hi, m, gap=2):
+    """Up to m indices in [lo, hi), at least `gap` apart: where the setbacks go."""
+    idx = list(range(lo, hi))
+    if not idx or m <= 0:
+        return []
+    pick = idx[:1]
+    for _ in range(60):
+        pick = sorted(int(x) for x in rng.choice(idx, size=min(m, len(idx)), replace=False))
+        if all(b - a >= gap for a, b in zip(pick, pick[1:])):
+            return pick
+    return pick[:1]
+
+
 def _geometry(width, height):
     k = width / 1080
     ax0, ay0, ax1, ay1 = safe_arena(width, height)
@@ -264,9 +300,10 @@ def _oplabel(op):
     return {"+": f"+{a}", "x": f"x{a}", "-": f"-{a}", "/": f"÷{a}"}[kind]
 
 
-def _ops_pair(rng, n, cap, scale=1.0):
+def _ops_pair(rng, n, cap, scale=1.0, force_bad=False):
     """One gate pair: usually one good and one bad, sometimes two goods of different size.
-    Additions are mostly absolute (scale) so growth stays readable instead of exploding."""
+    Additions are mostly absolute (scale) so growth stays readable instead of exploding.
+    force_bad: always one bad gate (a planned wrong door needs one to walk into)."""
     def good():
         if n * 2 <= cap * 0.35 and rng.random() < 0.3:
             return ("x", 3 if n * 3 <= cap * 0.2 and rng.random() < 0.3 else 2)
@@ -278,16 +315,18 @@ def _ops_pair(rng, n, cap, scale=1.0):
         return ("-", max(1, int(round(rng.uniform(3, 10) * scale + n * rng.uniform(0.08, 0.25)))))
 
     a = good()
-    b = bad() if rng.random() < 0.72 else good()
+    b = bad() if force_bad or rng.random() < 0.72 else good()
     if b == a:
         b = ("+", a[1] + 1) if a[0] == "+" else ("+", max(1, n // 2))
     return [a, b] if rng.random() < 0.5 else [b, a]
 
 
-def _choose(rng, ops, n):
+def _choose(rng, ops, n, wrong=False):
+    """The door the runners head for: the best one, except on the planned wrong doors
+    (the frustration the comeback needs) and a rare unplanned slip."""
     vals = [_apply(o, n) for o in ops]
     best = int(np.argmax(vals))
-    return best if rng.random() < 0.82 else 1 - best          # sometimes the wrong door: drama
+    return 1 - best if wrong or rng.random() < 0.06 else best
 
 
 def _draw_gates(ctx, gates, ox, oy, aw, pass_y, style, kk):
@@ -328,9 +367,12 @@ def _play_horde(seed, k, aw, ah, waves, boss_hp):
     E = np.zeros((0, 7))                    # x, y, hp, maxhp, r, popt (inf = alive), hit time
     B = np.zeros((0, 3))                    # bullets: x, y, damage
     P = np.zeros((0, 5))                    # boss burst: x, y, vx, vy, born
-    gates, pops = [], []
+    gates, pops, alerts = [], [], []
     boss = None
     nxt_wave, wave_i, nxt_gate, nxt_fire = 0.2, 0, 1.6, 0.0
+    n_gates = int((t_boss - 4.5 - 1.6) / 3.9) + 1
+    wrong = set(_spread(rng, 1, n_gates, 2))          # planned wrong doors: the frustration
+    gi = 0
     note_t = pop_t = leak_t = -10.0
     dead_t = math.inf
     step = 0
@@ -347,7 +389,9 @@ def _play_horde(seed, k, aw, ah, waves, boss_hp):
             wave_i += 1
             nxt_wave += H_WAVE
         if live and t >= nxt_gate and t < t_boss - 4.5:
-            gates.append({"y": -60 * k, "ops": _ops_pair(rng, guns, 30, 0.2), "pick": None, "done": False})
+            gates.append({"y": -60 * k, "ops": _ops_pair(rng, guns, 30, 0.2, gi in wrong), "pick": None,
+                          "done": False, "wrong": gi in wrong})
+            gi += 1
             nxt_gate += float(rng.uniform(3.4, 4.4))
         if live and boss is None and t >= t_boss:
             boss = {"y": by0, "dmg": 0.0, "popt": math.inf, "hitt": -10.0}
@@ -360,7 +404,7 @@ def _play_horde(seed, k, aw, ah, waves, boss_hp):
         if ahead:
             g = ahead[0]
             if g["pick"] is None:
-                g["pick"] = _choose(rng, g["ops"], guns)
+                g["pick"] = _choose(rng, g["ops"], guns, g["wrong"])
             target = aw * (0.25 + 0.5 * g["pick"])
         elif low.any() and (boss is None or E[low, 1].max() > ys - 330 * k):
             target = float(E[np.argmax(np.where(low, E[:, 1], -1e9)), 0])
@@ -426,6 +470,11 @@ def _play_horde(seed, k, aw, ah, waves, boss_hp):
             if live:
                 leak_t = t
                 run.ev(step, "bounce", 0.5, 1.0, 0.2, 0.8)
+                lost = min(guns - 1, int(leak.sum())) if boss is None else 0
+                if lost > 0:                                 # a Maxixe that slips through takes a gun
+                    guns -= lost
+                    pops.append((t, sx, ys - 110 * k, f"-{lost}", False))
+                    run.ev(step, "lane", sx / aw, 0.9, 0, 0.6)
         for g in gates:
             g["y"] += 300 * k * STEP
             if live and not g["done"] and g["y"] >= ys:
@@ -437,7 +486,9 @@ def _play_horde(seed, k, aw, ah, waves, boss_hp):
                 if good:
                     run.ev(step, "spawn", sx / aw, 0.9, 0.9, 1.3)
                 else:
+                    alerts.append(t)
                     run.ev(step, "lane", sx / aw, 0.9, 0, 0.6)
+                    run.ev(step, "pop", sx / aw, 0.9, 0.4, 0.9)
                 guns = new
         gates = [g for g in gates if g["y"] < ah + 100 * k]
         if live and boss is not None and t >= t_boss + H_BOSS:   # the boss reaches the squad
@@ -453,7 +504,7 @@ def _play_horde(seed, k, aw, ah, waves, boss_hp):
                            B[:, :2].astype(np.float32), P[:, [0, 1, 4]].copy(),
                            [(g["y"], g["ops"], g["pick"], g["done"]) for g in gates],
                            None if boss is None else (boss["y"], boss_hp - boss["dmg"], boss["popt"], boss["hitt"]),
-                           pops[-5:], leak_t, dead_t))
+                           pops[-5:], leak_t, dead_t, alerts[-1] if alerts else -10.0))
         step += 1
         if run.end is not None and step > run.end + EXTRA:
             return run
@@ -469,9 +520,9 @@ def simulate_horde(style: Style, rng, *, width, height, fps, duration) -> Timeli
     waves = max(5, int((end_t - H_BOSS - 4.0) / H_WAVE))
     seed = [int(rng.integers(2**31)), 41]
     dmg = _play_horde(seed, k, aw, ah, waves, math.inf).info["boss_damage"]
-    win = rng.random() < 0.6
-    hp = (max(10, int(dmg * rng.uniform(0.91, 0.96))) if win
-          else int(math.ceil(dmg * rng.uniform(1.03, 1.07))) + 2)
+    win = rng.random() < WIN_P
+    hp = (max(10, int(dmg * rng.uniform(0.955, 0.985))) if win       # falls just before reaching them
+          else int(math.ceil(dmg * rng.uniform(1.015, 1.045))) + 2)  # reaches them with a sliver left
     run = _play_horde(seed, k, aw, ah, waves, hp)
     ys, rb, t_boss = run.info["ys"], run.info["rb"], run.info["t_boss"]
     over_t = run.end * STEP
@@ -482,7 +533,7 @@ def simulate_horde(style: Style, rng, *, width, height, fps, duration) -> Timeli
     bump = Bouncer()
 
     def rows_of(s):
-        t, sx, guns, E, B, P, gates, boss, pops, leak_t, dead_t = s
+        t, sx, guns, E, B, P, gates, boss, pops, leak_t, dead_t, alert_t = s
         over = t >= over_t
         n_mini = len(SQUAD) - 1
         ma = (np.arange(1, len(SQUAD)) < guns).astype(float)
@@ -520,7 +571,7 @@ def simulate_horde(style: Style, rng, *, width, height, fps, duration) -> Timeli
         return _pack(parts, ox, oy)
 
     def decor(ctx, s, lang, light, kk):
-        t, sx, guns, E, B, P, gates, boss, pops, leak_t, dead_t = s
+        t, sx, guns, E, B, P, gates, boss, pops, leak_t, dead_t, alert_t = s
         _draw_gates(ctx, gates, ox, oy, aw, ys, style, kk)
         a = 0.35 + 0.6 * math.exp(-(t - leak_t) * 4)          # the line the horde must not cross
         ctx.set_source_rgba(*BAD, a)
@@ -532,7 +583,7 @@ def simulate_horde(style: Style, rng, *, width, height, fps, duration) -> Timeli
         ctx.set_dash([])
 
     def hud(ctx, s, lang, light, kk):
-        t, sx, guns, E, B, P, gates, boss, pops, leak_t, dead_t = s
+        t, sx, guns, E, B, P, gates, boss, pops, leak_t, dead_t, alert_t = s
         for x, y, hp_, r, popt, _ in E:
             if math.isinf(popt) and y > -r:
                 _label(ctx, int(math.ceil(hp_)), ox + x, oy + y + r * 0.45, r * 0.9, style)
@@ -555,6 +606,7 @@ def simulate_horde(style: Style, rng, *, width, height, fps, duration) -> Timeli
             _label(ctx, f"x{guns}", ox + sx, oy + ys + 128 * kk, 54 * kk, style, scale=bump("guns", guns, t),
                    fill=GOLD)
         _popups(ctx, pops, t, ox, oy, style, kk)
+        _alert(ctx, style, _tx("wrong", lang), t - alert_t, ox + aw / 2, oy + ah * 0.5, aw * 0.92, kk)
         if t_boss <= t < t_boss + 1.6 and t < over_t:
             _label(ctx, _tx("boss", lang), ox + aw / 2, oy + ah * 0.45, 130 * kk, style,
                    0.55 + 0.45 * math.sin((t - t_boss) * 14), scale=1 + 0.3 * math.exp(-(t - t_boss) * 6), fill=BAD)
@@ -643,13 +695,16 @@ def _play_crowd(seed, k, aw, ah, n_gates, enemy_n):
     saw_r = 54 * k
     nxt_gate, gi = 0.3, 0
     note_t = pop_t = -10.0
+    alert_t = -10.0
+    wrong = set(_spread(rng, 1, n_gates, 2))          # planned wrong doors: the frustration
     run.info.update(cy=cy, n_saws=n_saws, saw_r=saw_r)
     step = 0
     while True:
         t = step * STEP
         live = run.end is None
         if gi < n_gates and t >= nxt_gate:
-            gates.append({"y": -60 * k, "ops": _ops_pair(rng, N, 400), "pick": None, "done": False})
+            gates.append({"y": -60 * k, "ops": _ops_pair(rng, N, 400, force_bad=gi in wrong), "pick": None,
+                          "done": False, "wrong": gi in wrong})
             if gi % 3 == 1 and len(saws) < n_saws:
                 saws.append({"y": -60 * k - vg * C_GAP * 0.5, "x": aw / 2,
                              "ph": float(rng.uniform(0, TAU)), "w": float(rng.uniform(1.6, 2.4))})
@@ -673,7 +728,7 @@ def _play_crowd(seed, k, aw, ah, n_gates, enemy_n):
         if ahead:
             g = ahead[0]
             if g["pick"] is None:
-                g["pick"] = _choose(rng, g["ops"], N)
+                g["pick"] = _choose(rng, g["ops"], N, g["wrong"])
             target = aw * (0.25 + 0.5 * g["pick"])
         else:
             near = [s_ for s_ in saws if cy - 700 * k < s_["y"] < cy]
@@ -697,8 +752,9 @@ def _play_crowd(seed, k, aw, ah, n_gates, enemy_n):
                     for q in range(min(6, 1 + (new - N) // 4)):
                         run.ev(step + q * 3, "spawn", cx / aw, cy / ah, 0.9, 0.8)
                 else:
+                    alert_t = t
                     run.ev(step, "lane", cx / aw, cy / ah, 0, 0.7)
-                    run.ev(step, "pop", cx / aw, cy / ah, 0.5, 0.8)
+                    run.ev(step, "pop", cx / aw, cy / ah, 0.5, 0.9)
                 N = new
         for s_ in saws:
             s_["y"] += vg * STEP
@@ -746,7 +802,7 @@ def _play_crowd(seed, k, aw, ah, n_gates, enemy_n):
                            (crowd.P.astype(np.float32), crowd.alive.copy(), crowd.popt.copy(), crowd.born.copy()),
                            (foe.P.astype(np.float32), foe.alive.copy(), foe.popt.copy(), foe.born.copy()),
                            [(g["y"], g["ops"], g["pick"], g["done"]) for g in gates],
-                           [(s_["x"], s_["y"]) for s_ in saws], pops[-5:], crowd.radius(), foe.radius()))
+                           [(s_["x"], s_["y"]) for s_ in saws], pops[-5:], crowd.radius(), foe.radius(), alert_t))
         step += 1
         if run.end is not None and step > run.end + EXTRA:
             return run
@@ -762,9 +818,9 @@ def simulate_crowd(style: Style, rng, *, width, height, fps, duration) -> Timeli
     n_gates = max(4, int((end_t - 10.0) / C_GAP))
     seed = [int(rng.integers(2**31)), 43]
     N = _play_crowd(seed, k, aw, ah, n_gates, None).info["N"]
-    win = N > 2 and rng.random() < 0.6
-    M = (max(2, min(N - 1, int(N * rng.uniform(0.84, 0.95)))) if win
-         else int(math.ceil(N * rng.uniform(1.05, 1.16))) + 1)
+    win = N > 2 and rng.random() < WIN_P
+    M = (max(2, min(N - 1, int(N * rng.uniform(0.90, 0.97)))) if win      # down to the last few slices
+         else int(math.ceil(N * rng.uniform(1.03, 1.09))) + 1)
     run = _play_crowd(seed, k, aw, ah, n_gates, M)
     cy, n_saws, saw_r = run.info["cy"], run.info["n_saws"], run.info["saw_r"]
     over_t = run.end * STEP
@@ -780,7 +836,7 @@ def simulate_crowd(style: Style, rng, *, width, height, fps, duration) -> Timeli
         return (xs, ys, r, col, a, fl, kind, np.where(proto.alive, pose, dead_pose))
 
     def rows_of(s):
-        t, cx, N, M, ey, me, foe, gates, saws, pops, R_c, R_f = s
+        t, cx, N, M, ey, me, foe, gates, saws, pops, R_c, R_f, alert_t = s
         over = t >= over_t
         me_pose = (sp.M_CHEER if run.win else sp.M_FALL) if over else sp.M_BACK
         foe_pose = (sp.X_KO if run.win else sp.X_LAUGH) if over else sp.X_WALK
@@ -789,7 +845,7 @@ def simulate_crowd(style: Style, rng, *, width, height, fps, duration) -> Timeli
         return _pack(parts, ox, oy)
 
     def decor(ctx, s, lang, light, kk):
-        t, cx, N, M, ey, me, foe, gates, saws, pops, R_c, R_f = s
+        t, cx, N, M, ey, me, foe, gates, saws, pops, R_c, R_f, alert_t = s
         _draw_gates(ctx, gates, ox, oy, aw, cy, style, kk)
         for (x, y) in saws:                                   # spinning angry slices = saws
             inside = max(0.0, min(1.0, min(y + saw_r, ah - y + saw_r) / (2 * saw_r)))
@@ -803,13 +859,14 @@ def simulate_crowd(style: Style, rng, *, width, height, fps, duration) -> Timeli
                     alpha=inside, angle=t * 9)
 
     def hud(ctx, s, lang, light, kk):
-        t, cx, N, M, ey, me, foe, gates, saws, pops, R_c, R_f = s
+        t, cx, N, M, ey, me, foe, gates, saws, pops, R_c, R_f, alert_t = s
         if N > 0:
             _label(ctx, N, ox + cx, oy + cy + R_c + 60 * kk, 84 * kk, style, scale=bump("N", N, t), fill=GOLD)
         if M is not None and M > 0:
             _label(ctx, M, ox + aw / 2, oy + max(34 * kk, ey - R_f - 56 * kk), 84 * kk, style,
                    scale=bump("M", M, t), fill=BAD)
         _popups(ctx, pops, t, ox, oy, style, kk)
+        _alert(ctx, style, _tx("wrong", lang), t - alert_t, ox + aw / 2, oy + ah * 0.42, aw * 0.92, kk)
         if t >= over_t:
             text = _tx("kept", lang, n=N) if run.win else _tx("lost", lang)
             _banner(ctx, style, text, width, oy + ah * 0.36, kk, t - over_t)
@@ -999,8 +1056,8 @@ def simulate_pixels(style: Style, rng, *, width, height, fps, duration) -> Timel
         tcol.append(tcol[len(tcol) % 2])
     pal = style.palette_rgb()
     end_t = duration - HOLD
-    win = rng.random() < 0.6
-    miss = 0 if win else int(rng.choice([1, 1, 2]))
+    win = rng.random() < WIN_P
+    miss = 0 if win else 1                       # short by one pixel: the most painful miss
     seed = [int(rng.integers(2**31)), 47]
     n = int(np.clip(round(math.sqrt(end_t * 8.0)), 14, 22))
     run = None
@@ -1275,8 +1332,11 @@ def simulate_merge(style: Style, rng, *, width, height, fps, duration) -> Timeli
         lose = None
         if over is not None and MIN_SPEED <= over * STEP / end_t <= MAX_SPEED:
             lose = (2 * probe.info["max_before"], over)
-        if wins and (lose is None or rng.random() < 0.65):
-            v, s = min(wins, key=lambda w: abs(math.log(w[1] * STEP / end_t / 1.15)) - 0.05 * math.log2(w[0]))
+        if wins and (lose is None or rng.random() < WIN_P):
+            def tense(w):                        # prefer a goal reached as the jar was about to overflow
+                close = 0.0 if over is None else min(1.0, (over - w[1]) * STEP / 6.0)
+                return abs(math.log(w[1] * STEP / end_t / 1.15)) - 0.05 * math.log2(w[0]) + 0.5 * close
+            v, s = min(wins, key=tense)
             choice = (seed, gap, v, s, True)
         elif lose:
             choice = (seed, gap, lose[0], lose[1], False)
@@ -1562,8 +1622,22 @@ def simulate_bricks(style: Style, rng, *, width, height, fps, duration) -> Timel
     run = best[1]
     info = run.info
     bw, bh, top, ly, rows_max, br = (info[x] for x in ("bw", "bh", "top", "ly", "rows_max", "br"))
+    # a goal round, so it can be won: survive it with the blocks one step from the line,
+    # or go down one round short of it
+    out = info["turn"]
+    win = out - 1 > 5 and rng.random() < WIN_P
+    goal = out - 1 if win else out + 1
+    if win:
+        end = next(i for i, st in enumerate(run.states) if st[1] >= goal)
+        last = run.states[end]                                 # the round starts with every ball home:
+        run.states = run.states[:end + 1] + [(last[0] + (q + 1) * STEP, *last[1:]) for q in range(EXTRA)]
+        run.events = [e for e in run.events if e[0] <= end]    # it holds still under the banner
+        run.end = end
+        run.ev(end, "spawn", 0.5, 0.4, 0.9, 1.4)
+    run.win = win
     over_t = run.end * STEP
     n_balls = max(len(s[4]) for s in run.states)
+    bump = Bouncer()
 
     def rows_of(s):
         t, turn, blocks, picks, B, lx, phase, aim, shift_t, pops, nb = s
@@ -1582,7 +1656,8 @@ def simulate_bricks(style: Style, rng, *, width, height, fps, duration) -> Timel
         t, turn, blocks, picks, B, lx, phase, aim, shift_t, pops, nb = s
         hi = max([v[1] for v in blocks.values()] + [1])
         text_rgb = style.rgb("text_color")
-        ctx.set_source_rgba(*BAD, 0.55)                        # a block on this line ends the game
+        close = any(r >= rows_max - 1 for r, _ in blocks)      # one step from the line: it pulses
+        ctx.set_source_rgba(*BAD, 0.55 + (0.4 * math.sin(t * 12) ** 2 if close else 0.0))   # a block here ends it
         ctx.set_line_width(5 * kk)
         ctx.set_dash([16 * kk, 12 * kk])
         yl = oy + top + rows_max * bh
@@ -1612,7 +1687,7 @@ def simulate_bricks(style: Style, rng, *, width, height, fps, duration) -> Timel
                 ctx.set_source_rgba(*text_rgb, 0.5 * (1 - u))
                 ctx.rectangle(ox + (c + 0.5) * bw - sz / 2, oy + y - sz * 0.36, sz, sz * 0.72)
                 ctx.fill()
-        pose = sp.H_SHOOT if t < over_t else sp.H_SHOCKED       # the Quiabo Mocassim is the launcher
+        pose = sp.H_SHOOT if t < over_t else (sp.H_VICTORY if win else sp.H_SHOCKED)   # the launcher
         sp.draw(ctx, sp.HERO, pose, ox + lx, oy + ly + 52 * kk, 150 * kk, anchor="bottom")
         if phase == "aim" and t < over_t:                      # dotted aim line
             ctx.set_source_rgba(*text_rgb, 0.5)
@@ -1623,11 +1698,13 @@ def simulate_bricks(style: Style, rng, *, width, height, fps, duration) -> Timel
 
     def hud(ctx, s, lang, light, kk):
         t, turn, blocks, picks, B, lx, phase, aim, shift_t, pops, nb = s
-        _label(ctx, _tx("round", lang, n=turn), ox + aw / 2, oy - 50 * kk, 54 * kk, style, 0.95)
+        _label(ctx, _tx("round_of", lang, n=turn, m=goal), ox + aw / 2, oy - 50 * kk, 54 * kk, style, 0.95,
+               scale=bump("turn", turn, t), fill=GOLD if turn >= goal - 1 else WHITE)
         if t < over_t:
             _label(ctx, f"x{nb}", ox + lx, oy + ly + 44 * kk, 34 * kk, style)
         else:
-            _banner(ctx, style, _tx("out", lang, n=info["turn"]), width, oy + ah * 0.42, kk, t - over_t)
+            _banner(ctx, style, _tx("survived" if win else "one_short", lang), width, oy + ah * 0.42, kk,
+                    t - over_t)
 
     return _timeline("bricks", style, width, height, fps, duration, run, rows_of, decor, hud,
-                     {"rule": "bricks_rounds", "rounds": int(info["turn"])}, lanes=6)
+                     {"rule": "bricks_rounds", "rounds": int(out), "goal": int(goal)}, lanes=6)
