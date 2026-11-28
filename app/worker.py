@@ -2,7 +2,8 @@
 
 Two threads so a long render never delays a send:
 - render thread: earliest planned video inside the render window -> mp4 + thumbnail
-- post thread: approved videos whose time has come -> TikTok inbox as a draft (or needs_auth)
+- post thread: approved videos whose time has come -> delivered the way config "post_mode" says
+  (Telegram with the mp4, the default since Nov 27 2026; or the TikTok inbox / a private TikTok post)
 """
 from __future__ import annotations
 
@@ -84,9 +85,28 @@ def auto_approve(vid: int) -> None:
     db.update(vid, status="approved", approved_at=db.iso(db.now_utc()), consent_version=db.CONSENT_VERSION)
 
 
-def send(cfg: dict, row: dict) -> dict:
-    """Deliver one video to TikTok the way settings say (see config "post_mode")."""
+def send_telegram(cfg: dict, row: dict) -> dict:
+    """The mp4 lands in the creator's Telegram at its time slot, with what to do; the caption
+    follows in its own message (long-press -> copy). The creator posts it from the TikTok app."""
+    meta = json.loads(row.get("meta_json") or "{}")
+    sound = ("🔇 Vídeo SEM MÚSICA: no TikTok toque em “Adicionar som” e escolha um som viral\n\n"
+             if meta.get("audio") == "sfx" else "")
+    text = (f"🎬 Hora de postar\n{_label(row)}\n\n{sound}"
+            "Abra o vídeo → Compartilhar → TikTok\n(ou salve na galeria e poste pelo + do TikTok)\n\n"
+            "Descrição na próxima mensagem 👇 (segure → Copiar)")
     video = VIDEOS / row["video_path"]
+    msg = notify.send_video(cfg, video, text, duration=row.get("duration") or 0)
+    got = (msg.get("video") or msg.get("document") or {}).get("file_size")
+    log.info("telegram #%s: %s bytes delivered (file has %s)", row["id"], got, video.stat().st_size)
+    notify.send(cfg, row.get("caption") or "")
+    return {"publish_id": None, "privacy": None, "error": None}
+
+
+def send(cfg: dict, row: dict) -> dict:
+    """Deliver one video the way settings say (see config "post_mode")."""
+    video = VIDEOS / row["video_path"]
+    if cfg.get("post_mode") == "telegram":
+        return send_telegram(cfg, row)
     if cfg.get("post_mode", "private") == "draft":
         result = tiktok.upload_draft(cfg, video)
         return {"publish_id": result.get("publish_id"), "privacy": None,
@@ -133,6 +153,25 @@ def send_due_notices(cfg: dict, now: datetime) -> None:
         notify_posted(cfg, row, row)
 
 
+def sweep_unused_files(min_age_hours: float = 6) -> int:
+    """Delete the video files no slot will ever use: skipped/missed slots, and leftovers of
+    regenerated or crashed renders (wav, logs). The rows stay (history) with their thumbnails.
+    Files younger than min_age_hours are left alone: a render may be writing them right now."""
+    used = {Path(r["video_path"]).stem for r in db.query(
+        "SELECT video_path FROM videos WHERE video_path IS NOT NULL AND status NOT IN ('skipped', 'missed')")}
+    for row in db.query("SELECT id FROM videos WHERE status IN ('skipped', 'missed') AND video_path IS NOT NULL"):
+        db.update(row["id"], video_path=None)
+    cutoff = time.time() - min_age_hours * 3600
+    gone = 0
+    for f in VIDEOS.iterdir():
+        if f.is_file() and f.name.split(".")[0] not in used and f.stat().st_mtime < cutoff:
+            f.unlink(missing_ok=True)
+            gone += 1
+    if gone:
+        log.info("deleted %s unused video files", gone)
+    return gone
+
+
 def render_loop() -> None:
     while not _stop.is_set():
         state["last_render_tick"] = db.iso(db.now_utc())
@@ -158,10 +197,11 @@ def post_loop() -> None:
         try:
             cfg = load()
             now = db.now_utc()
+            mode = cfg.get("post_mode", "private")
             grace = timedelta(hours=cfg["late_post_grace_hours"])
-            # TikTok takes ~30 min to show an inbox draft to the creator: upload that much earlier,
-            # so the draft is there at the time slot
-            lead = timedelta(minutes=cfg.get("upload_lead_minutes", 0))
+            # TikTok takes a while (30 min, sometimes hours) to show an inbox draft to the creator:
+            # upload earlier, so the draft is there at the time slot. Telegram is instant: on time.
+            lead = timedelta(minutes=cfg.get("upload_lead_minutes", 0) if mode == "draft" else 0)
             due = db.query("SELECT * FROM videos WHERE status IN ('approved', 'needs_auth', 'planned', 'ready') "
                            "AND scheduled_at <= ? ORDER BY scheduled_at", (db.iso(now + lead),))
             for row in due:
@@ -179,7 +219,7 @@ def post_loop() -> None:
                     db.update(row["id"], status="missed",
                               error=f"{late.total_seconds() / 3600:.1f} h past its time slot (was the PC off?)")
                     continue
-                if not tiktok.is_connected(cfg):
+                if mode != "telegram" and not tiktok.is_connected(cfg):
                     if row["status"] != "needs_auth":
                         db.update(row["id"], status="needs_auth", error="TikTok not connected")
                         notify.send(cfg, f"⚠️ TikTok desconectado: o vídeo de {_label(row)} não foi postado. "
@@ -188,13 +228,19 @@ def post_loop() -> None:
                 db.update(row["id"], status="posting", error=None)
                 try:
                     result = send(cfg, row)
-                    db.update(row["id"], status="posted", posted_at=db.iso(db.now_utc()), **result)
-                    # the Telegram notice goes out later, when the draft has most likely reached the app
+                    sent = db.iso(db.now_utc())
+                    # a TikTok draft gets its Telegram notice later, when it has most likely reached the
+                    # app; a Telegram delivery is the notice itself
+                    db.update(row["id"], status="posted", posted_at=sent, **result,
+                              **({"notified_at": sent} if mode == "telegram" else {}))
                 except Exception as exc:
                     db.update(row["id"], status="failed", error=f"post: {exc}")
-                    notify.send(cfg, f"⚠️ Falha ao postar no TikTok\n{_label(row)}\n{str(exc)[:300]}")
+                    notify.send(cfg, f"⚠️ Falha ao enviar o vídeo\n{_label(row)}\n{str(exc)[:300]}")
                     state["last_error"] = traceback.format_exc()
             send_due_notices(cfg, now)
+            if time.monotonic() - state.get("swept", -1e9) > 3600:    # hourly: free the disk
+                state["swept"] = time.monotonic()
+                sweep_unused_files()
         except Exception:
             state["last_error"] = traceback.format_exc()
             log.exception("post loop")
@@ -209,7 +255,7 @@ def start() -> None:
         db.update(row["id"], status="planned")
     # interrupted mid-upload: never retry blindly (could double-post); flag it for a human
     for row in db.query("SELECT id FROM videos WHERE status = 'posting'"):
-        db.update(row["id"], status="failed", error="interrupted while posting: check TikTok")
+        db.update(row["id"], status="failed", error="interrupted while sending: check Telegram/TikTok")
     # videos whose slot passed before anyone approved them are not problems, just unused: skip them
     for row in db.query("SELECT id FROM videos WHERE status = 'missed' "
                         "AND (approved_at IS NULL OR approved_at > scheduled_at)"):

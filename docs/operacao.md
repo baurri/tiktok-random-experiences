@@ -26,6 +26,21 @@ Para manter o estúdio sempre ligado:
 
 Se o PC estiver desligado no horário de um post, ele ainda sai se o atraso for de até 3 h (`late_post_grace_hours`). Passando disso, o vídeo fica marcado como "Perdido" e o planejador segue a agenda.
 
+## Como os vídeos chegam (Telegram, desde 27/11/2026)
+
+O fluxo é `post_mode: "telegram"`. No horário de cada vídeo, o bot do Telegram envia:
+
+1. o MP4, com o horário, o formato e o passo a passo para postar ("Abra o vídeo → Compartilhar → TikTok");
+2. a descrição, numa mensagem separada (segure → Copiar).
+
+O arquivo chega ao Telegram sem recompressão; o teste com o vídeo de 27/11 chegou com os mesmos 8.633.790 bytes. A postagem no TikTok é sempre feita à mão, pelo app.
+
+Antes disso, o fluxo era `"draft"`: rascunho na caixa do TikTok pela API. Ele foi abandonado porque o TikTok chegou a segurar rascunhos por 7 horas, e um deles nunca chegou. Para voltar a ele, troque `post_mode` em `data/settings.json` para `"draft"` (o TikTok precisa estar conectado).
+
+O painel virou só histórico interno: "Sent" quer dizer "enviado ao Telegram".
+
+**Espaço em disco:** a cada hora, o estúdio apaga o arquivo de vídeo de todo horário pulado ou perdido, além de restos de renders (`.wav` e logs) com mais de 6 h. O registro e a miniatura continuam no painel.
+
 ## Painel no celular (Tailscale)
 
 1. Instale o Tailscale no PC e no celular (https://tailscale.com/download) e entre com a **mesma conta** nos dois.

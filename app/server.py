@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from engine.styles import STYLES
 
-from . import db, planner, tiktok, worker
+from . import db, notify, planner, tiktok, worker
 from .config import DATA, ensure_dirs, load, tz
 
 STATIC = Path(__file__).parent / "static"
@@ -90,6 +90,7 @@ def status():
         "slots": cfg["slots"],
         "tiktok_connected": tiktok.is_connected(cfg),
         "tiktok_configured": bool(cfg.get("tiktok_client_key")),
+        "telegram_configured": notify.configured(cfg),
         "counts": counts,
         "post_mode": cfg.get("post_mode", "private"),
         "auto_approve": bool(cfg.get("auto_approve")),
@@ -130,6 +131,16 @@ def rerender(video_id: int):
     return {"ok": True}
 
 
+def _require_delivery() -> None:
+    """The channel the video goes out through must be ready (see config "post_mode")."""
+    cfg = load()
+    if cfg.get("post_mode") == "telegram":
+        if not notify.configured(cfg):
+            raise HTTPException(409, "Telegram not set up: run scripts/telegram_setup.py first")
+    elif not tiktok.is_connected(cfg):
+        raise HTTPException(409, "TikTok not connected: run scripts/tiktok_login.py first")
+
+
 def _approve_fields() -> dict:
     return {"status": "approved", "approved_at": db.iso(db.now_utc()),
             "consent_version": db.CONSENT_VERSION, "error": None}
@@ -138,7 +149,7 @@ def _approve_fields() -> dict:
 @app.post("/api/approve-month")
 def approve_month(body: MonthApproval):
     """Bulk approval with the default settings: every rendered, still-future video
-    (of that month, or all of them) is sent to the TikTok inbox at its time slot."""
+    (of that month, or all of them) is sent at its time slot."""
     zone = tz(load())
     soon = db.now_utc() + timedelta(minutes=1)
     ids = [r["id"] for r in db.query("SELECT id, scheduled_at FROM videos WHERE status = 'ready' "
@@ -161,12 +172,11 @@ def unapprove(video_id: int):
 
 @app.post("/api/videos/{video_id}/send-now")
 def send_now(video_id: int):
-    """Approve this one video and send it to the TikTok inbox right away."""
+    """Approve this one video and send it right away (Telegram, or the TikTok inbox)."""
     row = _require(video_id)
     if row["status"] not in ("ready", "approved", "needs_auth") or not row.get("video_path"):
         raise HTTPException(409, "the video must be rendered first")
-    if not tiktok.is_connected(load()):
-        raise HTTPException(409, "TikTok not connected: run scripts/tiktok_login.py first")
+    _require_delivery()
     db.update(video_id, **_approve_fields(), scheduled_at=db.iso(db.now_utc()))
     worker.wake()
     return {"ok": True}
@@ -183,8 +193,7 @@ def retry(video_id: int):
         raise HTTPException(409, "this post needs to be reviewed and approved again")
     if not row.get("video_path"):
         raise HTTPException(409, "the video file is missing: generate another video")
-    if not tiktok.is_connected(load()):
-        raise HTTPException(409, "TikTok not connected: run scripts/tiktok_login.py first")
+    _require_delivery()
     db.update(video_id, status="approved", error=None, scheduled_at=db.iso(db.now_utc()))
     worker.wake()
     return {"ok": True}

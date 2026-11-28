@@ -1,7 +1,7 @@
 "use strict";
 
 const STATUS = {
-  posted: "Posted", ready: "Ready", approved: "Scheduled", planned: "Queued", rendering: "Rendering",
+  posted: "Sent", ready: "Ready", approved: "Scheduled", planned: "Queued", rendering: "Rendering",
   posting: "Sending", failed: "Failed", needs_auth: "Waiting for TikTok", missed: "Missed",
   skipped: "Skipped",
 };
@@ -10,6 +10,8 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 let state = { videos: [], status: null, filter: "all", openId: null, firstLoad: true, tz: "America/Sao_Paulo", watch: null, fastTimer: null };
+const viaTelegram = () => state.status?.post_mode === "telegram";   // videos go to Telegram, posted by hand
+const deliveryReady = () => (viaTelegram() ? !!state.status?.telegram_configured : !!state.status?.tiktok_connected);
 const inProgress = (v) => v && (v.status === "posting" || (v.status === "approved" && new Date(v.scheduled_at) <= new Date()));
 
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", timeZone: state.tz });
@@ -102,8 +104,9 @@ function renderHeader() {
   if (!s) return;
   $("#clock").textContent = new Date().toLocaleString("en-US", { timeZone: state.tz, weekday: "long", hour: "2-digit", minute: "2-digit" });
   const conn = $("#conn");
-  conn.className = "conn " + (s.tiktok_connected ? "ok" : "off");
-  conn.textContent = s.tiktok_connected ? "TikTok connected" : "TikTok not connected";
+  conn.className = "conn " + (deliveryReady() ? "ok" : "off");
+  conn.textContent = viaTelegram() ? (s.telegram_configured ? "Sending via Telegram" : "Telegram not set up")
+    : (s.tiktok_connected ? "TikTok connected" : "TikTok not connected");
   const c = s.counts || {};
   const n = s.next;
   const nextHtml = n
@@ -112,12 +115,15 @@ function renderHeader() {
         <div class="what">${fmtTime(n.scheduled_at)} · ${esc(n.style_name)} · ${esc(n.rule_name)}</div></div></div>`
     : `<div class="next"><div><div class="label">Next post</div><div class="big">—</div></div></div>`;
   const stat = (num, label, cls) => `<div class="card-stat"><div class="n ${cls}">${num || 0}</div><div class="l">${label}</div></div>`;
-  $("#hero").innerHTML = nextHtml + stat(c.posted, "Posted", "s-posted")
+  $("#hero").innerHTML = nextHtml + stat(c.posted, "Sent", "s-posted")
     + stat((c.approved || 0) + (c.ready || 0), "Scheduled", "s-approved")
     + stat((c.planned || 0) + (c.rendering || 0), "Queued", "s-planned")
     + stat((c.failed || 0) + (c.missed || 0) + (c.needs_auth || 0), "Issues", "s-failed");
   const banner = $("#banner");
-  if (!s.tiktok_connected) {
+  if (viaTelegram()) {
+    banner.classList.toggle("hidden", !!s.telegram_configured);
+    banner.textContent = "Telegram isn't set up: run scripts/telegram_setup.py. Videos keep being generated.";
+  } else if (!s.tiktok_connected) {
     banner.classList.remove("hidden");
     banner.textContent = s.tiktok_configured
       ? "The TikTok app is configured but the account is not authorized yet: run scripts/tiktok_login.py. Videos keep being generated."
@@ -137,13 +143,16 @@ function openModal(id) {
   } else {
     player.removeAttribute("src"); player.load();
     player.classList.add("hidden"); nop.classList.remove("hidden");
-    nop.textContent = v.status === "rendering" ? "Rendering now…" : "Not rendered yet. It will be ready well before its time slot.";
+    nop.textContent = v.status === "rendering" ? "Rendering now…"
+      : ["skipped", "missed"].includes(v.status) ? "This slot was skipped, so its video file was deleted to free disk space."
+      : "Not rendered yet. It will be ready well before its time slot.";
   }
   const m = v.meta || {};
   const when = new Date(v.scheduled_at).toLocaleString("en-US", { timeZone: state.tz, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const canSkip = ["planned", "ready", "approved", "needs_auth", "failed"].includes(v.status);
   const canRe = !["rendering", "posting", "posted"].includes(v.status);
-  const connected = !!state.status?.tiktok_connected;
+  const connected = deliveryReady();
+  const channel = viaTelegram() ? "Telegram" : "TikTok";
   const canSend = ["ready", "approved", "needs_auth"].includes(v.status) && v.video_url && connected;
   const canRetry = v.status === "failed" && !!v.approved_at && !!v.video_url;
   const needsConnection = !connected && (canRetry || (["ready", "approved", "needs_auth", "failed"].includes(v.status) && v.video_url));
@@ -160,15 +169,17 @@ function openModal(id) {
       ${v.posted_at ? `<dt>Sent</dt><dd>${new Date(v.posted_at).toLocaleString("en-US", { timeZone: state.tz })}</dd>` : ""}
       <dt>ID</dt><dd>#${v.id}</dd>
     </dl>
-    ${inProgress(v) ? `<div class="progress"><span class="spinner" aria-hidden="true"></span><div><strong>Sending to TikTok…</strong><div class="sub">Uploading the video and waiting for TikTok to process it. This usually takes under a minute.</div></div></div>` : ""}
+    ${inProgress(v) ? `<div class="progress"><span class="spinner" aria-hidden="true"></span><div><strong>Sending to ${channel}…</strong><div class="sub">${viaTelegram() ? "Uploading the video to your Telegram." : "Uploading the video and waiting for TikTok to process it."} This usually takes under a minute.</div></div></div>` : ""}
     ${v.status === "posted" ? (v.privacy === "SELF_ONLY"
       ? `<div class="okbox"><strong>Posted as private ✓</strong><div class="sub">In the TikTok app: open the video → ⋯ → Privacy settings → Everyone.</div></div>`
-      : `<div class="okbox"><strong>In your TikTok inbox ✓</strong><div class="sub">Open the TikTok notification, paste the caption and post it as public.</div></div>`) : ""}
+      : v.publish_id
+      ? `<div class="okbox"><strong>Sent to your TikTok inbox ✓</strong><div class="sub">Open the TikTok notification, paste the caption and post it as public.</div></div>`
+      : `<div class="okbox"><strong>Sent to Telegram ✓</strong><div class="sub">In the Telegram message: open the video → Share → TikTok, then paste the caption.</div></div>`) : ""}
     ${v.error ? `<div class="err">${esc(v.error)}</div>` : ""}
-    ${needsConnection ? `<div class="banner-inline">TikTok isn't connected, so this video can't be sent yet. Run <code>scripts\\tiktok_login.py</code> and the buttons will appear here.</div>` : ""}
+    ${needsConnection ? `<div class="banner-inline">${viaTelegram() ? "Telegram isn't set up, so this video can't be sent yet. Run <code>scripts\\telegram_setup.py</code>" : "TikTok isn't connected, so this video can't be sent yet. Run <code>scripts\\tiktok_login.py</code>"} and the buttons will appear here.</div>` : ""}
     <div class="actions">
       ${canRetry && connected && !inProgress(v) ? `<button class="primary" data-act="retry">Retry sending</button>` : ""}
-      ${canSend && !inProgress(v) ? `<button data-act="send-now">Send to TikTok now</button>` : ""}
+      ${canSend && !inProgress(v) ? `<button data-act="send-now">Send to ${channel} now</button>` : ""}
       ${canRe ? `<button data-act="rerender">Generate another video</button>` : ""}
       ${canSkip ? `<button data-act="skip">Skip this time slot</button>` : ""}
     </div>`;
