@@ -1,0 +1,11 @@
+{
+ "img": "boss_walk.png",
+ "frames": 4,
+ "w": 236,
+ "h": 320,
+ "ax": 0.6274089314149627,
+ "ay": 0.9834605597964376,
+ "source": "boss_walk_roar.png",
+ "groundPerFrame": 7.8,
+ "stand": 308.2
+}

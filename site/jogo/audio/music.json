@@ -1,0 +1,42 @@
+{
+ "f1_calm": {
+  "file": "f1_calm.mp3",
+  "seconds": 30.967732,
+  "bpm": 124
+ },
+ "f1_hot": {
+  "file": "f1_hot.mp3",
+  "seconds": 30.967732,
+  "bpm": 124
+ },
+ "f2_calm": {
+  "file": "f2_calm.mp3",
+  "seconds": 30.0,
+  "bpm": 128
+ },
+ "f2_hot": {
+  "file": "f2_hot.mp3",
+  "seconds": 30.0,
+  "bpm": 128
+ },
+ "f3_calm": {
+  "file": "f3_calm.mp3",
+  "seconds": 30.0,
+  "bpm": 128
+ },
+ "f3_hot": {
+  "file": "f3_hot.mp3",
+  "seconds": 30.0,
+  "bpm": 128
+ },
+ "boss": {
+  "file": "boss.mp3",
+  "seconds": 28.235283,
+  "bpm": 136
+ },
+ "panela": {
+  "file": "panela.mp3",
+  "seconds": 40.0,
+  "bpm": 96
+ }
+}

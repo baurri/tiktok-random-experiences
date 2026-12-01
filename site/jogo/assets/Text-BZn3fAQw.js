@@ -1,0 +1,1 @@
+import{A as o,e as i,T as r,C as c}from"./index-DRGfatK4.js";class m extends o{constructor(...t){const s=i(t,"Text");super(s,r),this.renderPipeId="text"}updateBounds(){const t=this._bounds,s=this._anchor,a=c.measureText(this._text,this._style),{width:e,height:n}=a;t.minX=-s._x*e,t.maxX=t.minX+e,t.minY=-s._y*n,t.maxY=t.minY+n}}export{m as T};

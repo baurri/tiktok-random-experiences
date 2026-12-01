@@ -1,0 +1,11 @@
+{
+ "img": "boss_actions.png",
+ "frames": 8,
+ "w": 306,
+ "h": 320,
+ "ax": 0.39487179487179486,
+ "ay": 0.9828431372549019,
+ "source": "boss_actions.png",
+ "groundPerFrame": 19.4,
+ "stand": 268.2
+}

@@ -1,0 +1,49 @@
+{
+ "pieces": [
+  {
+   "img": "piece_00.png",
+   "name": "Fatia Verde"
+  },
+  {
+   "img": "piece_01.png",
+   "name": "Fatia Amarela"
+  },
+  {
+   "img": "piece_02.png",
+   "name": "Fatia Laranja"
+  },
+  {
+   "img": "piece_03.png",
+   "name": "Fatia Rosa"
+  },
+  {
+   "img": "piece_04.png",
+   "name": "Fatia Roxa"
+  },
+  {
+   "img": "piece_05.png",
+   "name": "Fatia Turquesa"
+  },
+  {
+   "img": "piece_06.png",
+   "name": "Mini Quiabo"
+  },
+  {
+   "img": "piece_07.png",
+   "name": "Quiabo Mocassim"
+  },
+  {
+   "img": "piece_08.png",
+   "name": "Quiabo Lendário"
+  },
+  {
+   "img": "piece_09.png",
+   "name": "Maxixe Invasor"
+  }
+ ],
+ "pot": {
+  "img": "pot.png",
+  "w": 816,
+  "h": 931
+ }
+}

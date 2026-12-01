@@ -1,0 +1,11 @@
+{
+ "img": "mini_actions.png",
+ "frames": 8,
+ "w": 318,
+ "h": 320,
+ "ax": 0.6195372750642674,
+ "ay": 0.9744897959183674,
+ "source": "mini_actions.png",
+ "groundPerFrame": 54.6,
+ "stand": 294.1
+}

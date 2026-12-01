@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#170a24" />
+  <title>Quiabo: A Galera</title>
+  <script type="module" crossorigin src="./assets/game-CniRaGdd.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/index-DRGfatK4.js">
+  <link rel="modulepreload" crossorigin href="./assets/Graphics-BFMjxUV7.js">
+  <link rel="modulepreload" crossorigin href="./assets/TilingSprite-DP17WNJW.js">
+  <link rel="stylesheet" crossorigin href="./assets/game-aIW4RD-r.css">
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="ui">
+    <div class="hud hidden" id="hud">
+      <div class="pill galera"><span class="spr mini-icon"></span><b id="galera">5</b></div>
+      <div class="fase" id="faseBox">
+        <span id="faseName">Fase 1</span>
+        <div class="bar"><i id="faseProg"></i></div>
+      </div>
+      <div class="boss hidden" id="bossBox">
+        <span>Jiló Rei</span>
+        <div class="bar red"><i id="bossHp"></i></div>
+      </div>
+      <button class="round pause" id="pauseBtn" aria-label="Pausar">II</button>
+      <div class="xp"><div class="bar thin"><i id="xpBar"></i></div><span id="lvl">Nv 1</span></div>
+    </div>
+    <button class="skill hidden" id="skillBtn" aria-label="Lançar a galera">
+      <span class="ring" id="skillRing"></span>
+      <span class="spr fly-icon"></span>
+      <b>LANÇAR</b>
+    </button>
+    <div class="stick hidden" id="stick"><i id="knob"></i></div>
+    <div class="banner hidden" id="banner"><b></b><span></span></div>
+    <div class="hint hidden" id="hint"></div>
+    <div class="hand hidden" id="hand">☝</div>
+    <div class="screen" id="screen"><div class="card loading"><b>Carregando…</b><div class="bar"><i id="loadBar"></i></div></div></div>
+  </div>
+</body>
+</html>

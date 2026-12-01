@@ -1,0 +1,11 @@
+{
+ "img": "mini_run_front.png",
+ "frames": 4,
+ "w": 221,
+ "h": 320,
+ "ax": 0.47242353147905536,
+ "ay": 0.9852320675105485,
+ "source": "mini_run_front.png",
+ "groundPerFrame": 34.3,
+ "stand": 310.5
+}

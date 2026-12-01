@@ -1,0 +1,11 @@
+{
+ "img": "hero_walk.png",
+ "frames": 8,
+ "w": 181,
+ "h": 320,
+ "ax": 0.49194296522297154,
+ "ay": 0.9868951612903226,
+ "source": "hero_walk.png",
+ "groundPerFrame": 13.9,
+ "stand": 310.2
+}

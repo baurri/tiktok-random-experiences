@@ -1,0 +1,11 @@
+{
+ "img": "hero_actions.png",
+ "frames": 8,
+ "w": 267,
+ "h": 320,
+ "ax": 0.5178082191780822,
+ "ay": 0.9794520547945206,
+ "source": "hero_actions.png",
+ "groundPerFrame": 12.4,
+ "stand": 302.1
+}
