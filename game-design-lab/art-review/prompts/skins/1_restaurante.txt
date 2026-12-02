@@ -1,0 +1,6 @@
+THEME: fancy restaurant night. Background: a fine-dining restaurant kitchen at night: white tiles with a thin gold trim, polished copper pans hanging on a rail, warm candle light, a wine-red velvet curtain at one side. The pot becomes a polished copper pot with brass handles, on an elegant black stove.
+OUTFITS:
+- Mini Quiabo (green ball): a small black bow tie.
+- Quiabo Mocassim (green ball with peace signs): a black tuxedo jacket with a white shirt front and a black bow tie, no cap, and shiny black patent loafers with gold buckles.
+- Quiabo Lendario (golden ball with crown): a golden tuxedo with a black bow tie, keeping his small crown.
+PALETTE: black, white, gold and wine red.

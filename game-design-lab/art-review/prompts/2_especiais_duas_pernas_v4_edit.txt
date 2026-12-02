@@ -1,0 +1,9 @@
+Edit reference image 1 (three round game pieces of a mobile merge game, where pieces roll in a cooking pot and must stay ROUND like balls). Keep everything exactly as it is: the same three characters, the same round ball shapes and sizes, the same faces, sunglasses, cap, crown, arms, colors, outline and glossy style. ONLY change the feet: every piece must now show TWO loafers, a mirrored pair, both on the lower part of the round body and inside its circle.
+
+- Left piece (Mini Quiabo): it already shows one loafer at the bottom right with the knee bent up. Add the second loafer at the bottom LEFT, mirrored, with its short green leg bent up the same way, so both feet are clearly visible.
+- Middle piece (Quiabo Mocassim): it already shows one loafer at the bottom left. Add the second loafer at the bottom RIGHT, mirrored, with a short green leg and a white sock with a pink stripe on both legs.
+- Right piece (Quiabo Lendario): it has no feet yet. Add two very short golden legs bent up in front of the lower body, with two polished dark brown loafers with gold buckles at the bottom left and bottom right, overlapping the body.
+
+The loafers look exactly like reference image 2: polished brown leather, low cut, a gold horsebit buckle across the top, dark sole edge. On every shoe you see the top with the gold buckle, from the front and a little from the side; never the bottom of the sole. The shoes OVERLAP the lower part of the body and do not hang below it: each piece is still a round ball.
+
+Plain flat WHITE background, the three pieces in one row in the same order, the same size, well separated. No text, no letters, no numbers, no ground, no shadow, no glow.

@@ -1,0 +1,6 @@
+THEME: tropical Brazilian Christmas. Background: a cozy living room in December on a hot sunny day: a decorated Christmas tree with colorful lights, garlands on the wall, a window showing bright sun and a palm tree, an electric fan on a shelf. The pot becomes a glossy red pot with a big green bow on the handle, on a stove decorated with tinsel.
+OUTFITS:
+- Mini Quiabo (green ball): a small Santa hat.
+- Quiabo Mocassim (green ball with peace signs): a Santa hat instead of his cap, a red Christmas vest with white fur trim, and red velvet loafers with gold buckles.
+- Quiabo Lendario (golden ball with crown): a golden Santa suit and a little sack of presents, with his crown on top of the Santa hat.
+PALETTE: red, green, gold and white.

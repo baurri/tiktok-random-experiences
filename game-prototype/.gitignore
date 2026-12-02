@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-site/
+# API keys (never commit)
+.env
+.env.*
+# raw generation attempts (chosen sheets go to art-src/)
+art-gen/
+# review screenshots (not part of the game)
+review/

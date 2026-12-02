@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#170a24" />
+  <meta name="description" content="Solte quiabos na panela, junte iguais até o Quiabo Lendário e compare a Panela do Dia com todo mundo." />
+  <title>Panela do Quiabo</title>
+  <link rel="stylesheet" href="./src/panela/panela.css" />
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="ui">
+    <div class="hud-top hidden" id="hudTop">
+      <button class="round pause" id="pauseBtn" aria-label="Pausar">II</button>
+    </div>
+    <div class="hint hidden" id="hint"></div>
+    <div class="hand hidden" id="hand">☝</div>
+    <div class="screen" id="screen"><div class="card loading"><b>Carregando…</b><div class="bar"><i id="loadBar"></i></div></div></div>
+    <div class="modal hidden" id="modal"></div>
+  </div>
+  <script>
+    // Fit the 720x1280 UI box to the screen before the first paint (the game script, which loads
+    // later, keeps it fitted: Game.resize in src/panela/main.ts uses the same rule). CSS zoom, not
+    // a scale transform: the box is laid out at its real size on the phone.
+    (function () {
+      var ui = document.getElementById('ui');
+      var w = window.innerWidth, h = window.innerHeight;
+      if (!w || !h) return;
+      var s = Math.min(w / 720, h / 1280), vh = Math.max(1280, h / s), x = (w - 720 * s) / 2;
+      ui.style.height = vh + 'px';
+      ui.style.setProperty('--oy', (vh - 1280) / 2 + 'px');
+      if (window.CSS && CSS.supports && CSS.supports('zoom', '1')) {
+        ui.style.zoom = String(s);
+        ui.style.left = x / s + 'px';
+      } else {
+        ui.style.transform = 'translate(' + x + 'px, 0) scale(' + s + ')';
+      }
+    })();
+  </script>
+  <script type="module" src="./src/panela/main.ts"></script>
+</body>
+</html>

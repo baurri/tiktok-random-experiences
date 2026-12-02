@@ -1,0 +1,13 @@
+Create a sheet of 3 round game pieces for a mobile merge game (like Suika: pieces fall into a cooking pot and roll over each other, so every piece must stay ROUND like a ball).
+
+Reference image 1 shows only the TOP of the three current pieces (their lower part was cut off on purpose): keep exactly these faces, sunglasses, cap, crown, arms, colors, glossy look and drawing style, and complete each one as a full ball. Every body is a PERFECT CIRCLE, exactly as wide as it is tall (like the golden third piece), never an egg or an oval. The lower half of each ball is SMOOTH and plain, with only the vertical stripes of the okra (golden and plain on the third piece): no knees, no legs folded on the body, no extra curved lines, no second mouth.
+
+LEGS AND FEET: the user wants BOTH little legs visible. Under each ball, two very short little legs (as short as the shoes are tall) stand on a pair of brown LOAFERS exactly like reference image 2 (polished brown leather, low cut, gold horsebit buckle across the top, dark sole edge). The two loafers sit right under the ball, side by side with a small gap, toes pointing a little outward, the gold buckle of each one clearly visible. Both shoes are the same size, a mirrored pair, each about 40% as wide as the ball, and they do not stick out past the sides of the ball. Never show the bottom of the soles.
+
+1. Mini Quiabo (left): green striped okra ball, black sunglasses, big open smile, one arm flexing, as in reference image 1. Brown loafers.
+2. Quiabo Mocassim (middle): purple cap with a yellow star, black sunglasses, smile, both hands making peace signs, as in reference image 1. A peek of white sock with a pink stripe above each brown loafer.
+3. Quiabo Lendario (right): all golden and shiny, small golden crown, golden sunglasses, smile, as in reference image 1. Short golden legs and polished dark brown loafers with the same gold horsebit buckle (a gold bar with a ring at each end, not a square buckle), dark enough to stand out against the gold.
+
+STYLE: 90s retro cartoon like the references: thick uniform black outline, flat colors with one cel-shading shadow, simple glossy highlight. No glow, no drop shadow, no ground.
+
+LAYOUT: plain flat WHITE background. The 3 pieces in one row, left to right in the order above, all the SAME size, centered in 3 equal invisible columns, well separated, not touching each other or the edges. No text, no letters, no numbers, no labels, no frame.

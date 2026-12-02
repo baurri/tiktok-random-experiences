@@ -1,0 +1,17 @@
+Create a sheet of 6 round game pieces for a mobile merge game (like Suika: pieces fall into a cooking pot and roll over each other, so every piece must be a perfect CIRCLE).
+
+APPROACH "okra in a token": each piece is a glossy ROUND colored token (a candy-like disc with a thick black outline and a slightly lighter inner ring). Standing upright inside the token is a whole cute OKRA pod (Brazilian "quiabo") exactly like the okra characters in reference image 1: a tall pod, pale cream cut stem on top with a small green collar, lime-green body with darker green longitudinal ridge stripes, soft pointed tip at the bottom, and a cartoon face on the pod. The pod fills the token from top to bottom: the stem almost touches the top of the inner ring and the tip almost touches the bottom. The pod is plump and slightly tilted, and it is ALWAYS okra green on every piece: only the token color changes (list below). No arms, no legs, no sunglasses, no hat, no clothes, no okra slices, no seeds, no star shapes.
+
+The token takes the color of the list; the face expression belongs to the okra pod. For the first token (green) use a deep forest green, much darker than the lime pod, so the pod stands out.
+
+COLORS AND FACES, in reading order (left to right, top row first, then bottom row). The colors are only descriptions, never write them:
+1. fresh okra lime green; sweet innocent baby face: big round eyes, tiny smile.
+2. sunny yellow; happy face with closed smiling eyes.
+3. tangerine orange; confident smirk, one eyebrow raised.
+4. bubblegum pink; laughing with the mouth wide open.
+5. grape purple; cool half-closed eyes and a sly grin.
+6. bright turquoise; super excited face with sparkling eyes and a big open grin.
+
+STYLE: exactly like reference image 2 (round pieces of this same game): 90s retro cartoon, thick uniform black outline, flat colors with one cel-shading shadow, one simple glossy white highlight at the top left. No gradients, no texture, no glow, no drop shadow, no ground.
+
+LAYOUT: plain flat WHITE background. Invisible grid of 3 columns x 2 rows, one piece per cell, centered, all six pieces exactly the SAME size, well separated, not touching each other or the edges. No text, no letters, no numbers, no labels, no grid lines, no frame.

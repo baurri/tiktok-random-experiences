@@ -1,0 +1,13 @@
+Create a sheet of 3 round game pieces for a mobile merge game (like Suika: pieces fall into a cooking pot and roll over each other, so every piece must stay ROUND like a ball).
+
+Reference image 1 shows only the TOP of the three current pieces (their lower part was cut off on purpose): keep exactly these faces, sunglasses, cap, crown, arms, colors, glossy look and drawing style, and complete each one as a full chubby round ball. The lower half of each ball is SMOOTH and plain, with only the vertical stripes of the okra (golden and plain on the third piece): no knees, no legs folded on the body, no extra curved lines, no second mouth.
+
+FEET: each ball stands directly on a pair of brown LOAFERS exactly like reference image 2 (polished brown leather, low cut, gold horsebit buckle across the top, dark sole edge). The two loafers are tucked under the ball, side by side with a small gap, toes pointing a little outward; the lower curve of the ball covers the back of each shoe, so only the front of each loafer, with its gold buckle, shows below the belly. No visible legs. Both shoes are the same size, a mirrored pair, each about 40% as wide as the ball, and they do not stick out past the sides of the ball. Never show the bottom of the soles.
+
+1. Mini Quiabo (left): green striped okra ball, black sunglasses, big open smile, one arm flexing, as in reference image 1. Brown loafers.
+2. Quiabo Mocassim (middle): purple cap with a yellow star, black sunglasses, smile, both hands making peace signs, as in reference image 1. A peek of white sock with a pink stripe above each brown loafer.
+3. Quiabo Lendario (right): all golden and shiny, small golden crown, golden sunglasses, smile, as in reference image 1. Polished dark brown loafers with big gold buckles, dark enough to stand out against the gold.
+
+STYLE: 90s retro cartoon like the references: thick uniform black outline, flat colors with one cel-shading shadow, simple glossy highlight. No glow, no drop shadow, no ground.
+
+LAYOUT: plain flat WHITE background. The 3 pieces in one row, left to right in the order above, all the SAME size, centered in 3 equal invisible columns, well separated, not touching each other or the edges. No text, no letters, no numbers, no labels, no frame.

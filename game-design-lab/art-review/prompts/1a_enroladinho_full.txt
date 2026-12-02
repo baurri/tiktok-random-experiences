@@ -1,0 +1,19 @@
+Create a sheet of 6 round game pieces for a mobile merge game (like Suika: pieces fall into a cooking pot and roll over each other, so every piece must be ROUND like a ball).
+
+THE PIECE: a cute baby OKRA pod (Brazilian "quiabo"), the same vegetable and drawing style as the okra characters in reference image 1: a pod with longitudinal ridge stripes in two shades, a pale cream cut stem at the top end with a small green collar around it (the calyx), and a soft pointed tip at the other end.
+
+APPROACH "curled-up baby okra": each piece is ONE whole baby okra pod CURLED UP into a tight ball, like a sleeping kitten curled into a circle. The stem end (cream cut stem + green collar) is at the top, the plump body curves down around the left side and along the bottom, and the pointed tip curls back up the right side and tucks in next to the stem. The pod is plump and the curl is tight, so the outline is a solid, near-perfect CIRCLE with no hole in the middle. The ridge stripes follow the curve of the pod, so it is obvious that it is a long okra pod rolled up. The cartoon face is on the middle of the curled body, facing the viewer. No arms, no legs, no sunglasses, no hat, no clothes, no seeds, no star shapes.
+
+Each pod is tinted with its own color (list below) with its ridge stripes in a darker shade of that color, but ALWAYS keeps the pale cream cut stem and the small okra-green collar.
+
+COLORS AND FACES, in reading order (left to right, top row first, then bottom row). The colors are only descriptions, never write them:
+1. fresh okra lime green; sweet innocent baby face: big round eyes, tiny smile.
+2. sunny yellow; happy face with closed smiling eyes.
+3. tangerine orange; confident smirk, one eyebrow raised.
+4. bubblegum pink; laughing with the mouth wide open.
+5. grape purple; cool half-closed eyes and a sly grin.
+6. bright turquoise; super excited face with sparkling eyes and a big open grin.
+
+STYLE: exactly like reference image 2 (round pieces of this same game): 90s retro cartoon, thick uniform black outline, flat colors with one cel-shading shadow, one simple glossy white highlight at the top left. No gradients, no texture, no glow, no drop shadow, no ground.
+
+LAYOUT: plain flat WHITE background. Invisible grid of 3 columns x 2 rows, one piece per cell, centered, all six pieces exactly the SAME size, well separated, not touching each other or the edges. No text, no letters, no numbers, no labels, no grid lines, no frame.

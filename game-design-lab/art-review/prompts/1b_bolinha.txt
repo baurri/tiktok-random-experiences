@@ -1,0 +1,7 @@
+Create a sheet of 6 round game pieces for a mobile merge game (like Suika: pieces fall into a cooking pot and roll over each other, so every piece must be ROUND like a ball).
+
+THE PIECE: a cute OKRA (Brazilian "quiabo"), the same vegetable and drawing style as the okra characters in reference image 1, but grown perfectly ROUND, like the round okra pieces in reference image 2.
+
+APPROACH "okra ball": each piece is a chubby round okra ball. Its body is covered in vertical ridge stripes in two shades (lighter and darker) that curve like the meridians of a globe and converge at the top and at the bottom. At the TOP, the okra's pale cream cut stem sticks out as a short little stub, with a small okra-green leafy collar (the calyx) around its base, like a tiny cap. At the BOTTOM, the ridges meet in a small soft pointed tip (the tip of the okra pod), slightly bent to one side. The cartoon face is in the middle of the ball. The outline is a clean circle except for the little stem stub on top and the tiny tip at the bottom. No arms, no legs, no sunglasses, no hat, no clothes, no seeds, no star shapes, not a pumpkin.
+
+Each ball is tinted with its own color (list below) with its ridge stripes in a darker shade of that color, but ALWAYS keeps the pale cream cut stem and the small okra-green collar on top.

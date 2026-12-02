@@ -1,0 +1,299 @@
+{
+ "rigs": {
+  "mini_front": {
+   "img": "mini_front.png",
+   "w": 194,
+   "h": 342,
+   "cellH": 463,
+   "outline": 7,
+   "shoulders": [
+    [
+     36,
+     231
+    ],
+    [
+     158,
+     231
+    ]
+   ],
+   "hips": [
+    [
+     78,
+     301
+    ],
+    [
+     118,
+     315
+    ]
+   ]
+  },
+  "mini_back": {
+   "img": "mini_back.png",
+   "w": 201,
+   "h": 326,
+   "cellH": 441,
+   "outline": 7,
+   "shoulders": [
+    [
+     40,
+     229
+    ],
+    [
+     168,
+     231
+    ]
+   ],
+   "hips": [
+    [
+     81,
+     279
+    ],
+    [
+     126,
+     303
+    ]
+   ]
+  },
+  "maxixe": {
+   "img": "maxixe.png",
+   "w": 236,
+   "h": 319,
+   "cellH": 412,
+   "outline": 7,
+   "shoulders": [
+    [
+     37,
+     230
+    ],
+    [
+     201,
+     226
+    ]
+   ],
+   "hips": [
+    [
+     79,
+     292
+    ],
+    [
+     152,
+     284
+    ]
+   ]
+  },
+  "hero_front": {
+   "img": "hero_front.png",
+   "w": 184,
+   "h": 384,
+   "cellH": 495,
+   "outline": 7,
+   "shoulders": [
+    [
+     58,
+     260
+    ],
+    [
+     159,
+     246
+    ]
+   ],
+   "hips": [
+    [
+     90,
+     366
+    ],
+    [
+     140,
+     366
+    ]
+   ]
+  },
+  "hero_side": {
+   "img": "hero_side.png",
+   "w": 209,
+   "h": 380,
+   "cellH": 478,
+   "outline": 7,
+   "shoulders": [
+    [
+     43,
+     206
+    ],
+    [
+     165,
+     260
+    ]
+   ],
+   "hips": [
+    [
+     43,
+     350
+    ],
+    [
+     111,
+     348
+    ]
+   ]
+  },
+  "boss_idle": {
+   "img": "boss_idle.png",
+   "w": 380,
+   "h": 449,
+   "cellH": 483,
+   "outline": 8,
+   "shoulders": [],
+   "hips": [
+    [
+     124,
+     412
+    ],
+    [
+     254,
+     412
+    ]
+   ]
+  },
+  "boss_roar": {
+   "img": "boss_roar.png",
+   "w": 404,
+   "h": 459,
+   "cellH": 486,
+   "outline": 8,
+   "shoulders": [],
+   "hips": [
+    [
+     127,
+     416
+    ],
+    [
+     257,
+     418
+    ]
+   ]
+  }
+ },
+ "whole": {
+  "mini_front_a": {
+   "img": "whole_mini_front_a.png",
+   "w": 240,
+   "h": 463
+  },
+  "mini_front_b": {
+   "img": "whole_mini_front_b.png",
+   "w": 248,
+   "h": 460
+  },
+  "mini_back_a": {
+   "img": "whole_mini_back_a.png",
+   "w": 240,
+   "h": 441
+  },
+  "mini_back_b": {
+   "img": "whole_mini_back_b.png",
+   "w": 248,
+   "h": 445
+  },
+  "mini_cheer": {
+   "img": "whole_mini_cheer.png",
+   "w": 294,
+   "h": 450
+  },
+  "mini_fall": {
+   "img": "whole_mini_fall.png",
+   "w": 403,
+   "h": 280
+  },
+  "maxixe_walk_a": {
+   "img": "whole_maxixe_walk_a.png",
+   "w": 284,
+   "h": 412
+  },
+  "maxixe_walk_b": {
+   "img": "whole_maxixe_walk_b.png",
+   "w": 281,
+   "h": 413
+  },
+  "maxixe_rage": {
+   "img": "whole_maxixe_rage.png",
+   "w": 348,
+   "h": 396
+  },
+  "maxixe_hit": {
+   "img": "whole_maxixe_hit.png",
+   "w": 370,
+   "h": 382
+  },
+  "maxixe_ko": {
+   "img": "whole_maxixe_ko.png",
+   "w": 409,
+   "h": 295
+  },
+  "maxixe_laugh": {
+   "img": "whole_maxixe_laugh.png",
+   "w": 354,
+   "h": 384
+  },
+  "hero_peace": {
+   "img": "whole_hero_peace.png",
+   "w": 227,
+   "h": 495
+  },
+  "hero_run": {
+   "img": "whole_hero_run.png",
+   "w": 319,
+   "h": 478
+  },
+  "hero_victory": {
+   "img": "whole_hero_victory.png",
+   "w": 281,
+   "h": 468
+  },
+  "hero_hit": {
+   "img": "whole_hero_hit.png",
+   "w": 328,
+   "h": 484
+  },
+  "hero_shocked": {
+   "img": "whole_hero_shocked.png",
+   "w": 245,
+   "h": 495
+  },
+  "hero_jump": {
+   "img": "whole_hero_jump.png",
+   "w": 364,
+   "h": 395
+  },
+  "boss_idle": {
+   "img": "whole_boss_idle.png",
+   "w": 383,
+   "h": 483
+  },
+  "boss_roar": {
+   "img": "whole_boss_roar.png",
+   "w": 407,
+   "h": 486
+  },
+  "boss_hurt": {
+   "img": "whole_boss_hurt.png",
+   "w": 488,
+   "h": 479
+  },
+  "boss_defeated": {
+   "img": "whole_boss_defeated.png",
+   "w": 676,
+   "h": 308
+  }
+ },
+ "colors": {
+  "mini_skin": "#b7c601",
+  "mini_shoe": "#90520b",
+  "maxixe_skin": "#94c501",
+  "maxixe_shoe": "#97c603",
+  "hero_skin": "#bbcb02",
+  "hero_sock": "#fdf5eb",
+  "hero_stripe": "#fbf7f7",
+  "hero_shoe": "#9b5623",
+  "boss_skin": "#d3db0d"
+ },
+ "outline": "#161412"
+}

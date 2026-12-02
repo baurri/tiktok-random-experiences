@@ -1,0 +1,11 @@
+COLORS AND FACES, in reading order (left to right, top row first, then bottom row). The colors are only descriptions, never write them:
+1. fresh okra lime green; sweet innocent baby face: big round eyes, tiny smile.
+2. sunny yellow; happy face with closed smiling eyes.
+3. tangerine orange; confident smirk, one eyebrow raised.
+4. bubblegum pink; laughing with the mouth wide open.
+5. grape purple; cool half-closed eyes and a sly grin.
+6. bright turquoise; super excited face with sparkling eyes and a big open grin.
+
+STYLE: exactly like reference image 2 (round pieces of this same game): 90s retro cartoon, thick uniform black outline, flat colors with one cel-shading shadow, one simple glossy white highlight at the top left. No gradients, no texture, no glow, no drop shadow, no ground.
+
+LAYOUT: plain flat WHITE background. Invisible grid of 3 columns x 2 rows, one piece per cell, centered, all six pieces exactly the SAME size, well separated, not touching each other or the edges. No text, no letters, no numbers, no labels, no grid lines, no frame.

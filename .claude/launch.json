@@ -4,9 +4,46 @@
     {
       "name": "studio",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["run.py"],
+      "runtimeArgs": [
+        "run.py"
+      ],
       "port": 80,
       "url": "http://studio.localhost"
+    },
+    {
+      "name": "game-prototype",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "game-prototype",
+        "run",
+        "dev"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "site-preview",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8090",
+        "--directory",
+        "site"
+      ],
+      "port": 8090
+    },
+    {
+      "name": "panela-site",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8091",
+        "--directory",
+        "game-prototype/dist-site"
+      ],
+      "port": 8091
     }
   ]
 }

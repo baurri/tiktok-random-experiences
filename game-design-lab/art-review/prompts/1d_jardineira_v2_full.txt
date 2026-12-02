@@ -1,0 +1,19 @@
+Create a sheet of 6 round game pieces for a mobile merge game (like Suika: pieces fall into a cooking pot and roll over each other, so every piece must be ROUND like a ball and fill its circle).
+
+THE PIECE: a cute chubby baby OKRA (Brazilian "quiabo") grown ROUND like a ball, like the round okra ball in reference image 2 (first piece) and with the okra details of reference image 1: the body is okra green on every piece, lime green with darker green vertical ridge stripes, and at the very top a SHORT pale cream cut stem of the okra pokes out just a little (a tiny stub, the ball stays round). The face is in the upper part of the ball.
+
+APPROACH "baby okra in colored overalls": from the second piece on, the baby okra wears big baby OVERALLS in the color of the list below. The overalls are large: the bib comes up to just below the mouth and covers the whole lower TWO THIRDS of the ball, with two thick straps going up over the top and two round buttons, so the color of the overalls is the main color of the piece and is obvious even when the piece is tiny; only the face area and the top of the ball show the green okra with its stripes. The overalls colors are strong and saturated. The FIRST piece is a newborn: no clothes at all, just the green okra ball. The outline is a clean circle except for the tiny stem stub on top. No arms, no legs, no sunglasses, no hat, no seeds, no star shapes.
+
+The colors of the list are the colors of the overalls (the first piece, without overalls, is simply okra green).
+
+COLORS AND FACES, in reading order (left to right, top row first, then bottom row). The colors are only descriptions, never write them:
+1. fresh okra lime green; sweet innocent baby face: big round eyes, tiny smile.
+2. sunny yellow; happy face with closed smiling eyes.
+3. tangerine orange; confident smirk, one eyebrow raised.
+4. bubblegum pink; laughing with the mouth wide open.
+5. grape purple; cool half-closed eyes and a sly grin.
+6. bright turquoise; super excited face with sparkling eyes and a big open grin.
+
+STYLE: exactly like reference image 2 (round pieces of this same game): 90s retro cartoon, thick uniform black outline, flat colors with one cel-shading shadow, one simple glossy white highlight at the top left. No gradients, no texture, no glow, no drop shadow, no ground.
+
+LAYOUT: plain flat WHITE background. Invisible grid of 3 columns x 2 rows, one piece per cell, centered, all six pieces exactly the SAME size, well separated, not touching each other or the edges. No text, no letters, no numbers, no labels, no grid lines, no frame.
