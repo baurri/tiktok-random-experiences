@@ -356,8 +356,8 @@ def draw_characters(ctx: cairo.Context, rows: np.ndarray, style: Style,
             continue
         col = pal[int(c) % len(pal)]
         kind = int(rows[i, KIND]) if ext else sprites.SLICE
-        if part == "body":                                     # glow: slices only (a disc behind a
-            if kind == sprites.SLICE:                          # character reads as a stain)
+        if part == "body":                                     # glow: round things only, slices and
+            if kind in (sprites.SLICE, sprites.TOKEN):         # tokens (a disc behind a character reads as a stain)
                 ctx.set_source_rgba(*col, a)
                 ctx.arc(x, y, r * (0.85 + 0.2 * fl), 0, TAU)
                 ctx.fill()
@@ -633,7 +633,9 @@ def draw_overlay(ctx: cairo.Context, tl: Timeline, f: int, style: Style, hook: s
         u = min(1.0, (CTA_SECONDS - left) / 0.3)
         draw_hook_card(ctx, cta, style, tl.width, tl.height, u, big=True,
                        scale=0.72 * (1.0 + 0.15 * (1.0 - u)), y_frac=CTA_Y)
-    if "_decor_state" in tl.meta:          # battles/illusions write their own text: get out of the way
+    # battles/illusions write their own text: get out of the way (a rule with "hook_banner", the
+    # counting series, keeps its hook as the title at the top instead)
+    if "_decor_state" in tl.meta and not tl.meta.get("hook_banner"):
         if t < HOOK_END:                   # fully visible from frame 0 (continues the cover card)
             a = 1.0 if t < HOOK_END - 0.5 else max(0.0, (HOOK_END - t) / 0.5)
             draw_hook_card(ctx, hook, style, tl.width, tl.height, a)
@@ -649,6 +651,8 @@ def draw_overlay(ctx: cairo.Context, tl: Timeline, f: int, style: Style, hook: s
 def cover_frame_index(tl: Timeline) -> int:
     """The busiest moment before the finale (never the winner banner / final collapse)."""
     n = tl.n_frames
+    if "cover_at" in tl.meta:              # the rule knows better (the counting series: mid-pour, no spoiler)
+        return int(np.clip(tl.meta["cover_at"] * tl.fps, 0, n - 1))
     lo = int(n * 0.35)
     hi = max(lo + 1, min(int(n * 0.80), int((tl.duration - 7.0) * tl.fps)))
     if hi <= lo:
@@ -756,7 +760,8 @@ class _Painter:
         self.tl, self.style, self.rng, self.bg = tl, style, rng, bg
         w, h = tl.width, tl.height
         self.w, self.h = w, h
-        self.pal = style.palette_rgb()
+        # a rule may add colours after the style's own (the series' golden slices)
+        self.pal = style.palette_rgb() + [tuple(c) for c in tl.meta.get("extra_colors", [])]
         self.dark = style.look == "dark"
         self.light_surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
         self.light_ctx = cairo.Context(self.light_surf)

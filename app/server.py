@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from engine.styles import STYLES
 
-from . import db, notify, planner, tiktok, worker
+from . import config, db, notify, photos, planner, tiktok, worker
 from .config import DATA, ensure_dirs, load, tz
 
 STATIC = Path(__file__).parent / "static"
@@ -35,6 +35,7 @@ RULE_NAMES = {
     "drops": "Lake drops", "horde": "Horde vs boss", "crowd": "Crowd gates", "pixels": "Pixel shooters",
     "merge": "Merge jar", "bricks": "Bricks rounds", "tower": "Power tower", "ballrun": "Ball multiplier",
     "elim": "Number elimination", "sort": "Ball sort", "guess": "Guess the count",
+    "contagem": "Counting series",
 }
 
 
@@ -52,7 +53,10 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Random Video Studio", lifespan=lifespan)
 ensure_dirs()
-app.mount("/media", StaticFiles(directory=DATA), name="media")
+# only the media folders: data/ also holds settings.json (bot token, keys), the TikTok token,
+# the database and the log, and the panel listens on the whole network (server_host 0.0.0.0)
+for _sub in ("videos", "thumbs", "social", "showcase"):
+    app.mount(f"/media/{_sub}", StaticFiles(directory=DATA / _sub, check_dir=False), name=f"media-{_sub}")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -62,7 +66,25 @@ def _public(row: dict) -> dict:
     out["thumb_url"] = f"/media/thumbs/{row['thumb_path']}" if row.get("thumb_path") else None
     out["style_name"] = STYLE_NAMES.get(row["style"], row["style"])
     out["rule_name"] = RULE_NAMES.get(row["mechanic"], row["mechanic"])
+    if row.get("episode"):
+        out["rule_name"] += f" #{row['episode']}"
     return out
+
+
+def _photo_public(row: dict) -> dict:
+    image = config.SOCIAL / row["image"] if row.get("image") else None
+    return {**row, "kind": "photo",
+            "image_url": f"/media/social/{row['image']}" if image and image.exists() else None}
+
+
+def photo_timeline(start, end) -> list[dict]:
+    """Photo posts for the panel: what happened on past photo days, and the next ones."""
+    rows = [_photo_public(r) for r in db.query("SELECT * FROM photos WHERE scheduled_at BETWEEN ? AND ? "
+                                               "ORDER BY scheduled_at", (db.iso(start), db.iso(end)))]
+    cfg = load()
+    rows += [{"kind": "photo", "status": "upcoming", "scheduled_at": db.iso(when), "id": f"next-{i}"}
+             for i, when in enumerate(photos.upcoming(cfg, db.now_utc(), n=12)) if when <= end]
+    return rows
 
 
 @app.get("/")
@@ -75,7 +97,8 @@ def timeline(days_back: int = 7, days_ahead: int = 62):  # covers the next month
     now = db.now_utc()
     rows = db.query("SELECT * FROM videos WHERE scheduled_at BETWEEN ? AND ? ORDER BY scheduled_at",
                     (db.iso(now - timedelta(days=days_back)), db.iso(now + timedelta(days=days_ahead))))
-    return {"now": db.iso(now), "videos": [_public(r) for r in rows]}
+    return {"now": db.iso(now), "videos": [_public(r) for r in rows],
+            "photos": photo_timeline(now - timedelta(days=days_back), now + timedelta(days=days_ahead))}
 
 
 @app.get("/api/status")

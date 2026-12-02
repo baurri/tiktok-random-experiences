@@ -47,6 +47,20 @@ CREATE TABLE IF NOT EXISTS videos (
 );
 CREATE INDEX IF NOT EXISTS idx_videos_sched ON videos(scheduled_at);
 CREATE INDEX IF NOT EXISTS idx_videos_status ON videos(status);
+
+-- photo posts (Dec 2026): one row per photo day, whatever happened on it
+CREATE TABLE IF NOT EXISTS photos (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    day           TEXT NOT NULL UNIQUE,   -- local date of the photo day (YYYY-MM-DD)
+    scheduled_at  TEXT NOT NULL,          -- UTC ISO-8601
+    status        TEXT NOT NULL,          -- sending | sent | failed | skipped | missed
+    num           TEXT,                   -- NN of data/social/NN.png (an image counts as used once 'sent')
+    image         TEXT,
+    caption       TEXT,
+    error         TEXT,
+    sent_at       TEXT,
+    created_at    TEXT NOT NULL
+);
 """
 
 _lock = threading.Lock()
@@ -88,6 +102,7 @@ def init() -> None:
             "approved_at": "TEXT",
             "consent_version": "TEXT",
             "notified_at": "TEXT",      # Telegram notice sent (it waits until TikTok shows the draft)
+            "episode": "INTEGER",       # daily counting series: episode number (NULL for other videos)
         }
         for name, kind in additions.items():
             if name not in columns:
@@ -120,6 +135,20 @@ def get(video_id: int) -> dict | None:
 def query(sql: str, args: tuple = ()) -> list[dict]:
     with connect() as con:
         return [dict(r) for r in con.execute(sql, args).fetchall()]
+
+
+def photo_insert(**fields) -> int:
+    fields.setdefault("created_at", iso(now_utc()))
+    with connect() as con:
+        cur = con.execute(f"INSERT INTO photos ({', '.join(fields)}) VALUES ({', '.join('?' for _ in fields)})",
+                          tuple(fields.values()))
+        return int(cur.lastrowid)
+
+
+def photo_update(photo_id: int, **fields) -> None:
+    with connect() as con:
+        con.execute(f"UPDATE photos SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?",
+                    (*fields.values(), photo_id))
 
 
 def to_public(row: dict) -> dict:

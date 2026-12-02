@@ -1,6 +1,8 @@
 """Sprite library (engine/assets/sprites, built by scripts/build_sprites.py from the
 ChatGPT sheets): the Quiabo Mocassim, okra slices with faces, mini okras, Maxixe
-minions, the Jiló Rei boss and props.
+minions, the Jiló Rei boss and props. Plus the okra tokens of the counting series
+(engine/assets/okra_tokens, built by scripts/build_okra_tokens.py): a green okra pod on a
+round colored token, six colors and a golden one; their colors are baked in (never tinted).
 
 Frame rows (see mechanics/base.py) may carry two extra columns: KIND (which character)
 and EXPR (pose / expression). Rows without them are okra slices with an automatic face.
@@ -22,8 +24,9 @@ import numpy as np
 
 DIR = Path(__file__).resolve().parent / "assets" / "sprites"
 BG_DIR = Path(__file__).resolve().parent / "assets" / "bg"
+TOKEN_DIR = Path(__file__).resolve().parent / "assets" / "okra_tokens"
 
-SLICE, MINI, MAXIXE, BOSS, HERO, PROP = range(6)
+SLICE, MINI, MAXIXE, BOSS, HERO, PROP, TOKEN = range(7)
 
 # expressions / poses (EXPR column) per kind
 S_NEUTRAL, S_HAPPY, S_SCARED, S_ANGRY, S_KO, S_CONFIDENT = range(6)
@@ -33,6 +36,10 @@ B_IDLE, B_ROAR, B_HURT, B_DEFEATED = range(4)
 (H_PEACE, H_VICTORY, H_SHOCKED, H_HIT, H_SAD, H_RUN, H_SHOOT, H_THINK, H_POINT, H_SKATE,
  H_ANGRY, H_JUMP) = range(12)
 P_CRATE, P_COIN, P_CROWN, P_IMPACT, P_PUFF, P_DIZZY, P_TROPHY, P_HEART = range(8)
+T_GREEN, T_YELLOW, T_ORANGE, T_PINK, T_PURPLE, T_TURQUOISE, T_GOLD = range(7)
+# disc color of each token (glow, confetti); a token drawn 2r tall shows a disc of radius 0.96 r
+TOKEN_RGB = [(0.11, 0.34, 0.13), (0.93, 0.74, 0.03), (0.90, 0.39, 0.08), (0.88, 0.33, 0.57),
+             (0.43, 0.17, 0.58), (0.11, 0.65, 0.65), (1.0, 0.80, 0.16)]
 
 POSES = {
     SLICE: ["slice_neutral", "slice_happy", "slice_scared", "slice_angry", "slice_ko", "slice_confident"],
@@ -43,6 +50,7 @@ POSES = {
            "hero_think", "hero_point", "hero_skate", "hero_angry", "hero_jump"],
     PROP: ["prop_crate", "prop_coin", "prop_crown", "prop_impact", "prop_puff", "prop_dizzy", "prop_trophy",
            "prop_heart"],
+    TOKEN: ["token_00", "token_01", "token_02", "token_03", "token_04", "token_05", "token_gold"],
 }
 WALK = {"mini_back": ("mini_back_a", "mini_back_b"), "mini_front": ("mini_front_a", "mini_front_b"),
         "maxixe_walk": ("maxixe_walk_a", "maxixe_walk_b")}
@@ -76,9 +84,11 @@ def _premul(img: np.ndarray) -> np.ndarray:
 
 @lru_cache(maxsize=None)
 def _source(name: str) -> np.ndarray:
-    img = cv2.imread(str(DIR / f"{name}.png"), cv2.IMREAD_UNCHANGED)
+    token = name.startswith("token_")
+    img = cv2.imread(str((TOKEN_DIR if token else DIR) / f"{name}.png"), cv2.IMREAD_UNCHANGED)
     if img is None:
-        raise FileNotFoundError(f"sprite {name} missing: run scripts/build_sprites.py")
+        raise FileNotFoundError(f"sprite {name} missing: run scripts/"
+                                f"{'build_okra_tokens' if token else 'build_sprites'}.py")
     return img
 
 

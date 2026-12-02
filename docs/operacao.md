@@ -39,6 +39,32 @@ Antes disso, o fluxo era `"draft"`: rascunho na caixa do TikTok pela API. Ele fo
 
 O painel virou só histórico interno: "Sent" quer dizer "enviado ao Telegram".
 
+## Desafio da contagem (série diária, desde 02/12/2026)
+
+Todo dia, no horário das **23:30** (`series_slot`), sai o **"Desafio da contagem #N"**: fichas de quiabo caem uma a uma num pote, o espectador conta, comenta o número e depois cada ficha é contada na tela. Foi o formato dos únicos 2 vídeos com comentários (os dois às 23:30).
+
+- **As peças (desde 02/12/2026):** as fichas do jogo, um quiabo verde numa ficha redonda colorida (verde, amarelo, laranja, rosa, roxo e turquesa; 4 cores por episódio). Elas substituíram as fatias, que pareciam estrelas-do-mar. As fichas encostam umas nas outras, mas uma nunca cobre a outra. Na contagem, que vai fileira por fileira de baixo para cima, cada ficha contada dá um pulinho e fica com um aro branco até o fim. A arte fica em `engine/assets/okra_tokens/`. Para trocá-la, rode `.venv\Scripts\python scripts\build_okra_tokens.py`, que lê os recortes de `game-design-lab/art-review/1-pecas-redondas/recortes-opcao-A/` e desenha a moeda dourada. Os episódios que já estavam prontos com as fatias (#1 a #18) foram gerados de novo em 02/12/2026, com os mesmos números e horários, e o estúdio os aprovou de novo sozinho.
+- **Na tela:** o título "Desafio da contagem #N" fica no topo o vídeo inteiro; antes da resposta aparece "Comenta seu número antes da resposta!" com 3-2-1; no fim, o resultado e "Acertou? Comenta! / Amanhã: #N+1".
+- **Justo e legível:** uma ficha por vez (nunca duas juntas, no máximo ~2,8 por segundo), cada uma com uma nota (dá para contar de ouvido), velocidade exata (sem a aceleração dos outros vídeos) e nenhuma ficha sai do pote: a resposta é exatamente o que caiu. O Quiabo Mocassim nunca fica na frente das fichas. A miniatura mostra o pote pela metade, para ninguém contar com o vídeo pausado.
+- **Dificuldade:** cresce devagar com N (`engine/mechanics/series.py`, `level()`): de 18 fichas a ~0,9/s no #1 até 40 fichas a 2,4/s (por volta do #39). A partir do #8, a cada 3 episódios (#8, #11, #14…) vem a variação **"conte só os DOURADOS"**. Os dourados são moedas de ouro metálicas, com aro e um brilho que pisca, bem diferentes da ficha amarela (nesses episódios não aparece ficha amarela nem laranja). As outras fichas são verdes, rosa, roxas ou turquesa e apagam quando a contagem começa. Duração: 35 a ~47 s.
+- **Numeração por data de postagem:** N = dias desde `series_start` (02/12/2026 = #1) + 1, no calendário de São Paulo. Pular, perder (PC desligado) ou gerar de novo um episódio nunca muda os números: o dia pulado fica como um buraco na sequência, e o "Amanhã: #N+1" sempre bate com o dia seguinte.
+- **Idioma:** a série é **só em português**. Os números, o "Amanhã: #N+1" e a brincadeira nos comentários só funcionam com o mesmo público vendo todos os episódios, numa língua só (os 2 vídeos com comentários eram em pt). O espanhol continua nos outros dois horários, com o mesmo peso de antes (1 em cada 4 vídeos, chave `langs`); no total, ~17% dos posts saem em espanhol (antes, 25%). Para voltar a ~22%, use `"langs": ["pt", "pt", "es"]`.
+- **Aprovação:** os episódios são aprovados sozinhos ao renderizar (a série foi aprovada como um todo).
+- **Outros horários:** 12:30 e 20:00 seguem com os formatos em teste, **sem o `guess`** (`rotation_exclude`): nunca saem dois vídeos de contagem no mesmo dia.
+- **Telegram:** o aviso do episódio traz uma linha a mais: o vídeo também pode ir para o **Instagram Reels**, com a mesma descrição. Na descrição, o número aparece como "nº 12" (no TikTok, "#12" viraria hashtag) e a hashtag da série é **#desafiodacontagem**.
+- **Replanejar a fila** (depois de mudar `series_slot`, `series_start` ou `rotation_exclude`): `.venv\Scripts\python scripts\replan_series.py` (veja antes com `--dry-run`). Ele faz um backup `data/app.db.bak-AAAAMMDD-HHMMSS`, troca os vídeos do horário da série por episódios e o `guess` dos outros horários por outros formatos, e deixa o resto como está. O estúdio renderiza e aprova os novos sozinho.
+
+## Posts de foto (Telegram, a cada 2–3 dias)
+
+Nos dias de foto, às **17:30** (`photo_time`, longe dos horários de vídeo), o bot envia uma imagem e a descrição dela, para postar no **perfil do TikTok (modo foto)** e no **Instagram**.
+
+- **Arquivos:** `data/social/01.png` + `data/social/01.json` com `{"caption": "..."}`, depois `02`, `03`… Saem em ordem e **cada imagem uma vez só** (fica registrado no banco, tabela `photos`).
+- **Dias:** a partir de `photo_start` (03/12/2026), alternando intervalos de 2 e 3 dias (`photo_gap_days`): 03/12, 05/12, 08/12, 10/12, 13/12… São dias fixos do calendário: um dia pulado não empurra os seguintes.
+- **Como chega:** a imagem vai **como arquivo** (`sendDocument`), com os bytes originais; pelo `sendPhoto` o Telegram recomprime a foto para um JPEG menor, e o TikTok e o Instagram ainda comprimem de novo. Abra o arquivo → salve na galeria → poste. A descrição vem logo depois, sozinha numa mensagem (segure → Copiar).
+- **Se faltar imagem:** pasta vazia, arquivo ainda sendo escrito (menos de 1 minuto), PNG incompleto ou JSON sem `caption` nunca derrubam nada: o estúdio escreve uma linha no `data/studio.log` e pula o dia. Se o envio falhar, a imagem não é gasta e sai no próximo dia de foto. PC desligado por mais de 3 h depois das 17:30: o dia fica como "Missed".
+- **Painel:** os posts de foto aparecem na linha do tempo (enviados, pulados e os próximos); clicar abre a imagem.
+- **Log:** ao iniciar, o estúdio escreve no `data/studio.log` os próximos episódios da série e os próximos dias de foto, com quantas imagens estão prontas.
+
 **Espaço em disco:** a cada hora, o estúdio apaga o arquivo de vídeo de todo horário pulado ou perdido, além de restos de renders (`.wav` e logs) com mais de 6 h. O registro e a miniatura continuam no painel.
 
 ## Painel no celular (Tailscale)
@@ -113,9 +139,19 @@ Qualquer chave de `app/config.py` pode ser sobrescrita aqui:
 
 | Chave | Padrão | Para quê |
 |---|---|---|
-| `slots` | 07:30, 11:30, 13:30, 18:00, 20:00, 22:00 | horários dos posts |
+| `slots` | 12:30, 20:00, 23:30 | horários dos posts |
 | `slot_jitter_min` | 12 | variação aleatória (± minutos) |
-| `plan_days_ahead` | 2 | quantos dias à frente planejar |
-| `render_hours_ahead` | 30 | quanto tempo antes renderizar |
-| `duration_range` | [62, 90] | duração (monetizável: mais de 1 min) |
-| `weights` | — | ex.: `{"style": {"zen": 2}, "mechanic": {"escape": 1.5}}` para favorecer o que performa |
+| `plan_days_ahead` | 30 | quantos dias à frente planejar |
+| `render_hours_ahead` | 720 (30 dias) | quanto tempo antes renderizar |
+| `duration_range` | [35, 50] | duração dos vídeos (s) |
+| `langs` | pt, pt, pt, es | idioma dos outros formatos (repetição = peso) |
+| `weights` | (formatos em teste) | ex.: `{"style": {"zen": 2}, "mechanic": {"escape": 1.5}}` para favorecer o que performa |
+| `series_enabled` | true | liga/desliga o Desafio da contagem |
+| `series_slot` | 23:30 | horário da série (precisa estar em `slots`) |
+| `series_start` | 2026-12-02 | data do episódio #1 (a numeração sai daqui) |
+| `series_lang` | pt | idioma da série |
+| `rotation_exclude` | ["guess"] | formatos que os outros horários não recebem enquanto a série roda |
+| `photos_enabled` | true | liga/desliga os posts de foto |
+| `photo_time` | 17:30 | horário dos posts de foto |
+| `photo_start` | 2026-12-03 | primeiro dia de foto |
+| `photo_gap_days` | [2, 3] | intervalos entre dias de foto, em ciclo |

@@ -6,10 +6,13 @@ const STATUS = {
   skipped: "Skipped",
 };
 const PROBLEM = new Set(["failed", "missed", "needs_auth"]);
+// photo posts (image + description to Telegram every 2-3 days): status -> label / pill color
+const PHOTO_STATUS = { sent: "Sent", upcoming: "Scheduled", sending: "Sending", failed: "Failed", missed: "Missed", skipped: "Skipped" };
+const PHOTO_PILL = { sent: "posted", upcoming: "approved", sending: "posting", failed: "failed", missed: "missed", skipped: "skipped" };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-let state = { videos: [], status: null, filter: "all", openId: null, firstLoad: true, tz: "America/Sao_Paulo", watch: null, fastTimer: null };
+let state = { videos: [], photos: [], status: null, filter: "all", openId: null, firstLoad: true, tz: "America/Sao_Paulo", watch: null, fastTimer: null };
 const viaTelegram = () => state.status?.post_mode === "telegram";   // videos go to Telegram, posted by hand
 const deliveryReady = () => (viaTelegram() ? !!state.status?.telegram_configured : !!state.status?.tiktok_connected);
 const inProgress = (v) => v && (v.status === "posting" || (v.status === "approved" && new Date(v.scheduled_at) <= new Date()));
@@ -54,6 +57,32 @@ function card(v, now) {
     </div></button>`;
 }
 
+function photoCard(p, now) {
+  const past = new Date(p.scheduled_at) < now;
+  const media = p.image_url ? `<img loading="lazy" src="${p.image_url}" alt="">` : `<div class="ph"><span>photo post</span></div>`;
+  const open = p.image_url ? `href="${p.image_url}" target="_blank" rel="noopener"` : "";
+  const text = p.caption || p.error || (p.status === "upcoming" ? "Next image from data/social" : "—");
+  return `<a class="v photo ${past ? "past" : ""}" ${open}>
+    <div class="thumb">${media}
+      <span class="pill s-${PHOTO_PILL[p.status] || p.status}">${PHOTO_STATUS[p.status] || esc(p.status)}</span>
+      <span class="time">${fmtTime(p.scheduled_at)}</span>
+      <span class="dur">photo</span>
+    </div>
+    <div class="info">
+      <div class="meta">Photo post${p.num ? ` · ${esc(p.num)}.png` : ""}</div>
+      <div class="hook">${esc(text)}</div>
+    </div></a>`;
+}
+
+function matchesPhoto(p) {
+  const f = state.filter;
+  if (f === "all") return true;
+  if (f === "posted") return p.status === "sent";
+  if (f === "approved") return p.status === "upcoming";
+  if (f === "problem") return p.status === "failed" || p.status === "missed";
+  return false;
+}
+
 function matches(v) {
   const f = state.filter;
   if (f === "all") return true;
@@ -65,7 +94,9 @@ function matches(v) {
 function renderTimeline() {
   const now = new Date();
   const byDay = new Map();
-  for (const v of state.videos.filter(matches)) {
+  const items = [...state.videos.filter(matches), ...state.photos.filter(matchesPhoto)]
+    .sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at));
+  for (const v of items) {
     const k = dayKey(v.scheduled_at);
     if (!byDay.has(k)) byDay.set(k, []);
     byDay.get(k).push(v);
@@ -87,7 +118,7 @@ function renderTimeline() {
         cells += `<div class="now-line" id="now">NOW ${fmtTime(now.toISOString())}</div>`;
         nowPlaced = true;
       }
-      cells += card(v, now);
+      cells += v.kind === "photo" ? photoCard(v, now) : card(v, now);
     }
     if (k === todayKey && !nowPlaced) cells += `<div class="now-line" id="now">NOW ${fmtTime(now.toISOString())}</div>`;
     html += `<section class="day"><h2>${fmtDay(k)}</h2><div class="grid">${cells}</div></section>`;
@@ -211,6 +242,7 @@ async function refresh() {
   try {
     const [t, s] = await Promise.all([fetch("/api/timeline").then((r) => r.json()), fetch("/api/status").then((r) => r.json())]);
     state.videos = t.videos;
+    state.photos = t.photos || [];
     state.status = s;
     state.tz = s.timezone || state.tz;
     renderHeader();

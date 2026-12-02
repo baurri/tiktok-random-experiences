@@ -3,7 +3,8 @@
 Two threads so a long render never delays a send:
 - render thread: earliest planned video inside the render window -> mp4 + thumbnail
 - post thread: approved videos whose time has come -> delivered the way config "post_mode" says
-  (Telegram with the mp4, the default since Nov 27 2026; or the TikTok inbox / a private TikTok post)
+  (Telegram with the mp4, the default since Nov 27 2026; or the TikTok inbox / a private TikTok post),
+  and the photo posts on their days (app/photos.py)
 """
 from __future__ import annotations
 
@@ -21,9 +22,10 @@ from pathlib import Path
 from imageio_ffmpeg import get_ffmpeg_exe
 
 from engine.generate import generate_video
+from engine.mechanics import SERIES
 
-from . import db, notify, planner, tiktok
-from .captions import make_caption
+from . import db, notify, photos, planner, tiktok
+from .captions import make_caption, series_caption
 from .config import THUMBS, VIDEOS, load, tz
 
 log = logging.getLogger("worker")
@@ -45,13 +47,16 @@ def render_one(row: dict) -> None:
     state["rendering"] = vid
     t0 = time.perf_counter()
     try:
+        series = row["mechanic"] == SERIES
         for attempt in range(4):          # transient failures (out of memory, ffmpeg): try again
             try:
                 cfg = load()
-                # some videos carry only impact sounds: the creator adds a trending sound in TikTok
-                sfx = random.Random(row["seed"] * 7919 + 17).random() < cfg.get("sfx_share", 0.0)
+                # some videos carry only impact sounds: the creator adds a trending sound in TikTok.
+                # Never the counting series: every slice plays a note, so it can be counted by ear
+                sfx = not series and random.Random(row["seed"] * 7919 + 17).random() < cfg.get("sfx_share", 0.0)
                 meta = generate_video(row["style"], row["mechanic"], row["seed"], row["duration"], VIDEOS,
-                                      langs=cfg.get("langs"), sfx=sfx)
+                                      langs=[cfg.get("series_lang", "pt")] if series else cfg.get("langs"),
+                                      sfx=sfx, episode=row.get("episode"))
                 break
             except Exception as exc:
                 # other heavy programs on the PC can exhaust RAM mid-render (numpy/OpenCV then raise
@@ -65,11 +70,13 @@ def render_one(row: dict) -> None:
         video = Path(meta["video"])
         thumb = THUMBS / f"{video.stem}.jpg"
         thumbnail(video, thumb, meta.get("cover_ms", 1500) / 1000)   # same frame TikTok shows
-        caption = make_caption(meta["hook"], row["style"], row["mechanic"], row["seed"], meta.get("lang", "pt"))
+        caption = (series_caption(meta.get("episode", row.get("episode") or 1), meta.get("lang", "pt"),
+                                  bool(meta.get("golden"))) if series
+                   else make_caption(meta["hook"], row["style"], row["mechanic"], row["seed"], meta.get("lang", "pt")))
         db.update(vid, status="ready", video_path=video.name, thumb_path=thumb.name, hook=meta["hook"],
                   caption=caption, meta_json=json.dumps(meta, ensure_ascii=False),
                   render_seconds=round(time.perf_counter() - t0, 1), rendered_at=db.iso(db.now_utc()))
-        if load().get("auto_approve"):
+        if load().get("auto_approve") or series:     # the creator approved the series as a whole (Dec 2 2026)
             auto_approve(vid)
         log.info("rendered #%s %s/%s", vid, row["style"], row["mechanic"])
     except Exception as exc:  # keep the worker alive; the slot gets re-planned
@@ -91,9 +98,11 @@ def send_telegram(cfg: dict, row: dict) -> dict:
     meta = json.loads(row.get("meta_json") or "{}")
     sound = ("🔇 Vídeo SEM MÚSICA: no TikTok toque em “Adicionar som” e escolha um som viral\n\n"
              if meta.get("audio") == "sfx" else "")
+    reels = ("📲 Também vale para o Instagram Reels, com a mesma descrição\n\n"
+             if row.get("mechanic") == SERIES else "")
     text = (f"🎬 Hora de postar\n{_label(row)}\n\n{sound}"
             "Abra o vídeo → Compartilhar → TikTok\n(ou salve na galeria e poste pelo + do TikTok)\n\n"
-            "Descrição na próxima mensagem 👇 (segure → Copiar)")
+            f"{reels}Descrição na próxima mensagem 👇 (segure → Copiar)")
     video = VIDEOS / row["video_path"]
     msg = notify.send_video(cfg, video, text, duration=row.get("duration") or 0)
     got = (msg.get("video") or msg.get("document") or {}).get("file_size")
@@ -123,8 +132,9 @@ def send(cfg: dict, row: dict) -> dict:
 def _label(row: dict) -> str:
     from .server import RULE_NAMES, STYLE_NAMES          # lazy: server imports this module
     local = datetime.fromisoformat(row["scheduled_at"]).astimezone(tz(load()))
-    return (f"{local:%d/%m %H:%M} · {STYLE_NAMES.get(row['style'], row['style'])} · "
-            f"{RULE_NAMES.get(row['mechanic'], row['mechanic'])}")
+    rule = (f"Desafio da contagem #{row['episode']}" if row.get("mechanic") == SERIES and row.get("episode")
+            else RULE_NAMES.get(row["mechanic"], row["mechanic"]))
+    return f"{local:%d/%m %H:%M} · {STYLE_NAMES.get(row['style'], row['style'])} · {rule}"
 
 
 def notify_posted(cfg: dict, row: dict, result: dict) -> None:
@@ -238,6 +248,11 @@ def post_loop() -> None:
                     notify.send(cfg, f"⚠️ Falha ao enviar o vídeo\n{_label(row)}\n{str(exc)[:300]}")
                     state["last_error"] = traceback.format_exc()
             send_due_notices(cfg, now)
+            try:
+                photos.handle_due(cfg, now)          # photo posts on their days; never breaks the videos
+            except Exception:
+                state["last_error"] = traceback.format_exc()
+                log.exception("photo posts")
             if time.monotonic() - state.get("swept", -1e9) > 3600:    # hourly: free the disk
                 state["swept"] = time.monotonic()
                 sweep_unused_files()
@@ -260,13 +275,34 @@ def start() -> None:
     for row in db.query("SELECT id FROM videos WHERE status = 'missed' "
                         "AND (approved_at IS NULL OR approved_at > scheduled_at)"):
         db.update(row["id"], status="skipped", error="time slot passed without approval")
+    for row in db.query("SELECT id FROM photos WHERE status = 'sending'"):
+        db.photo_update(row["id"], status="failed", error="interrupted while sending: check Telegram")
     if load().get("auto_approve"):
         for row in db.query("SELECT id FROM videos WHERE status = 'ready' AND scheduled_at > ?",
                             (db.iso(db.now_utc()),)):
             auto_approve(row["id"])
     state["started"] = db.iso(db.now_utc())
+    try:
+        log_queue()
+    except Exception:                                   # a summary line must never stop the studio
+        log.exception("queue summary")
     for target in (render_loop, post_loop):
         threading.Thread(target=target, daemon=True, name=target.__name__).start()
+
+
+def log_queue() -> None:
+    """Startup lines in data/studio.log: the next series episodes and photo posts."""
+    cfg = load()
+    now = db.now_utc()
+    rows = db.query("SELECT scheduled_at, status, episode FROM videos WHERE mechanic = ? AND scheduled_at > ? "
+                    "AND status IN ('planned', 'rendering', 'ready', 'approved') ORDER BY scheduled_at LIMIT 4",
+                    (SERIES, db.iso(now)))
+    zone = tz(cfg)
+    eps = ", ".join(f"#{r['episode']} {datetime.fromisoformat(r['scheduled_at']).astimezone(zone):%d/%m %H:%M} "
+                    f"({r['status']})" for r in rows)
+    log.info("counting series (%s): %s", cfg.get("series_slot") if cfg.get("series_enabled") else "off",
+             eps or "nothing queued yet")
+    log.info(photos.queue_summary(cfg, now))
 
 
 def wake() -> None:

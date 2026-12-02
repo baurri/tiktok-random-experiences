@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 VIDEOS = DATA / "videos"
 THUMBS = DATA / "thumbs"
+SOCIAL = DATA / "social"        # photo posts: NN.png + NN.json {"caption": "..."} (see app/photos.py)
 DB_PATH = DATA / "app.db"
 SETTINGS_PATH = DATA / "settings.json"
 TOKEN_PATH = DATA / "tiktok_token.json"
@@ -19,17 +20,38 @@ DEFAULTS = {
     # TikTok analytics (Nov 2026): viewers most active around midnight, then 8 pm and lunch
     "slots": ["12:30", "20:00", "23:30"],
     # hook/caption languages, repeats = weight: Brazil 68% / Bolivia 26% of viewers,
-    # and the top video so far was in Spanish
+    # and the top video so far was in Spanish. The counting series uses "series_lang" instead
     "langs": ["pt", "pt", "pt", "es"],
     # planner bias. Test phase (from Nov 26 2026): the ten "what happens next?" game-ad
     # formats get equal weight (~85% of posts) so they can be compared; the best color
     # battle (race) stays as the baseline; calm pattern rules are nearly gone
     "weights": {"mechanic": {"horde": 3.0, "crowd": 3.0, "pixels": 3.0, "merge": 3.0, "bricks": 3.0,
-                             "tower": 3.0, "ballrun": 3.0, "elim": 3.0, "sort": 3.0, "guess": 4.5,   # creator's favorite
+                             "tower": 3.0, "ballrun": 3.0, "elim": 3.0, "sort": 3.0, "guess": 4.5,   # creator's favorite; rotation_exclude keeps it out while the series runs
                              "race": 1.5, "battle": 0.6, "territory": 0.5, "zone": 0.5, "waves": 0.5,
                              "multiply": 0.3, "shatter": 0.2, "grow": 0.2, "escape": 0.2, "spiro": 0.2,
                              "chain": 0.2, "drops": 0.1, "pendulum": 0.1, "arcs": 0.1, "orbits": 0.1}},
     "slot_jitter_min": 12,          # +-minutes, so posts don't look robotic
+    # Daily numbered counting series (Dec 2 2026): "Desafio da contagem #N" goes out every day in
+    # series_slot (the only 2 videos with comments were counting videos at 23:30)
+    "series_enabled": True,
+    "series_slot": "23:30",         # must be one of "slots"
+    # date of episode #1. Numbered by posting date: episode N = days since this date + 1, in the
+    # local calendar. A skipped or missed day leaves a gap; numbers never shift on a re-plan
+    "series_start": "2026-12-02",
+    # the series is pt-BR only: one numbered sequence for one audience, and the comment game
+    # works in one language. Spanish lives in the other slots (see "langs")
+    "series_lang": "pt",
+    # formats the other slots never get while the series runs: guess is the old counting
+    # format, so a day never has two counting videos
+    "rotation_exclude": ["guess"],
+    # Photo posts (Dec 2026): on photo days an image + its description reach Telegram, to post on
+    # the TikTok profile (photo mode) and on Instagram. Files: data/social/NN.png + NN.json
+    "photos_enabled": True,
+    "photo_time": "17:30",          # local time, clear of the video slots (12:30, 20:00, 23:30 +-12 min)
+    "photo_start": "2026-12-03",    # the first photo day
+    # days from one photo day to the next, cycled: 2, 3, 2, 3... = every 2-3 days (calendar days:
+    # a skipped or missed photo day never moves the next ones)
+    "photo_gap_days": [2, 3],
     "plan_days_ahead": 30,          # bulk approval: the next 30 days are always planned
     "render_hours_ahead": 30 * 24,  # ...and rendered, ready to approve in one click
     "late_post_grace_hours": 3,     # PC was off: still post if this late, else mark missed

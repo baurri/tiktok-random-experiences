@@ -260,6 +260,21 @@ END_CTAS = {
 }
 
 
+# daily counting series (Dec 2026): the hook is the title with the episode number (it stays
+# at the top of the screen); the end card teases tomorrow's episode
+SERIES_TITLE = {"pt": "Desafio da contagem #{n}", "es": "Reto de conteo #{n}", "en": "Counting challenge #{n}"}
+SERIES_END = {"pt": "Acertou? Comenta!\nAmanhã: #{n}", "es": "¿Acertaste? ¡Comenta!\nMañana: #{n}",
+              "en": "Got it right? Comment!\nTomorrow: #{n}"}
+
+
+def series_hook(lang: str, episode: int) -> str:
+    return SERIES_TITLE.get(lang, SERIES_TITLE["pt"]).format(n=episode)
+
+
+def series_cta(lang: str, episode: int) -> str:
+    return SERIES_END.get(lang, SERIES_END["pt"]).format(n=episode + 1)
+
+
 def end_cta(mechanic: str, lang: str, hook: str) -> str:
     if mechanic in BATTLE_RULES:
         kind = "battle"

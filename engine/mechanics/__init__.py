@@ -1,6 +1,6 @@
 """Rule registry. Each rule declares which style moods it suits, so a calm
 style never gets a frantic rule (and vice versa)."""
-from . import arcade, arcade2, arcs, battle, battles, chain, drops, escape, grow, illusions, multiply, orbits, pendulum, shatter, spiro
+from . import arcade, arcade2, arcs, battle, battles, chain, drops, escape, grow, illusions, multiply, orbits, pendulum, series, shatter, spiro
 
 MECHANICS = {
     "multiply": multiply.simulate,
@@ -33,12 +33,17 @@ MECHANICS = {
     "elim": arcade2.simulate_elim,
     "sort": arcade2.simulate_sort,
     "guess": arcade2.simulate_guess,
+    # daily numbered counting series "Desafio da contagem #N" (Dec 2026); takes an episode number
+    "contagem": series.simulate_series,
 }
 
 # Rules kept in the code (old videos can still re-render) but never planned again.
 # Optical illusions and battle royale were tried and dropped from the portfolio (Nov 2026).
 DISABLED = {"spiral", "chaser", "afterimage", "royale"}
-ACTIVE = [m for m in MECHANICS if m not in DISABLED]
+# The daily numbered counting series (Dec 2026): planned only by the series rule in
+# app/planner.py (one episode a day in the series slot), never by the rotation.
+SERIES = series.KEY
+ACTIVE = [m for m in MECHANICS if m not in DISABLED and m != SERIES]
 
 ALL = {"calm", "balanced", "energetic"}
 # moods: "calm" | "balanced" | "energetic"
@@ -72,4 +77,5 @@ MOODS = {
     "elim": ALL,
     "sort": ALL,
     "guess": ALL,
+    "contagem": ALL,
 }

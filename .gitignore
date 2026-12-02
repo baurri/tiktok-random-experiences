@@ -7,3 +7,6 @@ data/
 
 # Raw ChatGPT sprite sheets (27 MB); scripts/build_sprites.py turns them into engine/assets/
 assets/sprites/
+
+# Wrangler (Cloudflare deploy) cache: account id and temp files
+.wrangler/

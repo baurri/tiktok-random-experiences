@@ -47,6 +47,35 @@ TAGS = {
 }
 
 
+# Daily counting series. The episode is written "nº 12", not "#12": in a TikTok caption "#12"
+# turns into a hashtag (and a 6th one: see MAX_TAGS). The on-screen title keeps "#12".
+SERIES_CAPTION = {
+    "pt": {"all": "Desafio da contagem nº {n}: quantos quiabos caíram no pote?",
+           "gold": "Desafio da contagem nº {n}: quantos quiabos DOURADOS caíram no pote? Só os dourados contam!",
+           "ask": "Comenta seu número antes da resposta 👇", "next": "Amanhã tem o nº {next}."},
+    "es": {"all": "Reto de conteo nº {n}: ¿cuántos quimbombós cayeron en el frasco?",
+           "gold": "Reto de conteo nº {n}: ¿cuántos quimbombós DORADOS cayeron? ¡Solo cuentan los dorados!",
+           "ask": "Comenta tu número antes de la respuesta 👇", "next": "Mañana llega el nº {next}."},
+    "en": {"all": "Counting challenge no. {n}: how many okras fell into the jar?",
+           "gold": "Counting challenge no. {n}: how many GOLDEN okras fell in? Only the golden ones count!",
+           "ask": "Comment your number before the answer 👇", "next": "Tomorrow: no. {next}."},
+}
+SERIES_TAGS = {
+    "pt": ["#quiabomocassim", "#desafiodacontagem", "#desafio", "#jogo", "#fyp"],
+    "es": ["#quiabomocassim", "#retodeconteo", "#reto", "#juego", "#fyp"],
+    "en": ["#quiabomocassim", "#countingchallenge", "#challenge", "#game", "#fyp"],
+}
+
+
+def series_caption(episode: int, lang: str = "pt", golden: bool = False) -> str:
+    """Caption of "Desafio da contagem #N": the episode, the task, the comment ask, tomorrow's
+    episode and a series hashtag (#desafiodacontagem) that collects every episode."""
+    lang = lang if lang in SERIES_CAPTION else "pt"
+    t = SERIES_CAPTION[lang]
+    body = f"{t['gold' if golden else 'all'].format(n=episode)} {t['ask']}\n{t['next'].format(next=episode + 1)}"
+    return f"{body}\n\n{' '.join(SERIES_TAGS[lang][:MAX_TAGS])}"
+
+
 def make_caption(hook: str, style: str, mechanic: str, seed: int, lang: str = "pt") -> str:
     lang = lang if lang in CTAS else "pt"
     rng = random.Random(seed)

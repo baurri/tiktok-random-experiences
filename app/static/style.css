@@ -160,3 +160,7 @@ dialog::backdrop { background: #000c; backdrop-filter: blur(3px); }
 }
 .batch-footer .consent { flex: 1 1 320px; }
 .copy { margin: 8px 0 4px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); border-radius: 9px; padding: 7px 12px; }
+
+/* photo posts: same card, a link to the full image; no player */
+a.v.photo { display: block; color: inherit; text-decoration: none; }
+a.v.photo:not([href]) { cursor: default; }
