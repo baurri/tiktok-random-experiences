@@ -8,8 +8,9 @@ from pathlib import Path
 import numpy as np
 
 from .audio import synthesize, synthesize_sfx
-from .hooks import ILLUSION_HOOKS, end_cta, pick_hook, pick_lang, series_cta, series_hook
-from .mechanics import MECHANICS, SERIES
+from .hooks import ILLUSION_HOOKS, end_cta, pick_hook, pick_lang, series_hook
+from .mechanics import ATTENTION, MECHANICS, SERIES
+from .mechanics import attention
 from .mechanics.pacing import accelerate, sim_duration, warmup
 from .render import render_video
 from .styles import STYLES
@@ -24,8 +25,10 @@ MAX_DURATION = 90.0
 def generate_video(style_key: str, mechanic: str, seed: int, duration: float, out_dir: str | Path,
                    width: int = 1080, height: int = 1920, fps: int = 30,
                    preset: str = "medium", progress=None, allow_short: bool = False,
-                   langs: list[str] | None = None, sfx: bool = False, episode: int | None = None) -> dict:
-    """`episode`: the counting series' episode number (mechanic SERIES only)."""
+                   langs: list[str] | None = None, sfx: bool = False, episode: int | None = None,
+                   day: int | None = None) -> dict:
+    """`episode`: the counting series' episode number (mechanic SERIES only). `day`: the lunch
+    attention game's day number (ATTENTION only: picks the end card's invitation)."""
     if not allow_short and not MIN_DURATION <= duration <= MAX_DURATION:
         raise ValueError(f"duration {duration}s outside the supported range "
                          f"{MIN_DURATION:.0f}-{MAX_DURATION:.0f}s (pass allow_short for drafts)")
@@ -43,6 +46,11 @@ def generate_video(style_key: str, mechanic: str, seed: int, duration: float, ou
         episode = max(1, int(episode or 1))
         tl = MECHANICS[mechanic](style, np.random.default_rng([seed, 1]), width=width, height=height,
                                  fps=fps, duration=duration, episode=episode)
+    elif mechanic in ATTENTION:
+        # the lunch attention games also play at their exact tempo: the timer and the shuffle
+        # must be the real seconds
+        tl = MECHANICS[mechanic](style, np.random.default_rng([seed, 1]), width=width, height=height,
+                                 fps=fps, duration=duration, day=max(1, int(day or 1)))
     else:
         # every video only gets more dynamic: simulate a longer stretch, play it back ever faster
         need = sim_duration(duration)
@@ -66,7 +74,11 @@ def generate_video(style_key: str, mechanic: str, seed: int, duration: float, ou
     hook_rng = np.random.default_rng([seed, 3])
     lang = pick_lang(hook_rng, langs)             # one language per video (settings "langs")
     if mechanic == SERIES:                        # the title with the number, and tomorrow's teaser
-        hook, cta = series_hook(lang, episode), series_cta(lang, episode)
+        # the series draws its own end text, right where the presenter points (series.py), so no
+        # generic end card at the bottom
+        hook, cta = series_hook(lang, episode), ""
+    elif mechanic in ATTENTION:                   # the game's title; it draws its own end text too
+        hook, cta = attention.hook(mechanic, lang), ""
     else:
         hook = pick_hook(mechanic, lang, hook_rng)
         cta = end_cta(mechanic, lang, hook)

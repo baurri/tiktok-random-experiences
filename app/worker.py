@@ -22,10 +22,10 @@ from pathlib import Path
 from imageio_ffmpeg import get_ffmpeg_exe
 
 from engine.generate import generate_video
-from engine.mechanics import SERIES
+from engine.mechanics import ATTENTION, SERIES, attention
 
 from . import db, notify, photos, planner, tiktok
-from .captions import make_caption, series_caption
+from .captions import attention_caption, make_caption, series_caption
 from .config import THUMBS, VIDEOS, load, tz
 
 log = logging.getLogger("worker")
@@ -48,15 +48,19 @@ def render_one(row: dict) -> None:
     t0 = time.perf_counter()
     try:
         series = row["mechanic"] == SERIES
+        attention = row["mechanic"] in ATTENTION          # the lunch "Jogo de atenção"
+        day = attention_day_of(row) if attention else None
         for attempt in range(4):          # transient failures (out of memory, ffmpeg): try again
             try:
                 cfg = load()
                 # some videos carry only impact sounds: the creator adds a trending sound in TikTok.
-                # Never the counting series: every slice plays a note, so it can be counted by ear
-                sfx = not series and random.Random(row["seed"] * 7919 + 17).random() < cfg.get("sfx_share", 0.0)
+                # Never the daily series: the bounce notes / the timer ticks are part of the show
+                sfx = (not series and not attention
+                       and random.Random(row["seed"] * 7919 + 17).random() < cfg.get("sfx_share", 0.0))
+                langs = ([cfg.get("series_lang", "pt")] if series else [cfg.get("attention_lang", "pt")] if attention
+                         else cfg.get("langs"))
                 meta = generate_video(row["style"], row["mechanic"], row["seed"], row["duration"], VIDEOS,
-                                      langs=[cfg.get("series_lang", "pt")] if series else cfg.get("langs"),
-                                      sfx=sfx, episode=row.get("episode"))
+                                      langs=langs, sfx=sfx, episode=row.get("episode"), day=day)
                 break
             except Exception as exc:
                 # other heavy programs on the PC can exhaust RAM mid-render (numpy/OpenCV then raise
@@ -72,11 +76,13 @@ def render_one(row: dict) -> None:
         thumbnail(video, thumb, meta.get("cover_ms", 1500) / 1000)   # same frame TikTok shows
         caption = (series_caption(meta.get("episode", row.get("episode") or 1), meta.get("lang", "pt"),
                                   bool(meta.get("golden"))) if series
+                   else attention_caption(row["mechanic"], day or 1, meta.get("lang", "pt"), meta) if attention
                    else make_caption(meta["hook"], row["style"], row["mechanic"], row["seed"], meta.get("lang", "pt")))
         db.update(vid, status="ready", video_path=video.name, thumb_path=thumb.name, hook=meta["hook"],
                   caption=caption, meta_json=json.dumps(meta, ensure_ascii=False),
                   render_seconds=round(time.perf_counter() - t0, 1), rendered_at=db.iso(db.now_utc()))
-        if load().get("auto_approve") or series:     # the creator approved the series as a whole (Dec 2 2026)
+        # the creator approved both daily series as a whole (Dec 2 2026)
+        if load().get("auto_approve") or series or attention:
             auto_approve(vid)
         log.info("rendered #%s %s/%s", vid, row["style"], row["mechanic"])
     except Exception as exc:  # keep the worker alive; the slot gets re-planned
@@ -86,6 +92,13 @@ def render_one(row: dict) -> None:
         log.exception("render failed #%s", vid)
     finally:
         state["rendering"] = None
+
+
+def attention_day_of(row: dict) -> int:
+    """Day number of an attention game (turns its end card's invitation): from its slot's date."""
+    cfg = load()
+    local = datetime.fromisoformat(row["scheduled_at"]).astimezone(tz(cfg))
+    return planner.attention_day(cfg, local.date()) or 1
 
 
 def auto_approve(vid: int) -> None:
@@ -99,7 +112,7 @@ def send_telegram(cfg: dict, row: dict) -> dict:
     sound = ("🔇 Vídeo SEM MÚSICA: no TikTok toque em “Adicionar som” e escolha um som viral\n\n"
              if meta.get("audio") == "sfx" else "")
     reels = ("📲 Também vale para o Instagram Reels, com a mesma descrição\n\n"
-             if row.get("mechanic") == SERIES else "")
+             if row.get("mechanic") == SERIES or row.get("mechanic") in ATTENTION else "")
     text = (f"🎬 Hora de postar\n{_label(row)}\n\n{sound}"
             "Abra o vídeo → Compartilhar → TikTok\n(ou salve na galeria e poste pelo + do TikTok)\n\n"
             f"{reels}Descrição na próxima mensagem 👇 (segure → Copiar)")
@@ -133,7 +146,8 @@ def _label(row: dict) -> str:
     from .server import RULE_NAMES, STYLE_NAMES          # lazy: server imports this module
     local = datetime.fromisoformat(row["scheduled_at"]).astimezone(tz(load()))
     rule = (f"Desafio da contagem #{row['episode']}" if row.get("mechanic") == SERIES and row.get("episode")
-            else RULE_NAMES.get(row["mechanic"], row["mechanic"]))
+            else f"Jogo de atenção: {attention.hook(row['mechanic'], 'pt')}"
+            if row.get("mechanic") in ATTENTION else RULE_NAMES.get(row["mechanic"], row["mechanic"]))
     return f"{local:%d/%m %H:%M} · {STYLE_NAMES.get(row['style'], row['style'])} · {rule}"
 
 
@@ -291,7 +305,7 @@ def start() -> None:
 
 
 def log_queue() -> None:
-    """Startup lines in data/studio.log: the next series episodes and photo posts."""
+    """Startup lines in data/studio.log: the next series episodes, attention games and photo posts."""
     cfg = load()
     now = db.now_utc()
     rows = db.query("SELECT scheduled_at, status, episode FROM videos WHERE mechanic = ? AND scheduled_at > ? "
@@ -302,6 +316,13 @@ def log_queue() -> None:
                     f"({r['status']})" for r in rows)
     log.info("counting series (%s): %s", cfg.get("series_slot") if cfg.get("series_enabled") else "off",
              eps or "nothing queued yet")
+    rows = db.query(f"SELECT scheduled_at, status, mechanic FROM videos WHERE mechanic IN "
+                    f"({', '.join('?' for _ in ATTENTION)}) AND scheduled_at > ? "
+                    "AND status IN ('planned', 'rendering', 'ready', 'approved') ORDER BY scheduled_at LIMIT 5",
+                    (*ATTENTION, db.iso(now)))
+    games = ", ".join(f"{r['mechanic']} {datetime.fromisoformat(r['scheduled_at']).astimezone(zone):%d/%m %H:%M} "
+                      f"({r['status']})" for r in rows)
+    log.info("attention games (%s): %s", planner.attention_slot(cfg) or "off", games or "nothing queued yet")
     log.info(photos.queue_summary(cfg, now))
 
 

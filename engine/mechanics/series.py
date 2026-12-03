@@ -1,25 +1,26 @@
-"""Daily counting series, "Desafio da contagem #N" (Dec 2026): okra tokens pour into a jar
-one at a time, the viewer counts and comments a number, then every token is counted out loud.
+"""Daily counting series, "Desafio da contagem #N" (Dec 2026): okra tokens burst out of a
+spout into a jar, bounce around and knock into each other; the viewer counts and comments a
+number. The answer is never shown: people compare their numbers in the comments instead.
 
 The pieces are the game's okra tokens (Dec 2 2026; engine/assets/okra_tokens, sprite kind
-TOKEN): a green okra pod on a round colored token. They replaced the okra slices, which read
-as colored starfish. Each disc is drawn just inside its physics circle, so neighbours touch
-but never cover each other. The count goes row by row from the bottom (reading_order); a
-counted token pops and keeps a bright ring (the slices smiled).
+TOKEN): a green okra pod on a round colored token. Each disc is drawn just inside its physics
+circle, so neighbours touch but never cover each other once they settle.
 
-Unlike the old "guess" (dozens of slices in clumps: a guess, not a count), this is a count
-you can actually win:
-- the pour only starts once the title card has moved up (render: hook banner), one token at
-  a time, never two together (MIN_GAP), each with its own note: count by eye or by ear;
-- the playback is exact (generate.py skips pacing.py's speed ramp for the series), so the
-  episode alone decides the tempo, and tokens can't leave the jar: the final count is
-  exactly what fell in.
-Difficulty grows slowly with the episode number (level()): more tokens and a faster pour;
-from #8 on, every third episode is a twist: count only the GOLDEN ones (a metallic gold coin
-with a raised ring and a sparkle, never the flat yellow token; the decoys are green, pink,
-purple and turquoise only, and they are dimmed when the counting starts).
-Before the answer: "Comenta seu número antes da resposta!" with a 3-2-1. At the end the
-result, then the end card (generate.py) with the teaser "Amanhã: #N+1".
+Challenging from episode #1 (the creator, Dec 2 2026: counting 18 slow tokens one at a time
+"não tem graça nenhuma"):
+- the spout fires BURSTS of 2-4 tokens at once (more later), fanned out, so several are in
+  the air together;
+- they bounce (restitution BOUNCE): off the floor, the walls and each other, for a while,
+  before the pile settles; no note per token, so nobody counts by ear;
+- tokens can't leave the jar, so the count is exactly what fell in (meta "count", for us).
+Difficulty grows with the episode number (level()): more tokens, bigger bursts, less time
+between them; from #8 on, every third episode is a twist: count only the GOLDEN ones (a
+metallic gold coin, never the flat yellow token; the decoys are green, pink, purple and
+turquoise only). After the last burst has calmed down: "Quantos caíram? Comenta seu número!"
+stays up to the end card, and under it every token that counts pops with a ring and a "blim",
+row by row (the creator loves that finale), but no number and no result are ever shown. The
+end card (generate.py) invites people back with a phrase that changes every episode, never
+an episode number ("#2" read as noise to viewers).
 """
 from __future__ import annotations
 
@@ -29,102 +30,155 @@ import numpy as np
 
 from .. import gametext, sprites as sp
 from ..styles import Style
-from .arcade import (EXTRA, GOLD, HOLD, INK, STEP, WHITE, Bouncer, Run, _banner, _geometry, _glass, _label, _pack,
-                     _presenter, _timeline)
+from .arcade import EXTRA, GOLD, HOLD, STEP, WHITE, Run, _geometry, _glass, _label, _pack, _presenter, _timeline
+from ..hooks import series_cta
 from .base import Timeline
 
 KEY = "contagem"   # the series' rule name (engine/mechanics/__init__.py: SERIES)
 TAU = 2 * math.pi
-TWIST_FROM, TWIST_EVERY = 8, 3   # golden twist on #8, #11, #14, ...
+# what each episode counts, in turn (Dec 2 2026: "seria divertido contar mocassins, contar jilós,
+# contar maxixes"): the okra tokens, then only the maxixes among them, the okra life cycle, only
+# the moccasins, only the jilós, only the flowers, only the Quiabos in sunglasses, only the golden.
+# "all" variants count every piece; the others hide the targets among decoys that look nothing alike
+CYCLE = ("classic", "maxixe", "life", "mocassim", "jilo", "flor", "oculos", "gold")
+ONLY_SHARE = 0.45  # an "only the X" episode: this share of the pieces counts
 T_TASK = 2.8       # "CONTE OS QUIABOS!" pops in (render.HOOK_SHRINK: the title card is up by 2.8 s)
-T_POUR = 3.0       # first token
-RAMP = 1.35        # the pour speeds up: the last gap is the first one / RAMP
-MIN_GAP = 0.36     # never more than ~2.8 tokens a second: each one stays countable
-T_SETTLE = 1.0     # last token out of the spout -> it has landed: the ask appears
-T_ASK = 3.8        # "comment your number before the answer" + 3-2-1, then the counting
-T_GAP = 0.15       # counting done -> result banner
-COLORS = 4         # a regular episode uses 4 of the 6 token colours
-DECOYS = (sp.T_GREEN, sp.T_PINK, sp.T_PURPLE, sp.T_TURQUOISE)   # golden twist: nothing yellow or orange
+T_POUR = 3.0       # first burst
+T_CALM = 2.6       # last burst -> the pile has (almost) stopped bouncing: the ask appears
+T_PRE = 1.6        # the ask alone on screen, then the counting starts under it
+T_GAP = 0.4        # counting done -> end card
 POP, POP_T = 0.18, 0.30   # a counted token grows up to 18% and settles back in 0.3 s
 RING_IN = 0.16     # its ring closes in from wider than the token in 0.16 s, then stays
+MIN_GAP = 0.55     # bursts never closer than this (a burst must read as one)
+COLORS = 4         # a regular episode uses 4 of the 6 token colours
+DECOYS = (sp.T_GREEN, sp.T_PINK, sp.T_PURPLE, sp.T_TURQUOISE)   # golden twist: nothing yellow or orange
+BOUNCE = 0.8       # restitution token-token and floor: several visible bounces, then the pile settles
+WALL = 0.88        # the walls are bouncier: tokens ricochet across the jar
+ITERS, PUSH = 3, 0.8   # overlap passes per half step (more passes: a stiffer, less overlapping pile)
+SOUND_GAP = 0.07   # impact notes never closer than this (and never one per token)
 
-TEXT = {
-    "count_all": {"pt": "CONTE OS QUIABOS!", "es": "¡CUENTA LOS QUIMBOMBÓS!", "en": "COUNT THE OKRAS!"},
-    "count_gold": {"pt": "CONTE SÓ OS DOURADOS!", "es": "¡CUENTA SOLO LOS DORADOS!",
-                   "en": "COUNT ONLY THE GOLDEN ONES!"},
-    "ask": {"pt": "Comenta seu número\nantes da resposta!", "es": "¡Comenta tu número\nantes de la respuesta!",
-            "en": "Comment your number\nbefore the answer!"},
-    "result_all": {"pt": "{n} QUIABOS!", "es": "¡{n} QUIMBOMBÓS!", "en": "{n} OKRAS!"},
-    "result_gold": {"pt": "{n} DOURADOS!", "es": "¡{n} DORADOS!", "en": "{n} GOLDEN!"},
+# per variant: the task while they fall, and the ask once they have landed (pt-BR series; es/en
+# kept for the classic one only, the rest fall back to Portuguese)
+TASK = {
+    "classic": {"pt": "CONTE OS QUIABOS!", "es": "¡CUENTA LOS QUIMBOMBÓS!", "en": "COUNT THE OKRAS!"},
+    "maxixe": {"pt": "CONTE SÓ OS MAXIXES!"},
+    "life": {"pt": "CONTE TODAS AS FICHAS!"},
+    "mocassim": {"pt": "CONTE SÓ OS MOCASSINS!"},
+    "jilo": {"pt": "CONTE SÓ OS JILÓS!"},
+    "flor": {"pt": "CONTE SÓ AS FLORES!"},
+    "oculos": {"pt": "CONTE OS QUIABOS DE ÓCULOS!"},
+    "gold": {"pt": "CONTE SÓ OS DOURADOS!", "es": "¡CUENTA SOLO LOS DORADOS!", "en": "COUNT ONLY THE GOLDEN ONES!"},
 }
+ASK = {
+    "classic": {"pt": "Quantos caíram?", "es": "¿Cuántos cayeron?", "en": "How many fell in?"},
+    "maxixe": {"pt": "Quantos maxixes?"},
+    "life": {"pt": "Quantas fichas caíram?"},
+    "mocassim": {"pt": "Quantos mocassins?"},
+    "jilo": {"pt": "Quantos jilós?"},
+    "flor": {"pt": "Quantas flores?"},
+    "oculos": {"pt": "Quantos de óculos?"},
+    "gold": {"pt": "Quantos dourados?", "es": "¿Cuántos dorados?", "en": "How many golden?"},
+}
+COMMENT = {"pt": "Comenta seu número!", "es": "¡Comenta tu número!", "en": "Comment your number!"}
 
 
-def _t(key: str, lang: str, **kw) -> str:
-    return TEXT[key].get(lang, TEXT[key]["pt"]).format(**kw)
+def _t(table: dict, variant: str, lang: str) -> str:
+    return table[variant].get(lang, table[variant]["pt"])
+
+
+def variant_of(episode: int) -> str:
+    """What episode N counts (CYCLE, in turn)."""
+    return CYCLE[(max(1, int(episode)) - 1) % len(CYCLE)]
 
 
 def level(episode: int) -> dict:
-    """What episode N asks: `target` tokens to count (all of them, or only the golden ones),
-    `decoys` that don't count, `rate` = tokens a second at the end of the pour."""
+    """What episode N asks: its `variant` (what to count), `target` pieces that count, `decoys`
+    that don't, bursts of 2..`burst` pieces every ~`gap` seconds."""
     n = max(1, int(episode))
     e = n - 1
-    golden = n >= TWIST_FROM and (n - TWIST_FROM) % TWIST_EVERY == 0
-    count = min(40, 18 + int(e * 0.6))
-    rate = min(2.4, 1.25 + 0.03 * e)
-    if golden:
-        target = max(10, round(count * 0.6))
-        decoys = round(target * min(1.5, 0.9 + 0.02 * (n - TWIST_FROM)))
-    else:
+    variant = variant_of(n)
+    count = min(56, 30 + int(e * 0.8))
+    burst = min(6, 4 + e // 10)
+    gap = max(0.8, 1.25 - 0.012 * e)
+    if variant in ("classic", "life"):
         target, decoys = count, 0
-    return {"episode": n, "golden": golden, "target": target, "decoys": decoys,
-            "total": target + decoys, "rate": rate}
+    else:
+        target = max(10, round(count * ONLY_SHARE))
+        decoys = count - target
+    return {"episode": n, "variant": variant, "golden": variant == "gold", "target": target, "decoys": decoys,
+            "total": target + decoys, "burst": burst, "gap": gap}
+
+
+def burst_sizes(lv: dict, rng) -> list[int]:
+    """How many tokens each burst fires (2..burst), adding up to the episode's total."""
+    sizes, left = [], lv["total"]
+    while left > 0:
+        s = int(rng.integers(2, lv["burst"] + 1))
+        if left - s == 1:                      # never a lonely token at the end
+            s += 1
+        sizes.append(min(s, left))
+        left -= sizes[-1]
+    return sizes
 
 
 def count_time(target: int) -> float:
-    """Seconds the counting-out-loud takes."""
+    """Seconds the closing count takes (one blim per token, speeding up; no number on screen)."""
     return float(np.clip(0.22 * target, 3.5, 7.5))
 
 
-def _gaps(total: int, rate: float, stretch: float = 1.0) -> np.ndarray:
-    """Seconds between tokens: from RAMP/rate down to 1/rate (the pour speeds up)."""
-    if total < 2:
-        return np.zeros(0)
-    return np.maximum(np.linspace(RAMP / rate, 1.0 / rate, total - 1) * stretch, MIN_GAP)
-
-
 def _fixed(lv: dict) -> float:
-    return T_POUR + T_SETTLE + T_ASK + count_time(lv["target"]) + T_GAP + HOLD
+    return T_POUR + T_CALM + T_PRE + count_time(lv["target"]) + T_GAP + HOLD
 
 
 def natural_duration(episode: int) -> float:
     """Video seconds episode N needs at its own tempo (the planner clamps it to duration_range)."""
     lv = level(episode)
-    return _fixed(lv) + float(_gaps(lv["total"], lv["rate"]).sum())
+    bursts = math.ceil(lv["total"] / ((2 + lv["burst"]) / 2))
+    return round(_fixed(lv) + (bursts - 1) * lv["gap"], 1)
 
 
-def pour_schedule(lv: dict, duration: float, rng) -> np.ndarray:
-    """When each token leaves the spout. A video longer than the episode needs pours a bit
-    slower (early episodes: easier), never two tokens closer than MIN_GAP."""
-    nat = _gaps(lv["total"], lv["rate"])
+def burst_schedule(lv: dict, sizes: list[int], duration: float, rng) -> np.ndarray:
+    """When each burst fires. A longer video spreads the bursts a little (never more than 1.5x)
+    and keeps the ask up longer; a shorter one tightens them (never under MIN_GAP)."""
+    m = len(sizes)
+    if m < 2:
+        return np.array([T_POUR])
     avail = duration - _fixed(lv)
-    gaps = _gaps(lv["total"], lv["rate"], avail / nat.sum() if nat.sum() > 0 else 1.0)
-    jit = rng.uniform(-0.12, 0.12, len(gaps)) * gaps
-    gaps = np.maximum(gaps + (jit - jit.mean()), MIN_GAP)          # a human touch, same total
+    stretch = float(np.clip(avail / ((m - 1) * lv["gap"]), MIN_GAP / lv["gap"], 1.5))
+    gaps = np.full(m - 1, lv["gap"] * stretch)
+    jit = rng.uniform(-0.18, 0.18, m - 1) * gaps
+    gaps = np.maximum(gaps + (jit - jit.mean()), MIN_GAP)
     return T_POUR + np.concatenate([[0.0], np.cumsum(gaps)])
 
 
 def pick_tokens(lv: dict, rng) -> tuple[np.ndarray, np.ndarray]:
     """Which token each of the episode's pieces is (sprite TOKEN pose), and which ones count.
-    Regular episode: 4 of the 6 colours, every piece counts. Golden twist: `target` golden
-    coins among decoys that can never pass for gold (green, pink, purple, turquoise)."""
-    total, target = lv["total"], lv["target"]
+    classic: 4 of the 6 okra token colours, all count. life: the okra life cycle, all count.
+    The "only" variants hide `target` pieces among decoys that look nothing like them: maxixes,
+    jilós or moccasins among okra tokens; flowers or the Quiabo in sunglasses among the other
+    life-cycle tokens; golden coins among decoys that can never pass for gold."""
+    total, target, v = lv["total"], lv["target"], lv["variant"]
     counts = np.ones(total, bool)
-    if lv["golden"]:
-        counts[:] = False
-        counts[rng.choice(total, target, replace=False)] = True
-        tok = np.where(counts, sp.T_GOLD, rng.choice(DECOYS, total))
-    else:
-        tok = rng.choice(rng.permutation(sp.T_GOLD)[:COLORS], total)    # poses 0..5: the coloured tokens
+    okra = rng.permutation(sp.T_GOLD)[:COLORS]               # poses 0..5: the coloured okra tokens
+    if v == "classic":
+        return rng.choice(okra, total).astype(int), counts
+    if v == "life":
+        return rng.choice(np.array(sp.T_LIFE), total).astype(int), counts
+    counts[:] = False
+    counts[rng.choice(total, target, replace=False)] = True
+    n = int(counts.sum())
+    if v == "gold":
+        decoy, hit = rng.choice(DECOYS, total), np.full(n, sp.T_GOLD)
+    elif v in ("maxixe", "jilo", "mocassim"):
+        decoy = rng.choice(okra, total)
+        hit = {"maxixe": np.full(n, sp.T_MAXIXE), "jilo": np.full(n, sp.T_JILO),
+               "mocassim": rng.choice(np.array(sp.T_MOC), n)}[v]
+    else:                                                    # flor, oculos: among the life cycle
+        others = [t for t in sp.T_LIFE if t != sp.T_LIFE[3]]
+        decoy = rng.choice(np.array(others), total)
+        hit = np.full(n, sp.T_LIFE[3]) if v == "flor" else rng.choice(np.array([sp.T_MINI, sp.T_MOCASSIM]), n)
+    tok = decoy.copy()
+    tok[counts] = hit
     return tok.astype(int), counts
 
 
@@ -164,7 +218,7 @@ def _ring(ctx, x, y, r, since, kk):
     w = r * 0.15
     ctx.new_path()
     ctx.arc(x, y, rad, 0, TAU)
-    ctx.set_source_rgba(*INK, 0.6 * a)
+    ctx.set_source_rgba(0.13, 0.06, 0.17, 0.6 * a)
     ctx.set_line_width(w + 4 * kk)
     ctx.stroke_preserve()
     ctx.set_source_rgba(1, 1, 1, 0.95 * a)
@@ -189,81 +243,131 @@ def _twinkle(ctx, x, y, size, alpha):
 def simulate_series(style: Style, rng, *, width, height, fps, duration, episode: int = 1) -> Timeline:
     k, ox, oy, aw, ah = _geometry(width, height)
     lv = level(episode)
-    golden, total, target = lv["golden"], lv["total"], lv["target"]
-    srng = np.random.default_rng([int(rng.integers(2**31)), 91])
+    golden, total, target, variant = lv["golden"], lv["total"], lv["target"], lv["variant"]
+    only = variant not in ("classic", "life")               # targets hidden among decoys
+    srng = np.random.default_rng([int(rng.integers(2**31)), 92])
     tok, counts = pick_tokens(lv, srng)
     is_gold = counts if golden else np.zeros(total, bool)
+    is_target = counts if only else np.ones(total, bool)
     col = (len(style.palette_rgb()) + tok).astype(float)    # the tokens' own colours (meta extra_colors)
 
-    jx0, jx1 = aw * 0.17, aw * 0.83                         # narrower than "guess": a taller pile
+    jx0, jx1 = aw * 0.12, aw * 0.88                         # a wide jar: room to bounce around
     jy0, jy1 = ah * 0.27, ah - 24 * k
     spout_y = jy0 - 70 * k
     grav = 2600 * k
-    # big tokens, easy to tell apart on a phone; a bit smaller when many have to fit
-    rr_all = (float(np.clip(46 - 0.25 * (total - 18), 36, 46)) + srng.uniform(-1.5, 1.5, total)) * k
+    rr_all = (float(np.clip(44 - 0.25 * (total - 30), 34, 44)) + srng.uniform(-1.5, 1.5, total)) * k
+    vmax = 2600 * k                                          # nothing ever flies off the screen
     sph = float(srng.uniform(0, TAU))
 
     def spout_x(t):
-        return aw / 2 + (jx1 - jx0) * 0.4 * math.sin(sph + t * 1.3)
+        return aw / 2 + (jx1 - jx0) * 0.33 * math.sin(sph + t * 1.1)
 
-    drops = pour_schedule(lv, duration, srng)
-    t_last = float(drops[-1])
-    t_ask = t_last + T_SETTLE
-    c0 = t_ask + T_ASK
-    ct = count_time(target)
+    sizes = burst_sizes(lv, srng)
+    fire = burst_schedule(lv, sizes, duration, srng)
+    t_last = float(fire[-1])
+    t_ask = t_last + T_CALM
+    c0 = t_ask + T_PRE                                       # the closing count starts under the ask
+    end_t = duration - HOLD                                  # exact tempo: the story ends HOLD before the video
+    ct = float(np.clip(end_t - T_GAP - c0, 1.5, count_time(target)))
 
     run = Run()
     run.win = True
-    pos, prev, rr = np.zeros((0, 2)), np.zeros((0, 2)), np.zeros(0)
-    count_t = np.full(total, np.inf)
-    di, step = 0, 0
-    for j in range(3):                                      # 3-2-1 ticks
-        run.ev(int(round((t_ask + 0.8 + j) / STEP)), "lane", 0.5, 0.5, 2, 0.5)
-    while True:
-        t = step * STEP
-        while di < total and drops[di] <= t + 1e-9:
-            sx = spout_x(drops[di])
-            pos = np.vstack([pos, [sx, spout_y]])
-            prev = np.vstack([prev, [sx + srng.normal(0, 1.5 * k), spout_y - 3 * k]])
-            rr = np.append(rr, rr_all[di])
-            # one note per token (golden ones ring higher): you can count by ear too
-            run.ev(step, "lane", sx / aw, 0.2, (4 + di % 2) if is_gold[di] else di % 3, 0.35)
+    run.end = int(round(end_t / STEP))
+    pos, vel, rr = np.zeros((0, 2)), np.zeros((0, 2)), np.zeros(0)
+    queue = []                                               # (time, token index, x, y, vx, vy)
+    di = 0
+    for b, (tb, s) in enumerate(zip(fire, sizes)):
+        sx = spout_x(tb)
+        fan = np.linspace(-1, 1, s) if s > 1 else np.zeros(1)
+        for j in range(s):
+            # a fan out of the spout: some go up and arc over, some shoot sideways, all at once
+            queue.append((tb + j * 0.035, di, sx + fan[j] * 30 * k, spout_y - srng.uniform(0, 20) * k,
+                          (fan[j] * 520 + srng.normal(0, 90)) * k, -srng.uniform(300, 900) * k))
             di += 1
-        for _ in range(2):                                  # same jar physics as "guess"
-            vel = (pos - prev) * 0.99
-            prev = pos.copy()
-            pos = pos + vel
-            pos[:, 1] += grav * (STEP / 2) ** 2
-            for _it in range(3):
-                if len(pos) > 1:
+        run.ev(int(round(tb / STEP)), "spawn", sx / aw, 0.15, 0.5, 0.9)
+    queue.sort()
+    order = [q[1] for q in queue]                            # state row -> token index
+    count_t = np.full(total, np.inf)                         # when each token is counted (by token index)
+    counted_yet = False
+    qi, step, last_sound = 0, 0, -1.0
+    dt = STEP / 2
+    while step <= run.end + EXTRA:
+        t = step * STEP
+        while qi < len(queue) and queue[qi][0] <= t + 1e-9:
+            _, i, x, y, vx, vy = queue[qi]
+            pos = np.vstack([pos, [x, y]])
+            vel = np.vstack([vel, [vx, vy]])
+            rr = np.append(rr, rr_all[i])
+            qi += 1
+        hit = 0.0
+        hit_x = 0.5
+        # the last burst has had its bounces: the pile calms down and freezes, ready to be counted
+        settle = t >= t_ask - 0.8
+        bounce = 0.0 if settle else BOUNCE
+        for _ in range(2):
+            vel[:, 1] += grav * dt * (0.15 if settle else 1.0)   # settled: barely any weight, so the pile loosens
+            pos = pos + vel * dt
+            if len(pos) > 1:                                 # token-token: bounce off each other
+                d = pos[:, None, :] - pos[None, :, :]
+                dist = np.sqrt((d ** 2).sum(-1)) + 1e-9
+                ov = np.maximum(rr[:, None] + rr[None, :] - dist, 0)
+                np.fill_diagonal(ov, 0)
+                nrm = d / dist[:, :, None]
+                vn = ((vel[:, None, :] - vel[None, :, :]) * nrm).sum(-1)
+                imp = np.where((ov > 0) & (vn < 0), -(1 + bounce) * vn / 2, 0.0)
+                vel = vel + (imp[:, :, None] * nrm).sum(1)
+                if imp.max() * dt > 0:
+                    a, b2 = np.unravel_index(int(imp.argmax()), imp.shape)
+                    if imp[a, b2] > hit:
+                        hit, hit_x = float(imp[a, b2]), float(pos[a, 0] / aw)
+                for _it in range(ITERS * (3 if settle else 1)):   # then push apart what still overlaps
                     d = pos[:, None, :] - pos[None, :, :]
                     dist = np.sqrt((d ** 2).sum(-1)) + 1e-9
                     ov = np.maximum(rr[:, None] + rr[None, :] - dist, 0)
                     np.fill_diagonal(ov, 0)
-                    pos = pos + ((ov * 0.5 / dist)[:, :, None] * d).sum(1) * 0.7
-                pos[:, 0] = np.clip(pos[:, 0], jx0 + rr, jx1 - rr)       # nothing ever leaves the jar
-                floor = pos[:, 1] > jy1 - rr
-                pos[:, 1] = np.minimum(pos[:, 1], jy1 - rr)
-                prev[floor, 0] += (pos[floor, 0] - prev[floor, 0]) * 0.2
-        if t >= c0 and run.end is None:
-            idx = np.flatnonzero(counts)
-            order = idx[reading_order(pos[idx], rr[idx])]                  # bottom row first, snaking up
-            sched = c0 + ct * (np.arange(1, len(order) + 1) / len(order)) ** 0.8   # speeds up
-            count_t[order] = sched
+                    pos = pos + ((ov * 0.5 / dist)[:, :, None] * d).sum(1) * PUSH
+            # walls (nothing ever leaves the jar) and floor
+            lo, hi = jx0 + rr, jx1 - rr
+            left, right = pos[:, 0] < lo, pos[:, 0] > hi
+            pos[:, 0] = np.clip(pos[:, 0], lo, hi)
+            vel[left, 0] = np.abs(vel[left, 0]) * WALL
+            vel[right, 0] = -np.abs(vel[right, 0]) * WALL
+            floor = pos[:, 1] > jy1 - rr
+            if floor.any():
+                fall = np.where(floor, vel[:, 1], 0.0)
+                if fall.max() > hit:
+                    hit, hit_x = float(fall.max()), float(pos[int(fall.argmax()), 0] / aw)
+            pos[:, 1] = np.minimum(pos[:, 1], jy1 - rr)
+            vel[floor, 1] = -np.abs(vel[floor, 1]) * bounce
+            vel[floor, 0] *= 0.94                            # floor friction
+            # tiny bounces die out, so the pile comes to rest instead of jittering
+            slow = np.hypot(vel[:, 0], vel[:, 1]) < 45 * k
+            vel[slow] *= 0.85
+            vel *= 0.8 if settle else 0.9993
+            sp_ = np.hypot(vel[:, 0], vel[:, 1])
+            fast = sp_ > vmax
+            vel[fast] *= (vmax / sp_[fast])[:, None]
+        # a soft marimba note on the strongest impact, never one per token
+        if hit > 380 * k and t - last_sound > SOUND_GAP and t < t_ask + 1.0:
+            run.ev(step, "lane", hit_x, 0.3, int(srng.integers(0, 6)), float(np.clip(hit / (1800 * k), 0.15, 0.5)))
+            last_sound = t
+        if t >= c0 and not counted_yet:
+            # the satisfying finale: every token that counts pops with a ring and a "blim", row by
+            # row from the bottom, faster and faster. No number on screen and no result: the
+            # comments decide
+            counted_yet = True
+            rows = np.flatnonzero(counts[np.array(order)])
+            seq = rows[reading_order(pos[rows], rr[rows])]
+            sched = c0 + ct * (np.arange(1, len(seq) + 1) / max(1, len(seq))) ** 0.8
             note_t = -10.0
-            for i, ts in enumerate(sched):
-                if ts - note_t > 0.045 or i == len(sched) - 1:
-                    run.ev(int(round(ts / STEP)), "lane", 0.5, 0.5, min(5, 6 * i // len(sched)), 0.4)
+            for j, (row, ts) in enumerate(zip(seq, sched)):
+                count_t[order[row]] = ts
+                if ts - note_t > 0.045 or j == len(sched) - 1:
+                    run.ev(int(round(ts / STEP)), "lane", float(pos[row, 0] / aw), 0.5, min(5, 6 * j // len(sched)), 0.4)
                     note_t = ts
-            run.end = int(round((sched[-1] + T_GAP) / STEP))
-            run.ev(run.end, "spawn", 0.5, 0.4, 0.9, 1.4)
-        run.states.append((t, pos.astype(np.float32), int((count_t <= t).sum())))
+        run.states.append((t, pos.astype(np.float32), 0))
         step += 1
-        if run.end is not None and step > run.end + EXTRA:
-            break
 
-    over_t = run.end * STEP
-    bump = Bouncer()
     sparkle = srng.uniform(0, TAU, total)
     # the presenter stands by the jar's left wall (feet at 74% of the arena): a tall pile
     # there must never hide behind him, so he steps up onto it
@@ -272,14 +376,16 @@ def simulate_series(style: Style, rng, *, width, height, fps, duration, episode:
     lift = max(0.0, ah * 0.74 - (pile_top - 12 * k))
 
     def rows_of(s):
-        t, P, counted = s
+        t, P, _ = s
         m = len(P)
         xs, ys = np.zeros(total), np.full(total, -500.0)
-        xs[:m], ys[:m] = P[:, 0], P[:, 1]
-        al = (np.arange(total) < m).astype(float)
-        if golden:                                          # the counting starts: the rest step back
+        idx = np.array(order[:m], int)
+        xs[idx], ys[idx] = P[:, 0], P[:, 1]
+        al = np.zeros(total)
+        al[idx] = 1.0
+        if only:                                            # the counting starts: the decoys step back
             dim = float(np.clip((t - (c0 - 0.4)) / 0.4, 0, 1))
-            al = al * np.where(is_gold, 1.0, 1.0 - 0.6 * dim)
+            al = al * np.where(is_target, 1.0, 1.0 - 0.6 * dim)
         since = t - count_t                                 # -inf: not counted yet
         fl = 0.6 * np.clip(1 - since / POP_T, 0, 1) * (since >= 0)     # counted: a white flash and a pop
         return _pack([(xs, ys, rr_all * pop_scale(since), col, al, fl, sp.TOKEN, tok)], ox, oy)
@@ -287,7 +393,7 @@ def simulate_series(style: Style, rng, *, width, height, fps, duration, episode:
     def decor(ctx, s, lang, light, kk):
         t = s[0]
 
-        def jar():                                          # the same jar as "guess"
+        def jar():
             ctx.move_to(ox + jx0 - 8 * kk, oy + jy0 - 20 * kk)
             ctx.line_to(ox + jx0 - 8 * kk, oy + jy1 - 30 * kk)
             ctx.curve_to(ox + jx0 - 8 * kk, oy + jy1 + 8 * kk, ox + jx0 + 20 * kk, oy + jy1 + 8 * kk,
@@ -298,13 +404,15 @@ def simulate_series(style: Style, rng, *, width, height, fps, duration, episode:
             ctx.line_to(ox + jx1 + 8 * kk, oy + jy0 - 20 * kk)
 
         _glass(ctx, jar, kk)
-        a = 1.0 - float(np.clip((t - t_last - 0.4) / 0.5, 0, 1))    # the spout leaves after the pour
+        a = 1.0 - float(np.clip((t - t_last - 0.4) / 0.5, 0, 1))    # the spout leaves after the last burst
         if a > 0.01:
-            sx, by = ox + spout_x(t), oy + spout_y - 26 * kk
-            ctx.move_to(sx - 52 * kk, by - 44 * kk)
-            ctx.line_to(sx + 52 * kk, by - 44 * kk)
-            ctx.line_to(sx + 26 * kk, by)
-            ctx.line_to(sx - 26 * kk, by)
+            # it kicks back a little on every burst
+            kick = max([0.0] + [math.exp(-(t - tb) * 14) for tb in fire if 0 <= t - tb < 0.4])
+            sx, by = ox + spout_x(t), oy + spout_y - 26 * kk - 14 * kk * kick
+            ctx.move_to(sx - 60 * kk, by - 44 * kk)
+            ctx.line_to(sx + 60 * kk, by - 44 * kk)
+            ctx.line_to(sx + 34 * kk, by)
+            ctx.line_to(sx - 34 * kk, by)
             ctx.close_path()
             ctx.set_source_rgba(*style.rgb("accent"), 0.9 * a)
             ctx.fill_preserve()
@@ -313,45 +421,49 @@ def simulate_series(style: Style, rng, *, width, height, fps, duration, episode:
             ctx.stroke()
 
     def hud(ctx, s, lang, light, kk):
-        t, P, counted = s
-        for i in np.flatnonzero(count_t[:len(P)] <= t):     # counted ones keep a bright ring
-            since = t - count_t[i]
-            _ring(ctx, ox + P[i, 0], oy + P[i, 1], rr_all[i] * float(pop_scale(since)), since, kk)
+        t, P, _ = s
+        for row, i in enumerate(order[:len(P)]):            # counted ones keep a bright ring
+            if count_t[i] <= t:
+                since = t - count_t[i]
+                _ring(ctx, ox + P[row, 0], oy + P[row, 1], rr_all[i] * float(pop_scale(since)), since, kk)
         if golden:
-            for i in np.flatnonzero(is_gold[:len(P)]):
+            for row, i in enumerate(order[:len(P)]):
+                if not is_gold[i]:
+                    continue
                 r = rr_all[i]
                 tw = 0.55 + 0.45 * math.sin(t * 7 + sparkle[i])
-                _twinkle(ctx, ox + P[i, 0] + r * 0.62, oy + P[i, 1] - r * 0.62, r * 0.5 * (0.6 + 0.4 * tw),
+                _twinkle(ctx, ox + P[row, 0] + r * 0.62, oy + P[row, 1] - r * 0.62, r * 0.5 * (0.6 + 0.4 * tw),
                          0.95 * tw)
         y = oy + spout_y - 112 * kk
-        if t < c0 or (counted == 0 and t < over_t):
-            if t >= T_TASK:                                  # the task, once the title card is up
-                text = _t("count_gold" if golden else "count_all", lang)
-                u = min(1.0, (t - T_TASK) / 0.2)
-                _label(ctx, text, ox + aw / 2, y, gametext.fit(ctx, text, 70 * kk, aw * 0.94), style, u,
-                       scale=1 + 0.25 * math.exp(-(t - T_TASK) * 8) + 0.03 * math.sin(t * 5),
-                       fill=GOLD if golden else WHITE)
-        elif t < over_t:
-            _label(ctx, counted, ox + aw / 2, y, 120 * kk, style, scale=bump("n", counted, t),
-                   fill=GOLD if golden else WHITE)
-        else:
-            _banner(ctx, style, _t("result_gold" if golden else "result_all", lang, n=target), width, y, kk,
-                    t - over_t)
-        if t_ask <= t < c0 + 0.3:                            # the comment ask, BEFORE the answer
-            from ..render import draw_hook_card               # local import: avoids a cycle
-            a = min(1.0, (t - t_ask) / 0.25) * (1.0 - float(np.clip((t - c0) / 0.3, 0, 1)))
-            pop = 1.0 + 0.15 * max(0.0, 1.0 - (t - t_ask) / 0.3)
-            draw_hook_card(ctx, _t("ask", lang), style, width, height, a, big=True, scale=0.82 * pop, y_frac=0.37)
-            if t_ask + 0.8 <= t < c0:
-                since = (t - t_ask - 0.8) % 1.0
-                _label(ctx, str(3 - int((t - t_ask - 0.8) // 1.0)), width / 2, oy + ah * 0.495, 160 * kk, style,
-                       a, scale=1 + 0.4 * math.exp(-since * 8), fill=GOLD)
-        _presenter(ctx, t, over_t, "show", ox, oy - lift, aw, ah, kk, think_from=t_ask)
+        if T_TASK <= t < t_ask:                              # the task, once the title card is up
+            text = _t(TASK, variant, lang)
+            u = min(1.0, (t - T_TASK) / 0.2) * (1.0 - float(np.clip((t - t_ask + 0.3) / 0.3, 0, 1)))
+            _label(ctx, text, ox + aw / 2, y, gametext.fit(ctx, text, 70 * kk, aw * 0.94), style, u,
+                   scale=1 + 0.25 * math.exp(-(t - T_TASK) * 8) + 0.03 * math.sin(t * 5),
+                   fill=GOLD if only else WHITE)
+        from ..render import draw_hook_card                   # local import: avoids a cycle
+        if t_ask <= t < end_t + 0.3:                         # the ask, over the closing count; no answer, ever
+            a = min(1.0, (t - t_ask) / 0.25) * (1.0 - float(np.clip((t - end_t) / 0.3, 0, 1)))
+            pop = 1.0 + 0.15 * max(0.0, 1.0 - (t - t_ask) / 0.3) + 0.02 * math.sin(t * 4)
+            ask = _t(ASK, variant, lang) + "\n" + COMMENT.get(lang, COMMENT["pt"])
+            draw_hook_card(ctx, ask, style, width, height, a, big=True, scale=0.82 * pop, y_frac=0.37)
+        if t >= end_t:
+            # the end: the Quiabo points to his right, and the invitation stands right where he
+            # points (where the answer used to be); it changes every episode, never a number
+            u = min(1.0, (t - end_t) / 0.3)
+            hand_y = oy - lift + ah * 0.74 - 0.52 * 330 * kk
+            ctx.save()
+            ctx.translate(width * 0.12, 0)
+            draw_hook_card(ctx, series_cta(lang, lv["episode"]), style, width, height, u, big=True,
+                           scale=0.62 * (1.0 + 0.15 * (1.0 - u)), y_frac=hand_y / height)
+            ctx.restore()
+        _presenter(ctx, t, end_t, "show", ox, oy - lift, aw, ah, kk, think_from=t_ask)
 
     return _timeline(KEY, style, width, height, fps, duration, run, rows_of, decor, hud,
-                     {"rule": "count_series", "episode": lv["episode"], "golden": golden, "count": int(target),
-                      "tokens": int(total), "pour_rate": round(lv["rate"], 2), "ask_at": round(t_ask, 2),
-                      "count_at": round(c0, 2), "answer_at": round(over_t, 2),
+                     {"rule": "count_series", "episode": lv["episode"], "variant": variant, "golden": golden,
+                      "count": int(target),
+                      "tokens": int(total), "bursts": len(sizes), "max_burst": int(max(sizes)),
+                      "ask_at": round(t_ask, 2), "count_at": round(c0, 2), "answer_shown": False,
                       # thumbnail mid-pour: a full jar on the cover would let people count it paused
                       "cover_at": round(T_POUR + 0.45 * (t_last - T_POUR), 2),
                       "hook_banner": True, "extra_colors": [list(c) for c in sp.TOKEN_RGB]}, lanes=6)

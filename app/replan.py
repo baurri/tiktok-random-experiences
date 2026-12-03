@@ -1,10 +1,13 @@
-"""Re-plan an already planned/approved queue for the daily counting series
+"""Re-plan an already planned/approved queue for the daily series
 (CLI: scripts/replan_series.py).
 
 - every future video in the series slot on a series day becomes "Desafio da contagem #N"
   for that date (a new 'planned' row: the studio renders it and approves it);
-- every future video of a format in "rotation_exclude" (guess) in the other slots becomes
-  another format, picked like the planner does, avoiding its neighbours' styles/formats;
+- every future video in the attention slot (12:30) becomes that day's attention game
+  (planner.attention_game), unless it already is that game;
+- every future video of a format in "rotation_exclude" (guess), or an attention game / series
+  episode outside its own slot, becomes another format, picked like the planner does,
+  avoiding its neighbours' styles/formats;
 - everything else stays as it is.
 Each replacement happens in one transaction (old row 'skipped', new row 'planned' at the
 same minute), so the planner never sees an empty slot. Running it again changes nothing
@@ -81,10 +84,11 @@ def _replace(old: dict, new: dict, reason: str) -> int:
 
 
 def replan(cfg: dict, now: datetime | None = None, guess_only: bool = False, dry_run: bool = False) -> list[str]:
-    """Apply the series rules to the future queue. Returns one line per replacement."""
+    """Apply the series rules (counting series, attention games) to the future queue. Returns one
+    line per replacement."""
     now = now or db.now_utc()
     zone = tz(cfg)
-    s_slot, exclude = planner.series_slot(cfg), planner.rotation_exclude(cfg)
+    s_slot, a_slot, exclude = planner.series_slot(cfg), planner.attention_slot(cfg), planner.rotation_exclude(cfg)
     weights = cfg.get("weights", {})
     lo, hi = cfg["duration_range"]
     lines = []
@@ -96,6 +100,7 @@ def replan(cfg: dict, now: datetime | None = None, guess_only: bool = False, dry
         local = when.astimezone(zone)
         slot = slot_of(cfg, local)
         episode = planner.episode_for(cfg, local.date()) if slot and slot == s_slot else None
+        game = planner.attention_game(cfg, local.date()) if slot and slot == a_slot else None
         rng = random.Random(f"replan#{row['id']}")
         before, after = _neighbours(rows, row)
         base = {"status": "planned", "seed": rng.randrange(10**9), "scheduled_at": row["scheduled_at"]}
@@ -105,10 +110,16 @@ def replan(cfg: dict, now: datetime | None = None, guess_only: bool = False, dry
             new = {**base, "style": planner.pick_series_style(rng, before[-3:] + after[:3], weights),
                    "mechanic": SERIES, "duration": planner.series_duration(cfg, episode), "episode": episode}
             reason = f"replaced: daily counting series #{episode} takes this slot"
+        elif game:
+            if guess_only or row["mechanic"] == game:
+                continue
+            new = {**base, "style": planner.pick_series_style(rng, before[-3:] + after[:3], weights, game),
+                   "mechanic": game, "duration": planner.attention_duration(game)}
+            reason = f"replaced: the daily attention game ({game}) takes this slot"
         elif row["mechanic"] in exclude:
             style, mech = pick_between(rng, before, after, weights, exclude)
             new = {**base, "style": style, "mechanic": mech, "duration": round(rng.uniform(lo, hi), 1)}
-            reason = f"replaced: {row['mechanic']} left the rotation (daily counting series)"
+            reason = f"replaced: {row['mechanic']} left the rotation (daily series)"
         else:
             continue
         lines.append(f"{local:%a %d/%m %H:%M}  #{row['id']} {row['style']}/{row['mechanic']} ({row['status']})  ->  "

@@ -40,6 +40,15 @@ T_GREEN, T_YELLOW, T_ORANGE, T_PINK, T_PURPLE, T_TURQUOISE, T_GOLD = range(7)
 # disc color of each token (glow, confetti); a token drawn 2r tall shows a disc of radius 0.96 r
 TOKEN_RGB = [(0.11, 0.34, 0.13), (0.93, 0.74, 0.03), (0.90, 0.39, 0.08), (0.88, 0.33, 0.57),
              (0.43, 0.17, 0.58), (0.11, 0.65, 0.65), (1.0, 0.80, 0.16)]
+# the counting series' other pieces (Dec 2 2026, scripts/build_count_pieces.py, from the game's new
+# art): the Maxixe on its red token, Rei Jiló on a royal-blue token, moccasins on the six colours,
+# the okra life cycle (seed, sprout, seedling, flower, baby pod, pod) and the Quiabo in his bubble
+T_MAXIXE, T_JILO = 7, 8
+T_MOC = tuple(range(9, 15))          # moccasin on green, yellow, orange, pink, purple, turquoise
+T_LIFE = tuple(range(15, 21))        # seed, sprout, seedling, FLOWER (T_LIFE[3]), baby pod, pod
+T_MINI, T_MOCASSIM = 21, 22          # the Quiabo in his bubble: sunglasses / cap + sunglasses
+TOKEN_RGB += ([(0.55, 0.08, 0.12), (0.16, 0.24, 0.62)] + TOKEN_RGB[:6] + TOKEN_RGB[:6]
+              + [(0.78, 0.90, 0.96), (0.78, 0.90, 0.96)])
 
 POSES = {
     SLICE: ["slice_neutral", "slice_happy", "slice_scared", "slice_angry", "slice_ko", "slice_confident"],
@@ -50,7 +59,9 @@ POSES = {
            "hero_think", "hero_point", "hero_skate", "hero_angry", "hero_jump"],
     PROP: ["prop_crate", "prop_coin", "prop_crown", "prop_impact", "prop_puff", "prop_dizzy", "prop_trophy",
            "prop_heart"],
-    TOKEN: ["token_00", "token_01", "token_02", "token_03", "token_04", "token_05", "token_gold"],
+    TOKEN: ["token_00", "token_01", "token_02", "token_03", "token_04", "token_05", "token_gold",
+            "token_maxixe", "token_jilo"] + [f"token_moc_{i}" for i in range(6)]
+           + [f"token_life_{i}" for i in range(6)] + ["token_mini", "token_mocassim"],
 }
 WALK = {"mini_back": ("mini_back_a", "mini_back_b"), "mini_front": ("mini_front_a", "mini_front_b"),
         "maxixe_walk": ("maxixe_walk_a", "maxixe_walk_b")}

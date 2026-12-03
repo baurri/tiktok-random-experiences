@@ -54,21 +54,24 @@ class NumberingTest(TestCase):
         self.assertIsNone(planner.episode_for(make_cfg(series_enabled=False), date(2030, 1, 5)))
 
     def test_series_slot_must_be_a_real_slot(self):
-        self.assertEqual(planner.series_slot(make_cfg()), "23:30")
+        self.assertEqual(planner.series_slot(make_cfg()), "21:30")
         self.assertIsNone(planner.series_slot(make_cfg(series_slot="05:00")))
         self.assertIsNone(planner.series_slot(make_cfg(series_enabled=False)))
 
     def test_difficulty_grows_slowly_and_stays_fair(self):
         first, month = level(1), level(30)
         self.assertFalse(first["golden"])
-        self.assertLess(first["target"], month["target"])
-        self.assertLess(first["rate"], month["rate"])
-        self.assertTrue(level(8)["golden"])                    # the twist comes later, every third episode
-        self.assertFalse(any(level(n)["golden"] for n in range(1, 8)))
-        self.assertEqual([n for n in range(8, 18) if level(n)["golden"]], [8, 11, 14, 17])
+        self.assertGreaterEqual(first["target"], 25)           # a real challenge from day 1 (Dec 2 2026)
+        self.assertGreaterEqual(first["burst"], 3)             # several tokens in the air at once
+        self.assertLess(first["total"], month["total"])         # more pieces as the month goes on
+        self.assertGreater(first["gap"], month["gap"])
+        # what is counted changes every day, in turn: okra tokens, maxixes, life cycle, moccasins...
+        self.assertEqual([level(n)["variant"] for n in range(1, 10)],
+                         ["classic", "maxixe", "life", "mocassim", "jilo", "flor", "oculos", "gold", "classic"])
+        self.assertEqual([n for n in range(1, 25) if level(n)["golden"]], [8, 16, 24])
         for n in range(1, 200):
             lv = level(n)
-            self.assertLessEqual(lv["rate"], 2.4)              # never a blur
+            self.assertGreaterEqual(lv["gap"], 0.8)            # each burst still reads as one
             self.assertLessEqual(natural_duration(n), 50)      # always fits duration_range
 
 
@@ -79,12 +82,12 @@ class TokenLookTest(TestCase):
         engine_dir = Path(sp.__file__).resolve().parent
         self.assertTrue(sp.TOKEN_DIR.is_relative_to(engine_dir))   # never read from the game folders
         names = sp.POSES[sp.TOKEN]
-        self.assertEqual(len(names), 7)                            # 6 colours + the golden coin
+        self.assertGreaterEqual(len(names), 7)                     # 6 colours + the golden coin + the new pieces
+        self.assertEqual(len(names), len(sp.TOKEN_RGB))
         for name in names:
             img = sp._source(name)
             self.assertEqual(img.shape[2], 4, name)
             self.assertEqual(img.shape[0], img.shape[1], name)
-        self.assertEqual(len(sp.TOKEN_RGB), 7)
         self.assertNotIn(sp.TOKEN, sp.TINTED)                      # colours are baked in
 
     def test_golden_coin_never_passes_for_the_yellow_token(self):
@@ -98,24 +101,44 @@ class TokenLookTest(TestCase):
             return np.percentile(lum[rim], 95) - np.percentile(lum[rim], 5)
         # metallic: deep shadows next to bright highlights on its ring; the yellow token is flat
         self.assertGreater(light_span("token_gold"), 2 * light_span("token_01"))
-        for n in (8, 11, 38):
+        for n in (8, 16, 40):
             tok, counts = series.pick_tokens(level(n), np.random.default_rng(n))
             self.assertEqual(int(counts.sum()), level(n)["target"])
             self.assertTrue((tok[counts] == sp.T_GOLD).all())
             self.assertFalse(set(tok[~counts]) & {sp.T_YELLOW, sp.T_ORANGE, sp.T_GOLD})   # nothing gold-ish
 
     def test_regular_episodes_mix_four_colours_and_count_them_all(self):
-        tok, counts = series.pick_tokens(level(5), np.random.default_rng(5))
+        tok, counts = series.pick_tokens(level(9), np.random.default_rng(5))
         self.assertTrue(counts.all())
         self.assertLessEqual(len(set(tok)), series.COLORS)
         self.assertNotIn(sp.T_GOLD, set(tok))
 
-    def test_counting_reads_the_pile_row_by_row(self):
-        rng = np.random.default_rng(1)
-        grid = [(x * 90 + rng.uniform(-4, 4), 500 - row * 78 + rng.uniform(-6, 6)) for row in range(3) for x in range(4)]
-        order = series.reading_order(np.array(grid), np.full(12, 45.0))
-        # bottom row left -> right, then the next one right -> left, then left -> right again
-        self.assertEqual(order.tolist(), [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11])
+    def test_only_variants_hide_targets_that_look_nothing_like_the_decoys(self):
+        for n in range(1, 9):
+            lv = level(n)
+            tok, counts = series.pick_tokens(lv, np.random.default_rng(n))
+            self.assertEqual(int(counts.sum()), lv["target"])
+            self.assertEqual(len(tok), lv["total"])
+            if lv["decoys"]:
+                self.assertFalse(set(tok[counts]) & set(tok[~counts]), lv["variant"])   # never the same piece
+            for t in tok:
+                sp._source(sp.POSES[sp.TOKEN][t])                  # every piece exists
+        from app.captions import series_caption
+        self.assertIn("MAXIXES", series_caption(2, "pt"))
+        self.assertIn("MOCASSINS", series_caption(4, "pt"))
+
+    def test_bursts_fall_together_and_the_answer_is_never_shown(self):
+        from engine.styles import STYLES
+        lv = level(1)
+        sizes = series.burst_sizes(lv, np.random.default_rng(3))
+        self.assertEqual(sum(sizes), lv["total"])
+        self.assertTrue(all(2 <= s <= lv["burst"] + 1 for s in sizes))
+        tl = series.simulate_series(STYLES["glitch"], np.random.default_rng([3, 1]), width=1080, height=1920, fps=30,
+                                    duration=natural_duration(1), episode=1)
+        self.assertFalse(tl.meta["answer_shown"])
+        self.assertEqual(tl.meta["count"], lv["total"])
+        self.assertGreaterEqual(tl.meta["max_burst"], 3)
+        self.assertNotIn("answer_at", tl.meta)
 
     def test_tokens_touch_but_never_cover_each_other(self):
         from engine.styles import STYLES
@@ -123,7 +146,7 @@ class TokenLookTest(TestCase):
         tl = series.simulate_series(style, np.random.default_rng([7, 1]), width=1080, height=1920, fps=30,
                                     duration=35.0, episode=8)
         pal = style.palette_rgb() + [tuple(c) for c in tl.meta["extra_colors"]]
-        for t in (tl.meta["count_at"], tl.duration - 0.1):
+        for t in (tl.duration - 0.1,):
             rows = tl.frames[int(t * 30)]
             rows = rows[rows[:, ALPHA] > 0.01]
             self.assertTrue((rows[:, KIND] == sp.TOKEN).all())
@@ -154,11 +177,11 @@ class PlannerSlotRuleTest(TempDB):
             counting = [r for _, r in items if r["mechanic"] in (SERIES, "guess")]
             self.assertEqual(len(counting), 1, f"{day}: exactly one counting video a day")
             for when, r in items:
-                if abs((when.hour * 60 + when.minute) - (23 * 60 + 30)) < 40:
+                if abs((when.hour * 60 + when.minute) - (21 * 60 + 30)) < 40:
                     self.assertEqual(r["mechanic"], SERIES)
                     self.assertEqual(r["episode"], (day - date(2030, 1, 1)).days + 1)
-                    lo, hi = cfg["duration_range"]
-                    self.assertTrue(lo <= r["duration"] <= hi)
+                    _, hi = cfg["duration_range"]
+                    self.assertTrue(20 <= r["duration"] <= hi)     # a short, packed count (Dec 2 2026)
                 else:
                     self.assertNotIn(r["mechanic"], (SERIES, "guess"))
                     self.assertIsNone(r["episode"])
@@ -186,20 +209,20 @@ class ReplanTest(TempDB):
         cfg = make_cfg(series_start="2030-01-02")
         ids = {}
         for d in (1, 2, 3):
-            for hh, mm, mech in ((12, 30, "guess"), (20, 0, "tower"), (23, 30, "sort")):
+            for hh, mm, mech in ((12, 30, "guess"), (20, 0, "tower"), (21, 30, "sort")):
                 ids[(d, hh)] = db.insert(status="approved", style="zen", mechanic=mech, seed=1, duration=40,
                                          scheduled_at=db.iso(local(2030, 1, d, hh, mm)), video_path="x.mp4")
         now = local(2030, 1, 1, 8).astimezone(ZoneInfo("UTC"))
         lines = replan.replan(cfg, now)
-        self.assertEqual(len(lines), 5)                        # 3 guess + the 23:30 of the 2nd and 3rd
+        self.assertEqual(len(lines), 5)                        # 3 guess + the 21:30 of the 2nd and 3rd
         live = db.query("SELECT * FROM videos WHERE status != 'skipped' ORDER BY scheduled_at")
         self.assertEqual(len(live), 9)
         for r in live:
             when = datetime.fromisoformat(r["scheduled_at"]).astimezone(ZONE)
-            if when.hour == 23 and when.day > 1:
+            if when.hour == 21 and when.day > 1:
                 self.assertEqual((r["mechanic"], r["episode"], r["status"]), (SERIES, when.day - 1, "planned"))
-            elif when.hour == 23:
-                self.assertEqual(r["id"], ids[(1, 23)])        # before the series starts: untouched
+            elif when.hour == 21:
+                self.assertEqual(r["id"], ids[(1, 21)])        # before the series starts: untouched
             elif when.hour == 20:
                 self.assertEqual(r["id"], ids[(when.day, 20)])  # everything else stays as it is
             else:
@@ -314,14 +337,18 @@ class PhotoScheduleTest(TempDB):
 
 
 class SeriesTextTest(TestCase):
-    def test_number_in_hook_end_card_and_caption(self):
+    def test_no_episode_number_and_a_new_invitation_every_day(self):
+        # "#2" read as noise to viewers (Dec 2 2026): no number on screen or in the caption
         from app.captions import series_caption
         from engine.hooks import series_cta, series_hook
-        self.assertEqual(series_hook("pt", 12), "Desafio da contagem #12")
-        self.assertIn("Amanhã: #13", series_cta("pt", 12))
+        self.assertEqual(series_hook("pt", 12), "Desafio da contagem")
+        self.assertNotRegex(series_cta("pt", 12), r"\d")
+        self.assertIn("Comenta sua resposta!", series_cta("pt", 12))
+        self.assertNotEqual(series_cta("pt", 12), series_cta("pt", 13))   # the invitation changes daily
         cap = series_caption(12, "pt")
-        self.assertIn("nº 12", cap)
-        self.assertIn("Comenta seu número antes da resposta", cap)
+        self.assertNotRegex(cap, r"n[º°] ?\d")
+        self.assertIn("Comenta seu número e compara com a galera", cap)
+        self.assertNotIn("resposta", cap)                      # the answer is never shown
         self.assertNotRegex(cap, r"#\d")                       # "#12" would become a TikTok hashtag
         self.assertLessEqual(cap.count("#"), 5)
         self.assertIn("DOURADOS", series_caption(14, "pt", golden=True))

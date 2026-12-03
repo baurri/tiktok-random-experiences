@@ -260,19 +260,35 @@ END_CTAS = {
 }
 
 
-# daily counting series (Dec 2026): the hook is the title with the episode number (it stays
-# at the top of the screen); the end card teases tomorrow's episode
-SERIES_TITLE = {"pt": "Desafio da contagem #{n}", "es": "Reto de conteo #{n}", "en": "Counting challenge #{n}"}
-SERIES_END = {"pt": "Acertou? Comenta!\nAmanhã: #{n}", "es": "¿Acertaste? ¡Comenta!\nMañana: #{n}",
-              "en": "Got it right? Comment!\nTomorrow: #{n}"}
+# daily counting series (Dec 2026): the hook is the title (it stays at the top of the screen).
+# No episode number anywhere on screen: "#2" read as noise to viewers (Dec 2 2026). The end
+# card asks again and invites people back with a phrase that changes every episode. Never
+# "got it right?": the answer is never shown, people compare numbers in the comments
+SERIES_TITLE = {"pt": "Desafio da contagem", "es": "Reto de conteo", "en": "Counting challenge"}
+# the end text, where the presenter points (engine/mechanics/series.py draws it, not the generic end card)
+SERIES_ASK = {"pt": "Comenta sua resposta!", "es": "¡Comenta tu respuesta!", "en": "Comment your answer!"}
+SERIES_INVITE = {
+    "pt": ["Amanhã tem mais!", "Desafie um amigo!", "Acompanhe os próximos jogos!", "Volta amanhã pro próximo!",
+           "Marca quem conta errado!", "Segue pra não perder o próximo!", "Amanhã fica mais difícil!"],
+    "es": ["¡Mañana hay más!", "¡Reta a un amigo!", "¡Sigue los próximos juegos!", "¡Vuelve mañana!",
+           "¡Etiqueta a quien cuenta mal!", "¡Síguenos para el próximo!", "¡Mañana es más difícil!"],
+    "en": ["More tomorrow!", "Challenge a friend!", "Follow for the next games!", "Come back tomorrow!",
+           "Tag someone who can't count!", "Follow so you don't miss the next one!", "Tomorrow gets harder!"],
+}
+
+
+def series_invite(lang: str, episode: int) -> str:
+    """Tomorrow's invitation, a different one each day (cycles through the list)."""
+    options = SERIES_INVITE.get(lang, SERIES_INVITE["pt"])
+    return options[(max(1, int(episode)) - 1) % len(options)]
 
 
 def series_hook(lang: str, episode: int) -> str:
-    return SERIES_TITLE.get(lang, SERIES_TITLE["pt"]).format(n=episode)
+    return SERIES_TITLE.get(lang, SERIES_TITLE["pt"])
 
 
 def series_cta(lang: str, episode: int) -> str:
-    return SERIES_END.get(lang, SERIES_END["pt"]).format(n=episode + 1)
+    return SERIES_ASK.get(lang, SERIES_ASK["pt"]) + "\n" + series_invite(lang, episode)
 
 
 def end_cta(mechanic: str, lang: str, hook: str) -> str:

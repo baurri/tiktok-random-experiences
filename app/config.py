@@ -17,8 +17,10 @@ TOKEN_PATH = DATA / "tiktok_token.json"
 DEFAULTS = {
     "timezone": "America/Sao_Paulo",
     # posting slots (local time): lunch break and evening, when TikTok usage in Brazil peaks
-    # TikTok analytics (Nov 2026): viewers most active around midnight, then 8 pm and lunch
-    "slots": ["12:30", "20:00", "23:30"],
+    # TikTok analytics (Nov 2026): viewers most active around midnight, then 8 pm and lunch.
+    # The last slot is 21:30, not 23:30 (Dec 2 2026): the creator posts each video by hand from
+    # Telegram and sleeps before 23:30, so every post must arrive by 22:00 (21:30 + 12 min jitter)
+    "slots": ["12:30", "20:00", "21:30"],
     # hook/caption languages, repeats = weight: Brazil 68% / Bolivia 26% of viewers,
     # and the top video so far was in Spanish. The counting series uses "series_lang" instead
     "langs": ["pt", "pt", "pt", "es"],
@@ -32,9 +34,9 @@ DEFAULTS = {
                              "chain": 0.2, "drops": 0.1, "pendulum": 0.1, "arcs": 0.1, "orbits": 0.1}},
     "slot_jitter_min": 12,          # +-minutes, so posts don't look robotic
     # Daily numbered counting series (Dec 2 2026): "Desafio da contagem #N" goes out every day in
-    # series_slot (the only 2 videos with comments were counting videos at 23:30)
+    # series_slot (the only 2 videos with comments were counting videos, both at night)
     "series_enabled": True,
-    "series_slot": "23:30",         # must be one of "slots"
+    "series_slot": "21:30",         # must be one of "slots"
     # date of episode #1. Numbered by posting date: episode N = days since this date + 1, in the
     # local calendar. A skipped or missed day leaves a gap; numbers never shift on a re-plan
     "series_start": "2026-12-02",
@@ -44,10 +46,22 @@ DEFAULTS = {
     # formats the other slots never get while the series runs: guess is the old counting
     # format, so a day never has two counting videos
     "rotation_exclude": ["guess"],
+    # Daily lunch series "Jogo de atenção" (Dec 2 2026): an attention game every day in
+    # attention_slot (spot the difference, what changed, the pot shuffle, the odd one out, the
+    # parade count). Never shows the answer: people discuss it in the comments
+    "attention_enabled": True,
+    "attention_slot": "12:30",      # must be one of "slots" (and not the series slot)
+    # day 1 of the rotation (the game and the end card's invitation follow the date, so re-plans,
+    # skips and missed posts never shift them). No number is ever shown
+    "attention_start": "2026-12-03",
+    "attention_lang": "pt",         # pt-BR only, like the counting series
+    # the games in the rotation (drop one here to rest it); each comes round once per cycle and
+    # never two days in a row. The first cycle goes in this order, the next ones are shuffled
+    "attention_games": ["diferencas", "panelas", "intruso", "mudou", "desfile"],
     # Photo posts (Dec 2026): on photo days an image + its description reach Telegram, to post on
     # the TikTok profile (photo mode) and on Instagram. Files: data/social/NN.png + NN.json
     "photos_enabled": True,
-    "photo_time": "17:30",          # local time, clear of the video slots (12:30, 20:00, 23:30 +-12 min)
+    "photo_time": "17:30",          # local time, clear of the video slots (12:30, 20:00, 21:30 +-12 min)
     "photo_start": "2026-12-03",    # the first photo day
     # days from one photo day to the next, cycled: 2, 3, 2, 3... = every 2-3 days (calendar days:
     # a skipped or missed photo day never moves the next ones)

@@ -41,18 +41,37 @@ O painel virou só histórico interno: "Sent" quer dizer "enviado ao Telegram".
 
 ## Desafio da contagem (série diária, desde 02/12/2026)
 
-Todo dia, no horário das **23:30** (`series_slot`), sai o **"Desafio da contagem #N"**: fichas de quiabo caem uma a uma num pote, o espectador conta, comenta o número e depois cada ficha é contada na tela. Foi o formato dos únicos 2 vídeos com comentários (os dois às 23:30).
+Todo dia, no horário das **21:30** (`series_slot`), sai o **"Desafio da contagem"**: o bico dispara rajadas de fichas de quiabo num pote, elas quicam e batem umas nas outras, o espectador conta e comenta o número. **A resposta nunca aparece**: o pessoal compara os números nos comentários (pedido do criador em 02/12/2026). Até 02/12/2026 a série saía às 23:30; passou para 21:30 porque cada vídeo é postado à mão a partir do Telegram e tudo precisa chegar até as 22:00 (21:30 ± 12 min).
 
 - **As peças (desde 02/12/2026):** as fichas do jogo, um quiabo verde numa ficha redonda colorida (verde, amarelo, laranja, rosa, roxo e turquesa; 4 cores por episódio). Elas substituíram as fatias, que pareciam estrelas-do-mar. As fichas encostam umas nas outras, mas uma nunca cobre a outra. Na contagem, que vai fileira por fileira de baixo para cima, cada ficha contada dá um pulinho e fica com um aro branco até o fim. A arte fica em `engine/assets/okra_tokens/`. Para trocá-la, rode `.venv\Scripts\python scripts\build_okra_tokens.py`, que lê os recortes de `game-design-lab/art-review/1-pecas-redondas/recortes-opcao-A/` e desenha a moeda dourada. Os episódios que já estavam prontos com as fatias (#1 a #18) foram gerados de novo em 02/12/2026, com os mesmos números e horários, e o estúdio os aprovou de novo sozinho.
-- **Na tela:** o título "Desafio da contagem #N" fica no topo o vídeo inteiro; antes da resposta aparece "Comenta seu número antes da resposta!" com 3-2-1; no fim, o resultado e "Acertou? Comenta! / Amanhã: #N+1".
-- **Justo e legível:** uma ficha por vez (nunca duas juntas, no máximo ~2,8 por segundo), cada uma com uma nota (dá para contar de ouvido), velocidade exata (sem a aceleração dos outros vídeos) e nenhuma ficha sai do pote: a resposta é exatamente o que caiu. O Quiabo Mocassim nunca fica na frente das fichas. A miniatura mostra o pote pela metade, para ninguém contar com o vídeo pausado.
-- **Dificuldade:** cresce devagar com N (`engine/mechanics/series.py`, `level()`): de 18 fichas a ~0,9/s no #1 até 40 fichas a 2,4/s (por volta do #39). A partir do #8, a cada 3 episódios (#8, #11, #14…) vem a variação **"conte só os DOURADOS"**. Os dourados são moedas de ouro metálicas, com aro e um brilho que pisca, bem diferentes da ficha amarela (nesses episódios não aparece ficha amarela nem laranja). As outras fichas são verdes, rosa, roxas ou turquesa e apagam quando a contagem começa. Duração: 35 a ~47 s.
-- **Numeração por data de postagem:** N = dias desde `series_start` (02/12/2026 = #1) + 1, no calendário de São Paulo. Pular, perder (PC desligado) ou gerar de novo um episódio nunca muda os números: o dia pulado fica como um buraco na sequência, e o "Amanhã: #N+1" sempre bate com o dia seguinte.
-- **Idioma:** a série é **só em português**. Os números, o "Amanhã: #N+1" e a brincadeira nos comentários só funcionam com o mesmo público vendo todos os episódios, numa língua só (os 2 vídeos com comentários eram em pt). O espanhol continua nos outros dois horários, com o mesmo peso de antes (1 em cada 4 vídeos, chave `langs`); no total, ~17% dos posts saem em espanhol (antes, 25%). Para voltar a ~22%, use `"langs": ["pt", "pt", "es"]`.
+- **Na tela:** o título "Desafio da contagem" fica no topo o vídeo inteiro, **sem número** ("#2" confundia quem assiste). Depois da última rajada aparece "Quantos caíram? Comenta seu número!" e, embaixo, cada ficha é contada fileira por fileira com um anel e um "blim", cada vez mais rápido, **sem número na tela e sem resultado**. No fim, o Quiabo aponta para a direita e ali aparece "Comenta sua resposta!" com um convite que muda a cada dia ("Amanhã tem mais!", "Desafie um amigo!", "Acompanhe os próximos jogos!"… em `engine/hooks.py`, `SERIES_INVITE`). A legenda segue a mesma regra: sem número, com o convite do dia.
+- **Desafiador desde o #1 (02/12/2026):** as fichas saem em rajadas de 2 a 4 ao mesmo tempo, em leque, e quicam (`BOUNCE`, `WALL`) no chão, nas paredes e umas nas outras antes de a pilha assentar; não há uma nota por ficha, então não dá para contar de ouvido. Nenhuma ficha sai do pote: o número certo é exatamente o que caiu (fica salvo no `meta_json`, campo `count`). Velocidade exata, sem a aceleração dos outros vídeos. Cerca de 30 s por episódio.
+- **Dificuldade e o que contar:** cresce com N (`engine/mechanics/series.py`, `level()`): 30 fichas em rajadas de até 4 a cada ~1,25 s no #1, até 56 fichas em rajadas de até 6 a cada ~0,8 s. O que se conta muda todo dia, em rodízio (`CYCLE`): as fichas de quiabo (conta tudo), só os maxixes, o ciclo do quiabo (conta tudo), só os mocassins, só os jilós, só as flores, só os quiabos de óculos e só os dourados. Nos dias de "só os X", as outras fichas nunca se parecem com o alvo e apagam na contagem final. As fichas novas saem da arte nova do jogo e ficam em `engine/assets/okra_tokens/` (refazer com `.venv\Scripts\python scripts\build_count_pieces.py`).
+- **Numeração interna por data:** N = dias desde `series_start` (02/12/2026 = 1) + 1, no calendário de São Paulo. O número não aparece mais para o público; ele só decide a dificuldade e qual convite entra no fim.
+- **Idioma:** a série é **só em português**: a brincadeira nos comentários funciona com o mesmo público vendo todos os episódios, numa língua só.
 - **Aprovação:** os episódios são aprovados sozinhos ao renderizar (a série foi aprovada como um todo).
-- **Outros horários:** 12:30 e 20:00 seguem com os formatos em teste, **sem o `guess`** (`rotation_exclude`): nunca saem dois vídeos de contagem no mesmo dia.
+- **Outros horários:** 12:30 é o Jogo de atenção (veja abaixo); 20:00 segue com os formatos em teste, **sem o `guess`** (`rotation_exclude`): nunca saem dois vídeos de contagem no mesmo dia.
 - **Telegram:** o aviso do episódio traz uma linha a mais: o vídeo também pode ir para o **Instagram Reels**, com a mesma descrição. Na descrição, o número aparece como "nº 12" (no TikTok, "#12" viraria hashtag) e a hashtag da série é **#desafiodacontagem**.
 - **Replanejar a fila** (depois de mudar `series_slot`, `series_start` ou `rotation_exclude`): `.venv\Scripts\python scripts\replan_series.py` (veja antes com `--dry-run`). Ele faz um backup `data/app.db.bak-AAAAMMDD-HHMMSS`, troca os vídeos do horário da série por episódios e o `guess` dos outros horários por outros formatos, e deixa o resto como está. O estúdio renderiza e aprova os novos sozinho.
+
+## Jogo de atenção (série do almoço, desde 03/12/2026)
+
+Todo dia, no horário das **12:30** (`attention_slot`), sai um **"Jogo de atenção"**: um jogo que só pede atenção, sem tocar em nada. Tem algo para procurar ou seguir, um tempo, e no fim a pergunta. **A resposta nunca aparece**: o pessoal compara e discute nos comentários (pedido do criador em 02/12/2026). À noite, às 21:30, continua o Desafio da contagem.
+
+- **Os 5 jogos** (`engine/mechanics/attention_scene.py` e `attention_games.py`), de 22 a 26 s cada:
+  - **Ache as diferenças** (`diferencas`): a mesma salinha duas vezes, em cima e embaixo (o Quiabo Mocassim, mini quiabos, fichas, moeda, coroa, troféu, coração, caixa, janela e prateleira), com **3 a 7 diferenças**: ficha de outra cor, algo que sumiu ou apareceu, espelhado, mudado de lugar, maior, trocado por outra coisa ou girado. 15 s de cronômetro, depois "Quantas diferenças você achou?". As diferenças nunca são marcadas.
+  - **O que mudou?** (`mudou`): uma salinha maior; a imagem pisca e volta com **uma** coisa diferente. Mostra ANTES / DEPOIS / ANTES / DEPOIS e pergunta "O que mudou? Comenta!".
+  - **Onde está o quiabo?** (`panelas`): o mini quiabo pula numa de 3 panelas iguais, as tampas fecham e as panelas se embaralham: trocas cada vez mais rápidas, trocas por cima da do meio, as três girando e movimentos falsos (uma panela pula, duas começam a trocar e voltam). A que passa na frente fica mais baixa e maior, a de trás mais alta e menor, então quem presta atenção consegue seguir. Depois as panelas ganham os números 1, 2 e 3: "Em qual panela está? Comenta 1, 2 ou 3!". As tampas nunca abrem de novo.
+  - **Ache o diferente** (`intruso`): uma grade de peças iguais (fichas, mocassins, o Quiabo…) com colunas A–E e linhas numeradas (peças grandes, de ~140 px); uma peça está espelhada, girada ou num tom diferente. "Achou? Comenta a linha e a coluna!".
+  - **Preste atenção!** (`desfile`): mini quiabos e o Quiabo Mocassim atravessam um parque em 3 caminhos; conte só os de coroa, só os com coração ou só os de boné. "Quantos de coroa passaram?".
+- **Rodízio:** o jogo depende só da data (`app/planner.py`, `attention_game`). Os jogos vêm em ciclos: no primeiro ciclo na ordem de `attention_games` (03/12 diferenças, 04/12 panelas, 05/12 diferente, 06/12 o que mudou, 07/12 desfile), depois cada ciclo embaralhado. Cada jogo aparece uma vez por ciclo e **o mesmo jogo nunca sai dois dias seguidos**. Pular ou perder um dia não muda os outros. Para descansar um jogo, tire-o de `attention_games`.
+- **Na tela:** o título do jogo fica no topo o vídeo inteiro, sem número. Velocidade exata (o cronômetro e o embaralhamento são segundos reais, sem a aceleração dos outros vídeos). Na pergunta, o Quiabo aparece pensando ao lado dela; no fim, ele aponta para a direita e ali aparece "Comenta sua resposta!" com o convite do dia ("Amanhã tem mais!", "Desafie um amigo!", "Marca quem não achou!"… em `engine/mechanics/attention.py`, `INVITE`). Enquanto o jogo roda, ele ocupa a tela toda, do título até o cronômetro lá embaixo (no celular, os detalhes precisam ser os maiores possíveis); quando vem a pergunta, o jogo inteiro encolhe suavemente para cima e abre espaço para a pergunta e o Quiabo. Nada importante fica embaixo dos botões do TikTok, à direita.
+- **Justo:** os testes (`tests/test_attention.py`) conferem que cada diferença muda uma área bem visível e que nada mais muda entre as duas imagens; que em "O que mudou?" muda uma coisa só, e grande; que as panelas nunca andam rápido demais nem se sobrepõem na mesma altura; que na grade só uma peça é diferente; que no desfile ninguém cobre ninguém e todos passam antes da pergunta; e que nenhuma imagem é marcada no fim.
+- **A resposta (só para você):** fica no `meta_json` do vídeo e no `.json` ao lado do mp4 (`answer`: o número da panela, a casa da grade ou quantos passaram; `differences` e `ops` nas diferenças; `change` em "O que mudou?"). Nunca vai para a tela nem para a legenda.
+- **Legenda:** o que procurar, o pedido para comentar e comparar com a galera, o convite do dia e até 5 hashtags (`#quiabomocassim #jogodeatencao`, a do jogo, `#desafio #fyp`), sem número e sem resposta.
+- **Idioma e aprovação:** só em português (`attention_lang`) e aprovado sozinho ao renderizar, como o Desafio da contagem. O aviso do Telegram diz "Jogo de atenção: <nome do jogo>" e traz a linha do Instagram Reels.
+- **Outros horários:** os jogos de atenção (e a contagem) nunca entram no rodízio das 20:00.
+- **Replanejar a fila:** o mesmo `.venv\Scripts\python scripts\replan_series.py` (veja antes com `--dry-run`) troca cada vídeo futuro das 12:30 pelo jogo do dia (backup do banco antes, o vídeo antigo fica "skipped" e o novo entra no mesmo minuto). O estúdio renderiza e aprova os novos sozinho.
 
 ## Posts de foto (Telegram, a cada 2–3 dias)
 
@@ -139,7 +158,7 @@ Qualquer chave de `app/config.py` pode ser sobrescrita aqui:
 
 | Chave | Padrão | Para quê |
 |---|---|---|
-| `slots` | 12:30, 20:00, 23:30 | horários dos posts |
+| `slots` | 12:30, 20:00, 21:30 | horários dos posts (o último chega no máximo às 21:42) |
 | `slot_jitter_min` | 12 | variação aleatória (± minutos) |
 | `plan_days_ahead` | 30 | quantos dias à frente planejar |
 | `render_hours_ahead` | 720 (30 dias) | quanto tempo antes renderizar |
@@ -147,10 +166,15 @@ Qualquer chave de `app/config.py` pode ser sobrescrita aqui:
 | `langs` | pt, pt, pt, es | idioma dos outros formatos (repetição = peso) |
 | `weights` | (formatos em teste) | ex.: `{"style": {"zen": 2}, "mechanic": {"escape": 1.5}}` para favorecer o que performa |
 | `series_enabled` | true | liga/desliga o Desafio da contagem |
-| `series_slot` | 23:30 | horário da série (precisa estar em `slots`) |
+| `series_slot` | 21:30 | horário da série (precisa estar em `slots`) |
 | `series_start` | 2026-12-02 | data do episódio #1 (a numeração sai daqui) |
 | `series_lang` | pt | idioma da série |
 | `rotation_exclude` | ["guess"] | formatos que os outros horários não recebem enquanto a série roda |
+| `attention_enabled` | true | liga/desliga o Jogo de atenção |
+| `attention_slot` | 12:30 | horário do Jogo de atenção (precisa estar em `slots`) |
+| `attention_start` | 2026-12-03 | primeiro dia do rodízio (o jogo e o convite saem da data) |
+| `attention_lang` | pt | idioma do Jogo de atenção |
+| `attention_games` | diferencas, panelas, intruso, mudou, desfile | jogos no rodízio (o primeiro ciclo segue esta ordem) |
 | `photos_enabled` | true | liga/desliga os posts de foto |
 | `photo_time` | 17:30 | horário dos posts de foto |
 | `photo_start` | 2026-12-03 | primeiro dia de foto |

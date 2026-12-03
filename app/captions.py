@@ -47,18 +47,27 @@ TAGS = {
 }
 
 
-# Daily counting series. The episode is written "nº 12", not "#12": in a TikTok caption "#12"
-# turns into a hashtag (and a 6th one: see MAX_TAGS). The on-screen title keeps "#12".
+# Daily counting series. No episode number (Dec 2 2026: "#2" read as noise to viewers): the
+# task, the comment ask, and an invitation back that changes every day (engine/hooks.py).
 SERIES_CAPTION = {
-    "pt": {"all": "Desafio da contagem nº {n}: quantos quiabos caíram no pote?",
-           "gold": "Desafio da contagem nº {n}: quantos quiabos DOURADOS caíram no pote? Só os dourados contam!",
-           "ask": "Comenta seu número antes da resposta 👇", "next": "Amanhã tem o nº {next}."},
-    "es": {"all": "Reto de conteo nº {n}: ¿cuántos quimbombós cayeron en el frasco?",
-           "gold": "Reto de conteo nº {n}: ¿cuántos quimbombós DORADOS cayeron? ¡Solo cuentan los dorados!",
-           "ask": "Comenta tu número antes de la respuesta 👇", "next": "Mañana llega el nº {next}."},
-    "en": {"all": "Counting challenge no. {n}: how many okras fell into the jar?",
-           "gold": "Counting challenge no. {n}: how many GOLDEN okras fell in? Only the golden ones count!",
-           "ask": "Comment your number before the answer 👇", "next": "Tomorrow: no. {next}."},
+    "pt": {"all": "Desafio da contagem: quantos quiabos caíram no pote?",
+           "gold": "Desafio da contagem: quantos quiabos DOURADOS caíram no pote? Só os dourados contam!",
+           "ask": "Comenta seu número e compara com a galera 👇"},
+    "es": {"all": "Reto de conteo: ¿cuántos quimbombós cayeron en el frasco?",
+           "gold": "Reto de conteo: ¿cuántos quimbombós DORADOS cayeron? ¡Solo cuentan los dorados!",
+           "ask": "Comenta tu número y compáralo con los demás 👇"},
+    "en": {"all": "Counting challenge: how many okras fell into the jar?",
+           "gold": "Counting challenge: how many GOLDEN okras fell in? Only the golden ones count!",
+           "ask": "Comment your number and compare 👇"},
+}
+# what each episode counts (engine/mechanics/series.py CYCLE): the caption says it too
+SERIES_TASK_PT = {
+    "maxixe": "Desafio da contagem: quantos MAXIXES caíram no pote? Só os maxixes contam!",
+    "life": "Desafio da contagem: quantas fichas caíram no pote?",
+    "mocassim": "Desafio da contagem: quantos MOCASSINS caíram no pote? Só os mocassins contam!",
+    "jilo": "Desafio da contagem: quantos JILÓS caíram no pote? Só os jilós contam!",
+    "flor": "Desafio da contagem: quantas FLORES caíram no pote? Só as flores contam!",
+    "oculos": "Desafio da contagem: quantos quiabos DE ÓCULOS caíram no pote?",
 }
 SERIES_TAGS = {
     "pt": ["#quiabomocassim", "#desafiodacontagem", "#desafio", "#jogo", "#fyp"],
@@ -68,12 +77,68 @@ SERIES_TAGS = {
 
 
 def series_caption(episode: int, lang: str = "pt", golden: bool = False) -> str:
-    """Caption of "Desafio da contagem #N": the episode, the task, the comment ask, tomorrow's
-    episode and a series hashtag (#desafiodacontagem) that collects every episode."""
+    """Caption of the counting series: the task, the comment ask, the day's invitation back and a
+    series hashtag (#desafiodacontagem) that collects every episode. No episode number."""
+    from engine.hooks import series_invite
+    from engine.mechanics.series import variant_of
     lang = lang if lang in SERIES_CAPTION else "pt"
     t = SERIES_CAPTION[lang]
-    body = f"{t['gold' if golden else 'all'].format(n=episode)} {t['ask']}\n{t['next'].format(next=episode + 1)}"
+    variant = "gold" if golden else variant_of(episode)
+    task = SERIES_TASK_PT.get(variant) if lang == "pt" else None
+    task = task or t["gold" if variant == "gold" else "all"]
+    body = f"{task} {t['ask']}\n{series_invite(lang, episode)}"
     return f"{body}\n\n{' '.join(SERIES_TAGS[lang][:MAX_TAGS])}"
+
+
+# Daily lunch series "Jogo de atenção" (Dec 2026): what to look for, the comment ask (compare with
+# the others: the answer is never shown, not here either), the day's invitation back
+# (engine/mechanics/attention.py) and hashtags; no number of any kind
+ATTENTION_CAPTION = {
+    "pt": {
+        "diferencas": "Jogo de atenção: ache as diferenças entre as duas imagens! Quantas você achou? "
+                      "Comenta e compara com a galera 👇",
+        "mudou": "Jogo de atenção: a imagem pisca e uma coisa muda. O que mudou? "
+                 "Comenta e vê se a galera viu o mesmo 👇",
+        "panelas": "Jogo de atenção: o quiabo se escondeu numa das panelas. Em qual ele está? "
+                   "Comenta 1, 2 ou 3 e compara com a galera 👇",
+        "intruso": "Jogo de atenção: um deles é diferente dos outros. Achou? "
+                   "Comenta a linha e a coluna e compara com a galera 👇",
+        "desfile": "Jogo de atenção: quantos {what} passaram? Comenta seu número e compara com a galera 👇",
+    },
+    "es": {
+        "diferencas": "Juego de atención: ¡encuentra las diferencias! ¿Cuántas encontraste? Comenta y compara 👇",
+        "mudou": "Juego de atención: la imagen parpadea y algo cambia. ¿Qué cambió? Comenta 👇",
+        "panelas": "Juego de atención: ¿en qué olla está el quimbombó? Comenta 1, 2 o 3 👇",
+        "intruso": "Juego de atención: uno es diferente. ¿Lo encontraste? Comenta fila y columna 👇",
+        "desfile": "Juego de atención: ¿cuántos {what} pasaron? Comenta tu número 👇",
+    },
+    "en": {
+        "diferencas": "Attention game: spot the differences! How many did you find? Comment and compare 👇",
+        "mudou": "Attention game: the picture blinks and one thing changes. What changed? Comment 👇",
+        "panelas": "Attention game: which pot is the okra in? Comment 1, 2 or 3 👇",
+        "intruso": "Attention game: one of them is different. Found it? Comment the row and column 👇",
+        "desfile": "Attention game: how many {what} went by? Comment your number 👇",
+    },
+}
+ATTENTION_TAG = {"diferencas": "#acheasdiferencas", "mudou": "#oquemudou", "panelas": "#testedeatencao",
+                 "intruso": "#acheodiferente", "desfile": "#testedeatencao"}
+ATTENTION_TAGS = {"pt": ["#quiabomocassim", "#jogodeatencao", None, "#desafio", "#fyp"],
+                  "es": ["#quiabomocassim", "#juegodeatencion", "#reto", "#juego", "#fyp"],
+                  "en": ["#quiabomocassim", "#attentiontest", "#challenge", "#game", "#fyp"]}
+
+
+def attention_caption(game: str, day: int, lang: str = "pt", meta: dict | None = None) -> str:
+    """Caption of the lunch attention game: the task and the comment ask, the day's invitation
+    back and hashtags (at most 5, never a number). Never the answer."""
+    from engine.mechanics import attention
+    from engine.mechanics.attention_games import DESFILE_TARGETS
+    lang = lang if lang in ATTENTION_CAPTION else "pt"
+    target = (meta or {}).get("target", "coroa")
+    what = attention.tr(DESFILE_TARGETS.get(target, DESFILE_TARGETS["coroa"]), lang)
+    body = ATTENTION_CAPTION[lang].get(game, ATTENTION_CAPTION[lang]["diferencas"]).format(what=what)
+    tags = [t or ATTENTION_TAG.get(game, "#testedeatencao") for t in ATTENTION_TAGS[lang]]
+    tags = list(dict.fromkeys(tags))[:MAX_TAGS]
+    return f"{body}\n{attention.invite(lang, day)}\n\n{' '.join(tags)}"
 
 
 def make_caption(hook: str, style: str, mechanic: str, seed: int, lang: str = "pt") -> str:

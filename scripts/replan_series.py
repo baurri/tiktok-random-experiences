@@ -1,4 +1,4 @@
-r"""Re-plan the already planned/approved queue for the daily counting series.
+r"""Re-plan the already planned/approved queue for the daily series (counting, attention).
 
     .venv\Scripts\python scripts\replan_series.py [--dry-run] [--guess-only]
 
@@ -6,9 +6,11 @@ r"""Re-plan the already planned/approved queue for the daily counting series.
 2. every future video in the series slot (config "series_slot") on a series day becomes
    "Desafio da contagem #N" for that date: a new 'planned' row that the studio renders and
    approves on its own;
-3. every future video of a format in "rotation_exclude" (guess) in the other slots becomes
-   another format;
-4. everything else stays as it is. Safe to run again. --guess-only does step 3 only.
+3. every future video in the attention slot (config "attention_slot", 12:30) becomes that day's
+   attention game ("Jogo de atenção"), also a new 'planned' row;
+4. every future video of a format in "rotation_exclude" (guess), or an attention game / episode
+   outside its own slot, in the other slots becomes another format;
+5. everything else stays as it is. Safe to run again. --guess-only does step 4 only.
 The logic lives in app/replan.py.
 """
 from __future__ import annotations

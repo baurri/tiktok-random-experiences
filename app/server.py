@@ -36,6 +36,8 @@ RULE_NAMES = {
     "merge": "Merge jar", "bricks": "Bricks rounds", "tower": "Power tower", "ballrun": "Ball multiplier",
     "elim": "Number elimination", "sort": "Ball sort", "guess": "Guess the count",
     "contagem": "Counting series",
+    "diferencas": "Attention: spot the difference", "mudou": "Attention: what changed",
+    "panelas": "Attention: pot shuffle", "intruso": "Attention: odd one out", "desfile": "Attention: parade count",
 }
 
 
