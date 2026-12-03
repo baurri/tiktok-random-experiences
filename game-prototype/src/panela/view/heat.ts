@@ -13,21 +13,9 @@ import { ART } from './assets.ts';
  * Presentation only: nothing here feeds back into the Pot, so replays stay identical.
  */
 
-/** pieces dropped at which stages 1, 2 and 3 start */
+/** pieces dropped at which stages 1, 2 and 3 start (stageMarks in pot.ts: the hourglass uses them too) */
 export function heatMarks(p: Pot): [number, number, number] {
-  const ramp = p.seq.rules.inv.ramp.map((r) => r.at).filter((a) => a > 0).sort((a, b) => a - b);
-  if (p.length !== null) {
-    // numbered panela: the rule ramps, then the final countdown
-    const last = Math.max(3, p.length - 10);
-    const early = ramp.filter((a) => a < last - 2);
-    const m1 = early[0] ?? Math.round(last * 0.5);
-    const m2 = Math.max(m1 + 1, early[1] ?? Math.round((m1 + last) / 2));
-    return [m1, m2, Math.max(m2 + 1, last)];
-  }
-  // endless (free, two players): the rule ramps, spaced on if there are fewer than three
-  const m1 = ramp[0] ?? (p.duo ? 20 : 60);
-  const m2 = ramp[1] ?? m1 * 2;
-  return [m1, m2, ramp[2] ?? m2 + (m2 - m1)];
+  return p.marks;
 }
 
 export function heatStage(p: Pot, marks: [number, number, number]): number {
@@ -124,6 +112,10 @@ export class Heat {
   private freeB: Sprite[] = [];
   private bubbleLayer = new Container();
   private spawnW = 0;
+  /** the pressure lid's valve tip: the steam comes out of it (null: out of the open pot) */
+  vent: { x: number; y: number } | null = null;
+  /** the lid's underside: bubbles rise no higher (null: no lid) */
+  ceiling: number | null = null;
   private spawnB = 0;
   private t = 0;
   private fit: FlameFit;
@@ -240,9 +232,11 @@ export class Heat {
     sp.visible = true;
     this.steam.addChild(sp);
     const max = 2.4 + Math.random() * 1.2;
-    const s0 = 40 + Math.random() * 24;
+    const v = this.vent;
+    // out of the valve the wisps start small and narrow
+    const s0 = (v ? 14 : 40) + Math.random() * (v ? 10 : 24);
     this.wisps.push({
-      sp, life: max, max, peak, x: BOX.x0 + 34 + Math.random() * (BOX.x1 - BOX.x0 - 68), y: BOX.top + 26,
+      sp, life: max, max, peak, x: v ? v.x + (Math.random() - 0.5) * 10 : BOX.x0 + 34 + Math.random() * (BOX.x1 - BOX.x0 - 68), y: v ? v.y : BOX.top + 26,
       vy: -(42 + Math.random() * 34), amp: 10 + Math.random() * 18, ph: Math.random() * 6, s0, s1: s0 + 90 + Math.random() * 70,
     });
   }
@@ -255,6 +249,6 @@ export class Heat {
     sp.width = sp.height = 7 + Math.random() * 9;
     this.bubbleLayer.addChild(sp);
     const y = BOX.bottom - 8;
-    this.bubbles.push({ sp, x: BOX.x0 + 14 + Math.random() * (BOX.x1 - BOX.x0 - 28), y, vy: -(70 + Math.random() * 70), ph: Math.random() * 6, top: y - 200 - Math.random() * 300 });
+    this.bubbles.push({ sp, x: BOX.x0 + 14 + Math.random() * (BOX.x1 - BOX.x0 - 28), y, vy: -(70 + Math.random() * 70), ph: Math.random() * 6, top: Math.max(this.ceiling ?? -1e9, y - 200 - Math.random() * 300) });
   }
 }

@@ -1,0 +1,18 @@
+Concept sheet: 3 design variants of the same cartoon minion, "Maxixe", made from a MAXIXE, the West Indian gherkin (Cucumis anguria), a small bumpy cucumber relative from Brazil. In the game he is a mischievous little invader: he walks and bites, and he also falls into a cooking pot as a round blocker piece.
+
+PROBLEM TO FIX: play-testers said the current Maxixe (reference image 1) looks like a castor-bean fruit or a VIRUS because he is dark green and covered in sharp spikes. Keep only his mischievous attitude, arms, legs and the drawing style. Do NOT copy the dark green color or the sharp spikes.
+
+MAXIXE IDENTITY, the same on all 3 variants:
+- body: a small OVAL fruit, like a plump little gherkin;
+- color: PALE yellowish light green (like a light lime), with a few faint lighter lengthwise stripes; never dark green;
+- texture: covered in many SOFT, short, ROUNDED fleshy BUMPS, like little gumdrops or warts of the same pale green, each with a tiny lighter dot on top; the bumps barely break the outline, like a bumpy pickle; never sharp thorns, never spikes;
+- on top: a thin short green stem.
+
+THE 3 VARIANTS, one per column, left to right. Each column shows the same character twice: on top, standing full body; below it, curled up into a ROUND BALL (the pot piece: the same bumpy pale body as a perfect circle, face in the middle, no legs, no arms).
+1. left, CLASSIC: pale yellow-green bumpy oval, thin stem, a sneaky toothy grin and narrowed eyes, rubbing his hands.
+2. middle, TENDRIL: same pale bumpy body with faint lighter stripes, plus a long CURLY green tendril springing from the stem like a cheeky antenna, and one small leaf; laughing with his tongue out, one hand raised like he is about to pinch someone.
+3. right, BANDIT: same pale bumpy body, wearing a black BANDIT EYE MASK with two eye holes and a little striped scarf, a cheeky smirk, tiptoeing like a thief.
+
+STYLE: 90s retro cartoon like reference image 2 (the okra hero of the same game): thick uniform black outline, flat colors with one cel-shading shadow, glossy white highlight. No gradients, no texture, no glow, no drop shadow, no ground.
+
+LAYOUT: plain flat WHITE background. Invisible grid of 3 columns x 2 rows: top row the 3 standing characters, all the same height; bottom row the 3 round balls, all the same size. Everything centered in its cell, well separated, not touching each other or the edges. No text, no letters, no numbers, no labels, no grid lines, no frame.

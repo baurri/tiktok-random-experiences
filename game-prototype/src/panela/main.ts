@@ -2,29 +2,40 @@ import { Application, Container } from 'pixi.js';
 import { Audio } from './audio.ts';
 import { ClipMaker, type Recording } from './clip.ts';
 import { Kids } from './kids.ts';
-import { cardImage, challengeUrl, download, shareNative, shareText, shortDate, statusLine, whatsappUrl, type ShareCtx } from './share.ts';
+import { cardImage, challengeUrl, download, shareNative, shareText, shortDate, stopAt, whatsappUrl, type ShareCtx } from './share.ts';
 import { Bot } from './sim/bot.ts';
 import { dailySeed, dayNumber, type DailyEntry, type DailyTable } from './sim/daily.ts';
 import { CELLS, Pot, type PotEvent } from './sim/pot.ts';
-import { H, MODES, NAMES, TOP, W, type ModeId } from './sim/rules.ts';
+import { CLOCK, H, MODES, NAMES, TOP, W, type ModeId } from './sim/rules.ts';
 import { Seq } from './sim/seq.ts';
 import { store, type Result } from './store.ts';
 import { THEME, pickTheme, pieceSrc, surprise } from './themes.ts';
 import { $, esc, fmt, missing, modal, pts } from './ui.ts';
 import { ART, cssFrame, loadArt } from './view/assets.ts';
+import { Coach } from './view/coach.ts';
 import { PotView, type HudInfo, type ViewCue } from './view/potView.ts';
+import { Galera } from './party/flow.ts';
+import { Match, type PartySetup } from './party/match.ts';
 
 /**
- * Panela do Quiabo — prototype 2. Screens: menu (the robot plays behind it) → Panela do Dia,
- * Panela livre or Panela a dois → result with share card, challenge link and 15 s clip. Every mode
- * wears the day's theme (themes.ts): scene, special pieces 6–8, a subtle accent, revealed on the menu.
- * URL: ?d=12&p=812&t=7&n=Lu (challenge on a daily), ?s=<seed>&p=… (challenge on a free panela),
- * ?bot=1 (autoplay; &mode=daily or &mode=duo), ?speed=3, ?tutorial=1 (show the hints again),
- * ?theme=<id> (force a theme; nothing about it is saved).
+ * Panela do Quiabo — prototype 2. Screens: menu (the robot plays behind it) → Panela do Dia or
+ * Panela livre → result with share card, challenge link and 15 s clip; or the Panela da Galera (2 to 6
+ * people, one phone, one shared pot, UNO-like cards: party/), whose screens live in party/flow.ts.
+ * Every mode wears the day's theme (themes.ts): scene, special pieces 6–8, a subtle accent, revealed on the menu.
+ * URL: ?d=12&p=812&t=7 (challenge on a daily; no names in solo play), ?s=<seed>&p=… (challenge on a free panela),
+ * ?bot=1 (autoplay; &mode=daily, &mode=duo or &mode=galera&players=4), ?speed=3, ?tutorial=1 (show
+ * the tutorial again), ?theme=<id> (force a theme; nothing about it is saved).
+ *
+ * Every held piece has an hourglass (CLOCK in rules.ts, counted by the Pot in fixed steps, so it
+ * pauses with the game and replays exactly). The first game ever starts with a tutorial (view/coach.ts):
+ * a hand shows the gesture on the real piece; the hourglass turns on when it ends. It never spends the
+ * counted Panela do Dia: if that is the first game, a short uncounted "Treino" comes first.
  */
 
 const Q = new URLSearchParams(location.search);
 const BOT = Q.has('bot');
+/** ?baba=1: the baba do quiabo experiment in the Panela livre (as the switch in "Como jogar") */
+const BABA_Q = Q.get('baba') === '1';
 const SPEED = Math.max(0.25, Math.min(8, Number(Q.get('speed')) || 1));
 const DT = 1 / 60;
 const MERGE_SEMIS = [0, 2, 4, 7, 9, 12, 14, 16, 19];
@@ -38,6 +49,8 @@ const MERGE_SEMIS = [0, 2, 4, 7, 9, 12, 14, 16, 19];
 const DRAG_GAIN = 1;
 const TAP_SLOP = 10;
 const TAP_MS = 250;
+/** the tutorial's practice panela (uncounted, the same pieces every time: an easy start) */
+const TUT_SEED = 20261201;
 
 interface Drag {
   id: number;
@@ -58,14 +71,44 @@ interface Run {
   day: number | null;
   /** the one attempt that counts for today's Panela do Dia */
   counted: boolean;
-  target: { name: string; score: number; tier: number } | null;
+  /** a challenge: the score to beat (solo challenges carry no names) */
+  target: { score: number; tier: number } | null;
   names?: [string, string];
   robot: DailyEntry['robot'] | null;
+  /** an uncounted practice ("Treino") made for the tutorial: no record is saved */
+  practice?: boolean;
+  /** the game the player chose, offered when the tutorial practice is over */
+  then?: Run;
+  /** a Panela da Galera match (party/match.ts); its own rules, screens and end */
+  party?: PartySetup;
 }
 
-interface Challenge { day: number | null; seed: number | null; score: number; tier: number; name: string }
+interface Challenge { day: number | null; seed: number | null; score: number; tier: number }
 interface SavedDay extends Result { rec?: Recording }
 type Screen = 'loading' | 'menu' | 'play' | 'pause' | 'result';
+
+/** the hourglass of the help screen (the same drawing as in the game, in SVG) */
+const HOURGLASS_SVG = `<svg viewBox="-24 -32 48 64" width="52" height="60" aria-hidden="true" style="flex:none">
+  <path d="M-15 -22 L15 -22 Q15 -8 2.6 0 Q15 8 15 22 L-15 22 Q-15 8 -2.6 0 Q-15 -8 -15 -22 Z" fill="#eaf6ff" fill-opacity=".55"/>
+  <path d="M-9 -9 L9 -9 Q6 -4 2.6 0 L-2.6 0 Q-6 -4 -9 -9 Z" fill="#8fd4ff"/>
+  <path d="M-14 22 Q-12 14 0 9 Q12 14 14 22 Z" fill="#8fd4ff"/>
+  <path d="M0 0 L0 12" stroke="#8fd4ff" stroke-width="2.4"/>
+  <path d="M-15 -22 L15 -22 Q15 -8 2.6 0 Q15 8 15 22 L-15 22 Q-15 8 -2.6 0 Q-15 -8 -15 -22 Z" fill="none" stroke="#1b0d26" stroke-width="3.2" stroke-linejoin="round"/>
+  <rect x="-20" y="-23" width="5" height="46" rx="2.5" fill="#b5713a" stroke="#1b0d26" stroke-width="3"/>
+  <rect x="15" y="-23" width="5" height="46" rx="2.5" fill="#b5713a" stroke="#1b0d26" stroke-width="3"/>
+  <rect x="-22" y="-30" width="44" height="8" rx="4" fill="#b5713a" stroke="#1b0d26" stroke-width="3.2"/>
+  <rect x="-22" y="22" width="44" height="8" rx="4" fill="#b5713a" stroke="#1b0d26" stroke-width="3.2"/>
+</svg>`;
+/** the pressure lid of the help screen: the lid and its valve, an arrow down */
+const LID_SVG = `<svg viewBox="-26 -28 52 56" width="52" height="56" aria-hidden="true" style="flex:none">
+  <path d="M-23 4 Q-23 -15 0 -15 Q23 -15 23 4 Z" fill="#b9c0cf" stroke="#1b0d26" stroke-width="3.2" stroke-linejoin="round"/>
+  <rect x="-5" y="-24" width="10" height="9" rx="3" fill="#4a4458" stroke="#1b0d26" stroke-width="3"/>
+  <path d="M0 9 L0 24 M-7 17 L0 24 L7 17" stroke="#ffd23f" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+/** the icons of the sound switches (music, sound effects) */
+const MUSIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3.2" fill="currentColor"/><circle cx="18" cy="16" r="3.2" fill="currentColor"/></svg>';
+const SFX_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.8 5.2a9.6 9.6 0 0 1 0 13.6" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>';
+const MAXIXE_IMG = 'merge/piece_09.png';
 
 const randomSeed = () => Math.floor(Math.random() * 4294967295) >>> 0;
 /** the UI box is fitted with CSS zoom (laid out at its real size); browsers without it get a scale transform */
@@ -110,7 +153,10 @@ class Game {
   tutFlags: Record<string, boolean> = Q.has('tutorial') ? {} : store.get('tutFlags', {});
   hintId = '';
   hintT = 0;
-  tutDrops = 0;
+  /** the first-run tutorial, while it runs */
+  coach: Coach | null = null;
+  /** the Panela da Galera's screens and flow (party/flow.ts); its match while one is on */
+  galera = new Galera(this);
 
   async start(): Promise<void> {
     store.readOnly = BOT;
@@ -134,8 +180,13 @@ class Game {
     });
     this.closeAbandoned();
     if (BOT) {
-      // ?bot=1&mode=daily|duo: watch the robot play that mode (nothing is saved)
+      // ?bot=1&mode=daily|duo|galera: watch the robot play that mode (nothing is saved)
       const m = Q.get('mode');
+      if (m === 'galera') {
+        const n = Math.max(2, Math.min(6, Math.floor(Number(Q.get('players')) || 4)));
+        this.playGalera({ names: Array.from({ length: n }, (_, i) => `Robô ${i + 1}`), colors: [...Array(n).keys()], cards: true, stack: true, seed: randomSeed() });
+        return;
+      }
       this.begin(m === 'daily' ? this.dailyRun(this.today, 'practice') : m === 'duo'
         ? { kind: 'duo', mode: 'duo', seed: randomSeed(), day: null, counted: false, target: null, names: ['Robô 1', 'Robô 2'], robot: null }
         : this.freeRun());
@@ -178,6 +229,7 @@ class Game {
       ui.style.top = `${this.offY / s}px`;
     } else ui.style.transform = `translate(${this.offX}px, ${this.offY}px) scale(${s})`;
     this.view?.setSize(this.vh);
+    this.coach?.setSize(this.vh);
   }
 
   toDesign(cx: number, cy: number): [number, number] {
@@ -186,7 +238,8 @@ class Game {
   }
 
   human(): boolean {
-    return this.screen === 'play' && !!this.pot && !this.bot && !this.demo;
+    // in the Panela da Galera only during a turn's aiming (not on a hand-off card, an effect or a picker)
+    return this.screen === 'play' && !!this.pot && !this.bot && !this.demo && (!this.galera.match || this.galera.canAim());
   }
 
   /** stop aiming (the finger left, the game paused or a new panela began) */
@@ -204,6 +257,7 @@ class Game {
       this.drag = { id: e.pointerId, lastX: e.clientX, x0: e.clientX, t0: performance.now(), from: this.pot!.dropX, far: false };
       this.pending = false;
       this.view!.aiming = true;
+      this.coach?.poke();
     });
     // the piece moves by the finger's horizontal movement (the Pot keeps it inside the pot)
     window.addEventListener('pointermove', (e) => {
@@ -233,9 +287,11 @@ class Game {
       if (k === ' ' || k === 'enter') {
         if (this.human()) { e.preventDefault(); this.audio.unlock(); this.pending = true; this.tryDrop(); }
       }
+      if (this.human() && ['arrowleft', 'arrowright', 'a', 'd', ' ', 'enter'].includes(k)) this.coach?.poke();
       if (k === 'escape' || k === 'p') { if (this.screen === 'play') this.pause(); else if (this.screen === 'pause') this.resume(); }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    $('skipBtn').addEventListener('click', () => { this.audio.unlock(); this.audio.play('card'); this.coach?.skip(); });
   }
 
   tryDrop(): void {
@@ -250,6 +306,11 @@ class Game {
     return { kind: 'free', mode: 'free', seed, day: null, counted: false, target: null, robot: null };
   }
 
+  /** the tutorial's practice panela; then: the game to offer when it is over */
+  tutorialRun(then?: Run): Run {
+    return { ...this.freeRun(TUT_SEED), practice: true, then };
+  }
+
   dailyRun(day: number, kind: Result['kind']): Run {
     const e = this.table[String(day)];
     return { kind, mode: 'daily', seed: e?.seed ?? dailySeed(day), day, counted: kind === 'daily' && day === this.today, target: null, robot: e?.robot ?? null };
@@ -260,35 +321,67 @@ class Game {
   }
 
   labelFor(run: Run): string {
+    if (run.practice) return 'TREINO';
     if (run.kind === 'daily') return `PANELA DO DIA #${run.day}`;
     if (run.kind === 'practice') return `TREINO · DIA #${run.day}`;
     if (run.kind === 'challenge') return 'DESAFIO';
-    return 'PANELA LIVRE';
+    return this.babaFor(run) ? 'PANELA LIVRE · BABA' : 'PANELA LIVRE';
+  }
+
+  /** the "Laboratório: Baba do quiabo" switch (or ?baba=1) is on */
+  babaOn(): boolean {
+    return BABA_Q || store.get('baba', false);
+  }
+
+  /** the baba experiment plays only in a Panela livre the player starts (never in the Panela do Dia,
+   *  a challenge or the tutorial's practice) */
+  babaFor(run: Run): boolean {
+    return run.kind === 'free' && run.mode === 'free' && !run.practice && this.babaOn();
   }
 
   /** start a panela; demo = the robot playing behind the menu (silent, never saved) */
   begin(run: Run, demo = false): void {
     if (!demo && this.kids.overLimit()) { this.limitScreen(); return; }
+    this.endCoach(false);
+    this.galera.detach();
+    // a Panela da Galera match: its own pot (shared, the hourglass per turn: the two-player CLOCK)
+    const party = !demo && run.party ? new Match(run.party, CLOCK[this.kids.on ? 'kids' : 'duo']) : null;
+    // the first game ever starts with the tutorial, which never spends the counted Panela do Dia
+    const coach = !demo && !BOT && this.tut === 0 && !party;
+    if (coach && run.counted) run = this.tutorialRun(run);
     this.run = run;
     this.demo = demo;
-    this.pot = new Pot(new Seq(run.seed, MODES[run.mode]), run.mode === 'duo');
+    this.pot = party ? party.pot : new Pot(new Seq(run.seed, MODES[run.mode]), run.mode === 'duo');
+    // the hourglass of each piece (not behind the menu; during the tutorial it waits for its turn)
+    if (!demo && !party) this.pot.setClock(CLOCK[this.kids.on ? 'kids' : run.mode], coach ? Infinity : 0);
+    // the baba do quiabo experiment (Panela livre only), then the kid mode's gentler pressure lid
+    if (!demo && this.babaFor(run)) this.pot.setBaba(true);
+    if (!demo && this.kids.on) this.pot.setLid(Pot.kidsLid(this.pot.lid));
     this.root.removeChildren();
     this.view?.root.destroy({ children: true });
     const info: HudInfo = {
-      label: this.labelFor(run), names: run.names, target: run.target ? { name: run.target.name, score: run.target.score } : null,
+      label: party ? 'PANELA DA GALERA' : this.labelFor(run), names: run.names, target: run.target ? { score: run.target.score } : null,
       calm: demo, kids: this.kids.on, cue: (c) => this.viewCue(c), secret: demo ? undefined : (t) => this.secret(t),
     };
     this.view = new PotView(this.app.renderer, info);
     this.view.setSize(this.vh);
-    this.view.showHud(!demo);
+    // the Galera draws its own HUD (whose turn, burns, cards) in HTML
+    this.view.showHud(!demo && !party);
     this.root.addChild(this.view.root);
-    this.bot = demo ? new Bot('good', randomSeed() % 100000) : BOT ? new Bot('good', run.seed % 100000) : null;
+    this.bot = demo ? new Bot('good', randomSeed() % 100000) : BOT && !party ? new Bot('good', run.seed % 100000) : null;
     this.acc = 0;
     this.endT = 0;
     this.pending = false;
     this.drag = null;
     this.liveT = 0;
-    this.tutDrops = 0;
+    if (coach) {
+      // the HUD's label already says TREINO: the captions only show the gesture
+      this.coach = new Coach();
+      this.coach.setSize(this.vh);
+      this.view.root.addChild(this.coach.layer);
+      $('skipBtn').classList.remove('hidden');
+      $('ui').classList.add('coaching');
+    }
     if (demo) return;
     this.screen = 'play';
     this.hideScreen();
@@ -297,12 +390,26 @@ class Game {
     this.audio.setIntensity(0);
     this.audio.playMusic();
     this.audio.muffle(false);
+    if (party) this.galera.attach(party, this.view, BOT);
+  }
+
+  /** start a Panela da Galera match (the setup screen, Revanche, the autoplay) */
+  playGalera(setup: PartySetup): void {
+    this.begin({ kind: 'free', mode: 'duo', seed: setup.seed, day: null, counted: false, target: null, robot: null, party: setup });
+  }
+
+  /** the Galera's end screen is up */
+  ended(): void {
+    this.screen = 'result';
+    this.endDrag();
+    $('hudTop').classList.add('hidden');
   }
 
   /** sound for what the view shows: the heat stage (music), Jiló's roar, the last pieces counting down */
   viewCue(c: ViewCue): void {
     if (c.t === 'stage') this.audio.setIntensity(c.stage);
     else if (c.t === 'roar') this.audio.play('roar');
+    else if (c.t === 'clock') this.audio.play('clock', 5 + c.n * 2);
     else this.audio.play('tick', Math.max(0, 10 - c.left));
   }
 
@@ -317,6 +424,7 @@ class Game {
     const p = this.pot;
     const v = this.view;
     if (!p || !v) return;
+    if (this.galera.match && !this.demo) { this.tickGalera(dt, p, v); return; }
     const running = this.screen === 'play' || this.demo;
     if (running && !p.done) {
       if (this.human()) {
@@ -336,10 +444,17 @@ class Game {
       }
       if (this.screen === 'play') this.kids.addTime(dt);
     }
-    if (!this.demo) for (const e of p.events) this.sound(e);
+    if (!this.demo) {
+      for (const e of p.events) {
+        this.sound(e);
+        // the hourglass dropped the piece: this finger is spent (lift it and touch again to aim the next one)
+        if (e.t === 'timeout') { this.endDrag(); this.pending = false; }
+      }
+    }
     v.consume(p.events, p);
     if (!this.demo) this.afterEvents(p, p.events, dt);
     p.events.length = 0;
+    this.updateCoach(p, v, dt);
     v.render(p, dt);
     if (p.done) {
       this.endT += dt;
@@ -348,6 +463,50 @@ class Game {
     }
     if (this.screen === 'play' && p.danger > 0.5 && !p.done) this.audio.play('alarm');
     this.updateHint(p, dt);
+  }
+
+  /**
+   * A Panela da Galera frame: the match steps only while a turn is on (never under a hand-off card,
+   * a card's effect or a picker), in fixed steps like the solo game. The pot's own 'over' is the
+   * party's burn: drawn and heard by party/flow.ts, not as "TRANSBORDOU!".
+   */
+  tickGalera(dt: number, p: Pot, v: PotView): void {
+    const g = this.galera;
+    const m = g.match!;
+    if (this.screen === 'play') {
+      if (g.live()) {
+        if (g.canAim()) {
+          let k = 0;
+          if (this.keys.has('arrowleft') || this.keys.has('a')) k -= 1;
+          if (this.keys.has('arrowright') || this.keys.has('d')) k += 1;
+          if (k) p.aim(p.dropX + k * 520 * dt);
+        }
+        this.acc += dt * SPEED;
+        let n = 0;
+        while (this.acc >= DT && n < 40 && g.live()) {
+          g.botStep();
+          if (!g.live()) break;
+          if (m.phase === 'aim') this.tryDrop();
+          m.step();
+          this.acc -= DT;
+          n++;
+        }
+        this.kids.addTime(dt);
+      }
+      if (!g.live()) this.acc = 0;
+      // no aiming outside a turn's aim (a tap kept from before must not drop the next piece)
+      if (!g.canAim()) { this.pending = false; if (this.drag) this.endDrag(); }
+    }
+    const evs = p.events.filter((e) => e.t !== 'over');
+    for (const e of evs) {
+      this.sound(e);
+      if (e.t === 'timeout') { this.endDrag(); this.pending = false; }
+    }
+    v.consume(evs, p);
+    p.events.length = 0;
+    if (this.screen !== 'pause') g.frame(dt);
+    v.render(p, dt);
+    if (this.screen === 'play' && g.live() && p.danger > 0.5 && !p.done) this.audio.play('alarm');
   }
 
   sound(e: PotEvent): void {
@@ -362,6 +521,9 @@ class Game {
         break;
       case 'feast': a.play('feast'); a.play('legend'); break;
       case 'pop': a.play('pop'); break;
+      case 'lid': a.lid(e.k, e.tier); break;
+      case 'link': a.play('tap', 2, 0.5); break;
+      case 'snap': a.play('pop', 7, 0.6); break;
       case 'danger': a.play('alarm'); break;
       case 'save': a.play('save'); break;
       case 'over': a.play('over'); break;
@@ -372,12 +534,10 @@ class Game {
   /** tutorial progress, the outfits of the day seen so far and the counted attempt's safety copy */
   afterEvents(p: Pot, evs: PotEvent[], dt: number): void {
     for (const e of evs) {
-      if (e.t === 'drop') { this.tutDrops++; if (this.tut === 0) this.setTut(1); }
-      if (e.t === 'merge' && this.tut === 1) this.setTut(2);
+      this.coach?.event(e);
       if (e.t === 'merge' && e.tier >= 6) this.markSeen(e.tier);
       if (e.t === 'danger') this.flagHint('line');
     }
-    if (this.tut === 1 && this.tutDrops >= 7) this.setTut(2);
     const run = this.run;
     if (run?.counted && p.index > 0 && !p.done) {
       this.liveT -= dt;
@@ -388,9 +548,55 @@ class Game {
     }
   }
 
-  setTut(n: number): void {
-    this.tut = n;
-    if (n >= 2) store.set('tut', 2);
+  /** the tutorial's frame: the hand aims the real piece (only aiming; its drop is a ghost) */
+  updateCoach(p: Pot, v: PotView, dt: number): void {
+    const c = this.coach;
+    if (!c || this.screen !== 'play') return;
+    const out = c.update(dt, p, v.hourglass.spot, !!this.drag);
+    if (out.aim !== null && !this.drag) p.aim(out.aim);
+    v.holdAlpha = out.hold;
+    // after the line step: the hourglass from the next piece on (a piece already in hand is never
+    // timed halfway, so a replay that has the clock on from that piece counts exactly the same)
+    if (c.armClock && !Number.isFinite(p.clockFrom)) p.clockFrom = p.index + 1;
+    if (c.done) {
+      this.endCoach(true);
+      if (this.run?.practice && !p.done) this.tutorialDone();
+    }
+  }
+
+  /** the tutorial is over (finished, skipped, or left after the first drop: it is not shown again) */
+  endCoach(finished: boolean): void {
+    const c = this.coach;
+    if (!c) return;
+    if (finished || c.step !== 'aim') { this.tut = 2; store.set('tut', 2); }
+    if (this.pot && !Number.isFinite(this.pot.clockFrom)) this.pot.clockFrom = this.pot.index + 1;
+    if (this.view) this.view.holdAlpha = 1;
+    c.layer.destroy({ children: true });
+    this.coach = null;
+    $('skipBtn').classList.add('hidden');
+    $('ui').classList.remove('coaching');
+  }
+
+  /** the tutorial's practice is over: on to the game the player chose, or keep practicing */
+  tutorialDone(): void {
+    this.screen = 'pause';
+    this.endDrag();
+    this.pending = false;
+    this.audio.muffle(true);
+    const then = this.run?.then;
+    const real = then ? (then.kind === 'daily' ? `PANELA DO DIA #${then.day}` : 'BATER O DESAFIO') : '';
+    this.showScreen(`
+      <div class="card">
+        <h1 class="txt">Pronto!</h1>
+        <span class="spr hero small" id="doneHero"></span>
+        ${then ? `<button class="btn daily" id="bReal">${real}<small>valendo!</small></button>` : ''}
+        <button class="btn ${then ? 'alt' : ''}" id="bMore">${then ? 'Treinar mais' : 'Continuar'}</button>
+        <button class="btn alt" id="bMenu">Menu</button>
+      </div>`);
+    cssFrame($('doneHero'), ART.strips.hero, 3);
+    this.on('#bReal', () => then && this.begin(then));
+    this.on('#bMore', () => this.resume());
+    this.on('#bMenu', () => this.menu());
   }
 
   // ------------------------------------------------------------------ the day's theme
@@ -411,14 +617,14 @@ class Game {
     store.set('themeSeen', { day: this.today, id: THEME.id, tier });
   }
 
-  /** the menu's announcement of the day's theme: it pops in the first time it is seen each day */
+  /** the menu's announcement of the day's theme: only its name (the scene behind says the rest; the
+   *  ladder's silhouettes are the surprise outfits). It pops in the first time it is seen each day. */
   themeTag(): string {
     const t = THEME;
     if (t.id !== t.planned) return '';   // the day's theme is not online yet: no announcement
     const fresh = t.forced || store.get('themeShown', 0) !== this.today;
     if (!t.forced) store.set('themeShown', this.today);
-    const hint = this.secret(6) ? '<em>Roupa surpresa: faça um Mini Quiabo para ver!</em>' : '';
-    return `<div class="theme-tag${fresh ? ' fresh' : ''}"><small>Tema de hoje</small><b>${esc(t.name)}</b><span>${esc(t.tagline)}</span>${hint}</div>`;
+    return `<div class="theme-tag${fresh ? ' fresh' : ''}"><b>${esc(t.name)}</b></div>`;
   }
 
   flagHint(id: string): void {
@@ -437,25 +643,24 @@ class Game {
 
   updateHint(p: Pot, dt: number): void {
     let text = '';
-    let hand = '';
-    if (this.screen === 'play' && !BOT && !p.done) {
+    // small hints at the bottom, the first time something new shows up (not during the tutorial)
+    if (this.screen === 'play' && !BOT && !p.done && !this.coach) {
       if (p.current?.tier === -1) this.flagHint('maxixe');
       if (p.current?.gold) this.flagHint('gold');
-      if (this.tut === 0) { text = 'Segure e arraste, solte para jogar'; hand = 'aim'; }
-      else if (this.tut === 1) text = 'Duas iguais encostadas viram a próxima da escada!';
-      else if (this.hintT > 0) {
+      if (this.hintT > 0) {
         this.hintT -= dt;
-        text = { maxixe: 'Maxixe não se junta: estoure com uma fusão encostada nele!', gold: 'Peça dourada: as fusões com ela valem o dobro!', line: 'Nada pode ficar parado acima da linha tracejada!' }[this.pendingHint] ?? '';
+        // a few words, next to the thing they are about (fixed strings only: innerHTML is safe)
+        text = { maxixe: `<img src="${MAXIXE_IMG}" alt="Maxixe">Fusão ao lado estoura!`, gold: 'Dourada: pontos ×2!',
+          line: p.lid ? 'Fusões empurram a tampa!' : 'Não passe da linha!' }[this.pendingHint] ?? '';
       }
     }
-    const id = text + hand;
+    const id = text;
     if (id === this.hintId) return;
     this.hintId = id;
     const box = $('hint');
     box.classList.toggle('hidden', !text);
-    $('hand').className = hand ? `hand ${hand}` : 'hand hidden';
     if (text) {
-      box.textContent = text;
+      box.innerHTML = text;
       box.style.animation = 'none';
       void box.offsetWidth;
       box.style.animation = '';
@@ -478,16 +683,23 @@ class Game {
     const run = this.run!;
     const r = this.resultOf(p, run);
     if (abandoned) r.abandoned = true;
-    this.recording = { seed: run.seed, mode: run.mode, duo: run.mode === 'duo', log: [...p.log], end: p.steps, moments: [...p.moments] };
+    this.recording = {
+      seed: run.seed, mode: run.mode, duo: run.mode === 'duo', log: [...p.log], end: p.steps, moments: [...p.moments],
+      clock: p.clock && Number.isFinite(p.clockFrom) ? { secs: [...p.clock], from: p.clockFrom } : null,
+      lid: p.lid, baba: p.baba,
+    };
+    this.endCoach(false);
     let record = false;
     if (run.counted && run.day !== null) {
       store.set(`day.${run.day}`, { ...r, rec: this.recording } satisfies SavedDay);
       store.del('live');
     }
-    if (run.kind === 'free') {
-      const best = store.get('bestFree', 0);
+    if (run.kind === 'free' && !run.practice) {
+      // the baba experiment keeps a record of its own
+      const key = p.baba ? 'bestBaba' : 'bestFree';
+      const best = store.get(key, 0);
       record = p.score > best && best > 0;
-      if (p.score > best) store.set('bestFree', p.score);
+      if (p.score > best) store.set(key, p.score);
     }
     if (p.maxTier > store.get('bestTier', -1)) store.set('bestTier', p.maxTier);
     this.kids.flush();
@@ -508,7 +720,7 @@ class Game {
   showScreen(html: string, clear = false): HTMLElement {
     const sc = $('screen');
     sc.innerHTML = html;
-    sc.classList.remove('hidden');
+    sc.classList.remove('hidden', 'galera');
     sc.classList.toggle('clear', clear);
     sc.scrollTop = 0;
     return sc;
@@ -526,11 +738,16 @@ class Game {
     }));
   }
 
+  /** the music and sound switches: icons (crossed out when off), their names for screen readers */
+  soundToggles(): string {
+    const m = this.audio.musicOn;
+    const s = this.audio.sfxOn;
+    return `<button class="toggle icon ${m ? '' : 'off'}" id="tMusic" aria-label="Música" aria-pressed="${m}">${MUSIC_SVG}</button>
+      <button class="toggle icon ${s ? '' : 'off'}" id="tSfx" aria-label="Sons" aria-pressed="${s}">${SFX_SVG}</button>`;
+  }
+
   toggles(): string {
-    return `<div class="toggles">
-      <button class="toggle ${this.audio.musicOn ? '' : 'off'}" id="tMusic">Música</button>
-      <button class="toggle ${this.audio.sfxOn ? '' : 'off'}" id="tSfx">Sons</button>
-    </div>`;
+    return `<div class="toggles">${this.soundToggles()}</div>`;
   }
 
   wireToggles(): void {
@@ -538,13 +755,17 @@ class Game {
       this.audio.unlock();
       this.audio.setMusic(!this.audio.musicOn);
       store.set('music', this.audio.musicOn);
-      (e.target as HTMLElement).classList.toggle('off', !this.audio.musicOn);
+      const b = e.currentTarget as HTMLElement;
+      b.classList.toggle('off', !this.audio.musicOn);
+      b.setAttribute('aria-pressed', String(this.audio.musicOn));
     });
     $('tSfx')?.addEventListener('click', (e) => {
       this.audio.unlock();
       this.audio.setSfx(!this.audio.sfxOn);
       store.set('sfx', this.audio.sfxOn);
-      (e.target as HTMLElement).classList.toggle('off', !this.audio.sfxOn);
+      const b = e.currentTarget as HTMLElement;
+      b.classList.toggle('off', !this.audio.sfxOn);
+      b.setAttribute('aria-pressed', String(this.audio.sfxOn));
     });
   }
 
@@ -563,9 +784,10 @@ class Game {
     this.audio.setIntensity(0);
     const done = this.savedToday();
     const best = store.get('bestFree', 0);
+    // labels are the mode names; the small lines are numbers or icons (the date, the record, the players)
     const daily = done
-      ? `<button class="btn daily done" id="bDaily">Panela do Dia #${this.today} ✓<small>${pts(done.score)} · ver resultado</small></button>`
-      : `<button class="btn daily" id="bDaily">PANELA DO DIA #${this.today}<small>a mesma para todo mundo hoje · ${shortDate(this.today)}</small></button>`;
+      ? `<button class="btn daily done" id="bDaily">Panela do Dia #${this.today} ✓<small>${pts(done.score)}</small></button>`
+      : `<button class="btn daily" id="bDaily">PANELA DO DIA #${this.today}<small>${shortDate(this.today)}</small></button>`;
     this.showScreen(`
       <div class="title">
         <h1 class="logo txt">PANELA<small>do Quiabo</small></h1>
@@ -574,16 +796,14 @@ class Game {
         <span class="spr hero" id="titleHero"></span>
         ${daily}
         <div class="row">
-          <button class="btn alt" id="bFree">Panela livre${best ? `<small>recorde ${fmt(best)}</small>` : '<small>sem fim</small>'}</button>
-          <button class="btn alt" id="bDuo">Panela a dois<small>no mesmo celular</small></button>
+          <button class="btn alt" id="bFree" aria-label="Panela livre${this.babaOn() ? ', com Baba do quiabo' : best ? `, recorde ${fmt(best)}` : ''}">Panela livre${this.babaOn() ? '<small>🧪 Baba</small>' : best ? `<small>🏆 ${fmt(best)}</small>` : ''}</button>
+          <button class="btn alt galera" id="bGalera" aria-label="Panela da Galera, 2 a 6 pessoas num celular">Panela da Galera<small>👥 2–6</small></button>
         </div>
         <div class="toggles">
-          <button class="toggle ${this.audio.musicOn ? '' : 'off'}" id="tMusic">Música</button>
-          <button class="toggle ${this.audio.sfxOn ? '' : 'off'}" id="tSfx">Sons</button>
-          <button class="toggle" id="bHelp">Como jogar</button>
-          <button class="toggle ${this.kids.on ? 'kid' : ''}" id="bKids">${this.kids.on ? 'Modo criança: ligado' : 'Modo criança'}</button>
+          ${this.soundToggles()}
+          <button class="toggle icon ask" id="bHelp" aria-label="Como jogar">?</button>
+          <button class="toggle ${this.kids.on ? 'kid' : ''}" id="bKids">Modo criança${this.kids.on ? ' ✓' : ''}</button>
         </div>
-        <p class="foot">Protótipo 2 · sem anúncios, sem compras, nada sai do aparelho</p>
       </div>`, true);
     cssFrame($('titleHero'), ART.strips.hero, 3);
     this.on('#bDaily', () => {
@@ -592,28 +812,46 @@ class Game {
       else this.begin(this.dailyRun(this.today, 'daily'));
     });
     this.on('#bFree', () => this.begin(this.freeRun()));
-    this.on('#bDuo', () => this.duoSetup());
+    this.on('#bGalera', () => this.galera.entry());
     this.on('#bHelp', () => this.help());
     this.on('#bKids', () => void this.kidsSettings());
     this.wireToggles();
   }
 
   help(): void {
+    // one picture and a few words per rule (the ladder and the "+ =" row say the core rule with no words)
     void modal(`
       <h1 class="txt">Como jogar</h1>
+      <div class="help-eq" aria-label="Duas peças iguais viram a próxima"><img src="${pieceSrc(0)}" alt=""><b>+</b><img src="${pieceSrc(0)}" alt=""><b>=</b><img src="${pieceSrc(1)}" alt=""></div>
       ${this.ladderHtml()}
       <div class="help">
-        <div><i>☝</i>Segure o dedo em qualquer lugar da tela e arraste para os lados: a peça anda junto. Solte para jogar. Um toque rápido solta a peça onde ela está.</div>
-        <div><i>=</i>Duas peças iguais que se tocam viram a próxima da escada, até o Quiabo Lendário.</div>
-        <div><i>×2</i>Cada degrau vale o dobro de pontos: montar peças grandes é o que faz pontuação.</div>
-        <div><img src="merge/piece_09.png" alt="">O Maxixe não se junta com ninguém: ele estoura quando uma fusão acontece encostada nele.</div>
-        <div><i>- -</i>Nada pode ficar parado acima da linha tracejada: se ficar, a panela transborda.</div>
-        <div><i>✦</i>Peça dourada: as fusões com ela valem o dobro, e o ouro passa para a peça nova.</div>
-        <div><i>+</i>Várias fusões seguidas depois de uma peça fazem combo.</div>
-        <div><i>#</i>Panela do Dia: as mesmas 80 peças para todo mundo, uma tentativa valendo por dia.</div>
+        <div><i>☝</i>Arraste e solte</div>
+        <div>${HOURGLASS_SVG}Acabou a areia, a peça cai</div>
+        <div>${LID_SVG}A tampa desce. Fusões empurram!</div>
+        <div><img src="${MAXIXE_IMG}" alt="Maxixe">Não junta. Fusão ao lado estoura!</div>
+        <div><img class="gold" src="${pieceSrc(0)}" alt="Peça dourada">Dourada: pontos ×2</div>
+        <div><i>#</i>Panela do Dia: 1 tentativa</div>
       </div>
-      <button class="btn" id="mOk">Entendi</button>`, (root, close) => {
+      <button class="btn" id="mTut">Ver tutorial</button>
+      <button class="btn alt" id="mGalera">Regras da Galera</button>
+      <button class="toggle ${this.babaOn() ? '' : 'off'}" id="mBaba" aria-pressed="${this.babaOn()}">🧪 Baba do quiabo</button>
+      <p class="small">Só na Panela livre</p>
+      <button class="btn alt" id="mOk">Entendi</button>`, (root, close) => {
       root.querySelector('#mOk')!.addEventListener('click', () => close());
+      root.querySelector('#mGalera')!.addEventListener('click', () => { this.audio.unlock(); this.audio.play('card'); close(); void this.galera.rules(); });
+      root.querySelector('#mBaba')!.addEventListener('click', (e) => {
+        this.audio.unlock();
+        this.audio.play('card');
+        store.set('baba', !store.get('baba', false));
+        (e.currentTarget as HTMLElement).classList.toggle('off', !this.babaOn());
+        (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(this.babaOn()));
+      });
+      root.querySelector('#mTut')!.addEventListener('click', () => {
+        close();
+        this.audio.unlock();
+        this.tut = 0;
+        this.begin(this.tutorialRun());
+      });
     });
   }
 
@@ -624,16 +862,20 @@ class Game {
     this.pending = false;
     this.audio.muffle(true);
     const counted = !!this.run?.counted;
+    const galera = !!this.galera.match;
+    $('partyFx').classList.add('hidden');
     this.showScreen(`
       <div class="card">
         <h1 class="txt">Pausado</h1>
         <button class="btn" id="bResume">Continuar</button>
         ${this.toggles()}
         ${counted
-          ? '<button class="btn alt" id="bQuit">Encerrar a tentativa</button><p class="small">A Panela do Dia vale uma tentativa: encerrar guarda os pontos que você tem agora.</p>'
-          : `${this.run?.kind === 'duo' ? '' : '<button class="btn alt" id="bRestart">Recomeçar</button>'}<button class="btn alt" id="bMenu">Menu</button>`}
+          ? '<button class="btn alt" id="bQuit">Encerrar<small>guarda os pontos</small></button>'
+          : galera ? '<button class="btn alt" id="bRules">Regras</button><button class="btn alt" id="bMenu">Sair</button>'
+            : `${this.run?.kind === 'duo' ? '' : '<button class="btn alt" id="bRestart">Recomeçar</button>'}<button class="btn alt" id="bMenu">Menu</button>`}
       </div>`);
     this.on('#bResume', () => this.resume());
+    this.on('#bRules', () => void this.galera.rules());
     this.on('#bQuit', () => { this.pot!.done = true; this.finish(true); });
     this.on('#bRestart', () => this.begin(this.run!.kind === 'free' ? this.freeRun() : this.run!));
     this.on('#bMenu', () => this.menu());
@@ -644,31 +886,9 @@ class Game {
     this.screen = 'play';
     this.hideScreen();
     this.audio.muffle(false);
-  }
-
-  duoSetup(): void {
-    const saved = store.get<[string, string]>('duoNames', ['Jogador 1', 'Jogador 2']);
-    const kids = this.kids.on;
-    this.showScreen(`
-      <div class="card">
-        <h1 class="txt">Panela a dois</h1>
-        <p>Um celular, duas pessoas. Cada um solta uma peça na sua vez. <b>Quem fizer a panela transbordar perde!</b></p>
-        ${kids ? '<p>Jogador Amarelo contra Jogador Rosa.</p>' : `
-        <div class="names">
-          <input id="n1" maxlength="12" value="${esc(saved[0])}" aria-label="Nome do jogador 1" style="border-color:#ffd23f">
-          <input id="n2" maxlength="12" value="${esc(saved[1])}" aria-label="Nome do jogador 2" style="border-color:#ff6fb5">
-        </div>`}
-        <button class="btn" id="bGo">Começar</button>
-        <button class="btn alt" id="bBack">Voltar</button>
-      </div>`);
-    this.on('#bGo', () => {
-      const clean = (s: string, d: string) => s.replace(/[<>]/g, '').trim().slice(0, 12) || d;
-      const names: [string, string] = kids ? ['Amarelo', 'Rosa']
-        : [clean($<HTMLInputElement>('n1').value, 'Jogador 1'), clean($<HTMLInputElement>('n2').value, 'Jogador 2')];
-      if (!kids) store.set('duoNames', names);
-      this.begin({ kind: 'duo', mode: 'duo', seed: randomSeed(), day: null, counted: false, target: null, names, robot: null });
-    });
-    this.on('#bBack', () => this.menu());
+    $('partyFx').classList.remove('hidden');
+    // the Galera's hand-off card comes back if it was up
+    this.galera.resumed();
   }
 
   readChallenge(): Challenge | null {
@@ -679,30 +899,29 @@ class Game {
     const day = Number.isInteger(d) && d >= 1 && d <= this.today ? d : null;
     const seed = !day && Number.isInteger(s) && s >= 0 && s < 4294967296 ? s : null;
     if (day === null && seed === null) return null;
-    const name = (Q.get('n') ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) || 'Alguém';
+    // solo challenges carry no name (an old link's &n= is ignored)
     const tier = Math.max(0, Math.min(TOP, Math.floor(Number(Q.get('t')) || 0)));
     history.replaceState(null, '', location.pathname);
-    return { day, seed, score: Math.floor(p), tier, name };
+    return { day, seed, score: Math.floor(p), tier };
   }
 
   challengeScreen(ch: Challenge): void {
     this.screen = 'menu';
     if (!this.demo) this.showBackdrop();
     this.audio.muffle(true);
-    const today = ch.day === this.today;
-    const counts = today && !this.savedToday();
-    const where = ch.day ? `na Panela do Dia #${ch.day}` : 'numa Panela livre';
+    const counts = ch.day === this.today && !this.savedToday();
+    // the piece and the score to beat; "valendo!" when it is the player's one Panela do Dia of today
     this.showScreen(`
       <div class="card">
         <h1 class="txt">Desafio!</h1>
-        <img class="piece" src="${pieceSrc(ch.tier)}" alt="">
-        <p><b>${esc(ch.name)}</b> fez <b>${pts(ch.score)}</b> ${where} e chegou ao <b>${NAMES[ch.tier]}</b>.</p>
-        <p>${counts ? 'Vale como a sua Panela do Dia de hoje: uma tentativa só.' : today ? 'Você já jogou a de hoje: esta é uma revanche, sem valer.' : 'São as mesmas peças, na mesma ordem.'}</p>
-        <button class="btn" id="bGo">Bate?</button>
+        <h2>${ch.day ? `Panela do Dia #${ch.day}` : 'Panela livre'}</h2>
+        <img class="piece" src="${pieceSrc(ch.tier)}" alt="${NAMES[ch.tier]}">
+        <p class="score txt">${pts(ch.score)}</p>
+        <button class="btn" id="bGo">Bate?${counts ? '<small>valendo!</small>' : ''}</button>
         <button class="btn alt" id="bMenu">Agora não</button>
       </div>`);
     this.on('#bGo', () => {
-      const target = { name: ch.name, score: ch.score, tier: ch.tier };
+      const target = { score: ch.score, tier: ch.tier };
       let run: Run;
       if (ch.day) run = { ...this.dailyRun(ch.day, counts ? 'daily' : 'challenge'), target };
       else run = { ...this.freeRun(ch.seed!), kind: 'challenge', target };
@@ -718,8 +937,7 @@ class Game {
       <div class="card">
         <h1 class="txt">Hora de descansar!</h1>
         <span class="spr hero small" id="limitHero"></span>
-        <p>O tempo de jogo de hoje acabou. A panela espera você amanhã!</p>
-        <button class="btn" id="bMore">Um adulto libera mais 15 minutos</button>
+        <button class="btn" id="bMore" aria-label="Mais 15 minutos, um adulto libera">+15 min<small>🔒 adulto</small></button>
         <button class="btn alt" id="bMenu">Menu</button>
       </div>`);
     cssFrame($('limitHero'), ART.strips.hero, 0);
@@ -732,10 +950,9 @@ class Game {
     const k = { ...this.kids.prefs };
     await modal(`
       <h1 class="txt">Modo criança</h1>
-      <p>Para a criança jogar com segurança: limite de tempo por dia e um portão de adulto antes de compartilhar, gravar vídeo ou abrir links. Este protótipo não tem anúncios, compras nem chat.</p>
+      <div class="kid-facts"><span>⏱ Limite por dia</span><span>🔒 Adulto libera vídeo e links</span><span>Sem anúncios</span></div>
       <div class="seg-row" id="kOn"><button data-v="1">Ligado</button><button data-v="0">Desligado</button></div>
-      <p class="small">Tempo por dia</p>
-      <div class="seg-row" id="kLim">${[15, 30, 45, 60, 0].map((m) => `<button data-v="${m}">${m ? `${m} min` : 'sem limite'}</button>`).join('')}</div>
+      <div class="seg-row" id="kLim" aria-label="Tempo por dia"><i class="seg-ico" aria-hidden="true">⏱</i>${[15, 30, 45, 60, 0].map((m) => `<button data-v="${m}" ${m ? '' : 'aria-label="sem limite"'}>${m ? `${m} min` : '∞'}</button>`).join('')}</div>
       <button class="btn" id="kSave">Salvar</button>
       <button class="btn alt" id="kClose">Cancelar</button>`, (root, close) => {
       const paint = () => {
@@ -754,11 +971,7 @@ class Game {
   // ------------------------------------------------------------------ result, share, clip
 
   shareCtx(run: Run): ShareCtx {
-    return {
-      robot: run.robot && run.day !== null ? { score: run.robot.score } : null,
-      target: run.target ? { name: run.target.name, score: run.target.score } : null,
-      name: this.kids.on ? undefined : store.get('name', '') || undefined,
-    };
+    return { target: run.target ? { score: run.target.score } : null };
   }
 
   cellsHtml(r: Result): string {
@@ -782,48 +995,48 @@ class Game {
     this.audio.muffle(true);
     this.audio.setIntensity(0);
     const t = Math.max(0, r.tier);
-    const ctx = this.shareCtx(run);
     let body: string;
     if (r.kind === 'duo' && r.names && r.scores) {
       const loser = r.loser ?? -1;
       const winner = loser >= 0 ? 1 - loser : r.scores[0] >= r.scores[1] ? 0 : 1;
       body = `
         <h1 class="txt" style="color:${winner === 0 ? '#ffd23f' : '#ff6fb5'}">${esc(r.names[winner])} venceu!</h1>
-        ${loser >= 0 ? `<p><b>${esc(r.names[loser])}</b> fez a panela transbordar na peça ${r.at}.</p>` : ''}
         <div class="stats">
           <div><b style="color:#ffd23f">${fmt(r.scores[0])}</b><span>${esc(r.names[0])}</span></div>
           <div><b style="color:#ff6fb5">${fmt(r.scores[1])}</b><span>${esc(r.names[1])}</span></div>
         </div>`;
     } else {
-      const head = r.abandoned ? 'Tentativa encerrada' : r.complete ? 'Panela completa!' : 'Transbordou!';
-      const sub = r.day !== null ? `${run.kind === 'practice' ? 'Treino · ' : run.kind === 'challenge' ? 'Desafio · ' : ''}Panela do Dia #${r.day}` : run.kind === 'challenge' ? 'Desafio · Panela livre' : 'Panela livre';
+      // the solo modes have the pressure lid: losing is the pressure cooker whistling. One word on
+      // top; the piece, the score and the row of the panela say the rest.
+      const head = r.abandoned ? 'Encerrada' : r.complete ? 'Completa!' : 'Apitou!';
+      const sub = run.practice ? 'Treino' : r.day !== null ? `${run.kind === 'practice' ? 'Treino · ' : run.kind === 'challenge' ? 'Desafio · ' : ''}Panela do Dia #${r.day}` : run.kind === 'challenge' ? 'Desafio · Panela livre' : 'Panela livre';
       let vs = '';
       if (run.target) {
         const diff = r.score - run.target.score;
-        vs = diff > 0 ? `<p class="win">Você bateu ${esc(run.target.name)} (${fmt(run.target.score)})!</p>` : `<p class="lose">Para bater ${esc(run.target.name)}, ${missing(1 - diff)}.</p>`;
-      } else if (ctx.robot) {
-        const diff = r.score - ctx.robot.score;
-        vs = diff > 0 ? `<p class="win">O Robô fez ${fmt(ctx.robot.score)} nesta panela. Você ganhou dele!</p>` : `<p class="lose">O Robô fez ${fmt(ctx.robot.score)}: ${missing(1 - diff)}.</p>`;
+        vs = diff > 0 ? '<p class="win">🎯 Meta batida!</p>' : `<p class="lose">🎯 ${missing(1 - diff)}</p>`;
       }
+      // the Panela do Dia: where it stopped, as a number (the row above shows it too)
+      const at = !r.complete && stopAt(r) ? `<p class="status">${stopAt(r)}</p>` : '';
       body = `
         <h1 class="txt" style="color:${r.complete ? '#7dff9a' : r.abandoned ? '#ffffff' : '#ff8a8a'}">${head}</h1>
         <h2>${sub}</h2>
         <img class="piece" src="${pieceSrc(t)}" alt="">
         <p class="piece-name">${NAMES[t]}</p>
-        <p class="score txt">${pts(r.score)}${record ? ' <small>recorde!</small>' : ''}</p>
+        <p class="score txt">${pts(r.score)}${record ? ' <small>🏆 recorde!</small>' : ''}</p>
         ${this.cellsHtml(r)}
-        <p class="status">${statusLine(r)}</p>
+        ${at}
         ${vs}
         <div class="stats four">
           <div><b>${r.merges}</b><span>fusões</span></div>
-          <div><b>x${Math.max(1, r.maxChain)}</b><span>maior combo</span></div>
-          <div><b>${r.pops}</b><span>Maxixes estourados</span></div>
-          <div><b>${r.golds}</b><span>fusões douradas</span></div>
+          <div><b>x${Math.max(1, r.maxChain)}</b><span>combo</span></div>
+          <div><b>${r.pops}</b><span><img src="${MAXIXE_IMG}" alt="Maxixes estourados"></span></div>
+          <div><b>${r.golds}</b><span><img class="gold" src="${pieceSrc(0)}" alt="fusões douradas"></span></div>
         </div>`;
     }
-    const again = r.kind === 'duo' ? 'Revanche' : r.kind === 'daily' ? 'Treinar esta panela' : r.kind === 'practice' ? 'Treinar de novo' : r.kind === 'challenge' ? 'Tentar de novo' : 'Jogar de novo';
-    const nameField = !this.kids.on && r.kind !== 'duo'
-      ? `<label class="nick">Seu nome no desafio (opcional) <input id="nick" maxlength="16" value="${esc(store.get('name', ''))}" placeholder="ex.: Lu"></label>` : '';
+    // play again only where it means something new: the Panela do Dia has one try (the Panela livre is
+    // on the menu); a challenge can be tried again; the tutorial's practice leads on to the real game
+    const again = run.then ? (run.then.kind === 'daily' ? `Panela do Dia #${run.then.day}` : 'Bater o desafio') : run.practice ? 'Panela livre'
+      : r.kind === 'duo' ? 'Revanche' : r.kind === 'challenge' ? 'Tentar de novo' : r.kind === 'free' ? 'Jogar de novo' : '';
     this.showScreen(`
       <div class="card result">
         ${body}
@@ -831,24 +1044,22 @@ class Game {
           <button class="btn" id="bShare">Compartilhar</button>
           <div class="row">
             <button class="btn alt" id="bWa">WhatsApp</button>
-            <button class="btn alt" id="bClip" ${this.recording ? '' : 'disabled'}>Clipe de 15 s</button>
+            <button class="btn alt" id="bClip" ${this.recording ? '' : 'disabled'}>Vídeo</button>
           </div>
-          ${nameField}
         </div>
-        ${r.kind === 'daily' ? '<p class="small">Nova Panela do Dia amanhã, igual para todo mundo.</p>' : ''}
         <div class="row">
-          <button class="btn alt" id="bAgain">${again}</button>
+          ${again ? `<button class="btn alt" id="bAgain">${again}</button>` : ''}
           <button class="btn alt" id="bMenu">Menu</button>
         </div>
       </div>`);
-    $<HTMLInputElement>('nick')?.addEventListener('change', (e) => store.set('name', (e.target as HTMLInputElement).value.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16)));
     this.on('#bShare', () => void this.share(r, run, 'native'));
     this.on('#bWa', () => void this.share(r, run, 'whatsapp'));
     this.on('#bClip', () => void this.clip(r, run));
     this.on('#bAgain', () => {
-      if (r.kind === 'duo') this.begin({ ...run, seed: randomSeed() });
+      if (run.then) this.begin(run.then);
+      else if (run.practice) this.begin(this.freeRun());
+      else if (r.kind === 'duo') this.begin({ ...run, seed: randomSeed() });
       else if (r.kind === 'free') this.begin(this.freeRun());
-      else if (r.kind === 'daily' || r.kind === 'practice') this.begin(this.dailyRun(r.day!, 'practice'));
       else this.begin({ ...run, counted: false, kind: 'challenge' });
     });
     this.on('#bMenu', () => this.menu());
@@ -856,7 +1067,7 @@ class Game {
 
   linkFor(r: Result): string | null {
     if (r.kind === 'duo') return null;
-    return challengeUrl(r, this.shareCtx(this.run!).name);
+    return challengeUrl(r);
   }
 
   async share(r: Result, run: Run, how: 'native' | 'whatsapp'): Promise<void> {
@@ -876,9 +1087,9 @@ class Game {
     const preview = file ? URL.createObjectURL(file) : '';
     await modal(`
       <h1 class="txt">Compartilhar</h1>
-      <p>${copied ? 'O texto com o link do desafio foi copiado. Cole onde quiser.' : 'Copie o texto abaixo.'}</p>
+      ${copied ? '<p class="copied">Copiado! ✓</p>' : ''}
       <textarea class="share-text" readonly>${esc(text)}</textarea>
-      ${file ? `<img class="card-preview" src="${preview}" alt="Imagem do cartão"><button class="btn alt" id="mImg">Baixar a imagem do cartão</button>` : ''}
+      ${file ? `<img class="card-preview" src="${preview}" alt="Imagem do cartão"><button class="btn alt" id="mImg">Baixar imagem</button>` : ''}
       <button class="btn" id="mOk">Fechar</button>`, (root, close) => {
       root.querySelector('#mImg')?.addEventListener('click', () => file && download(file, file.name));
       root.querySelector('#mOk')!.addEventListener('click', () => close());
@@ -891,14 +1102,14 @@ class Game {
     if (!rec) return;
     if (!(await this.kids.guard())) return;
     if (!ClipMaker.supported()) {
-      await modal('<h1 class="txt">Clipe</h1><p>Este navegador não consegue gravar vídeo. Tente no Chrome, no Edge ou no Safari.</p><button class="btn" id="mOk">OK</button>',
+      await modal('<h1 class="txt">Vídeo</h1><p>Este navegador não grava vídeo. Tente o Chrome ou o Safari.</p><button class="btn" id="mOk">OK</button>',
         (root, close) => root.querySelector('#mOk')!.addEventListener('click', () => close()));
       return;
     }
     const link = (this.linkFor(r) ?? location.host).replace(/^https?:\/\//, '').replace(/\?.*$/, '');
     // the replay heats up like the game did (music, roar, countdown in the video's sound)
     const info: HudInfo = {
-      label: this.labelFor(run), names: run.names, target: run.target ? { name: run.target.name, score: run.target.score } : null, brand: { link },
+      label: this.labelFor(run), names: run.names, target: run.target ? { score: run.target.score } : null, brand: { link },
       kids: this.kids.on, cue: (c) => this.viewCue(c),
     };
     const outro = {
@@ -909,13 +1120,13 @@ class Game {
     };
     let result: { blob: Blob; mime: string; ext: string } | null = null;
     await modal(`
-      <h1 class="txt">Clipe de 15 s</h1>
-      <p id="cMsg">Gravando o melhor momento da sua panela…</p>
+      <h1 class="txt">Vídeo</h1>
+      <p id="cMsg">Gravando…</p>
       <div class="clip-box" id="cBox"></div>
       <div class="bar"><i id="cBar"></i></div>
       <div id="cDone" class="hidden">
-        <button class="btn" id="cShare">Compartilhar vídeo</button>
-        <button class="btn alt" id="cSave">Baixar vídeo</button>
+        <button class="btn" id="cShare">Compartilhar</button>
+        <button class="btn alt" id="cSave">Baixar</button>
       </div>
       <button class="btn alt hidden" id="cClose">Fechar</button>`, (root, close) => {
       const bar = root.querySelector<HTMLElement>('#cBar')!;
@@ -925,10 +1136,10 @@ class Game {
         .then((out) => {
           result = out;
           this.lastClip = out;
-          root.querySelector('#cMsg')!.textContent = `Pronto! Vídeo vertical (${out.ext.toUpperCase()}) para TikTok, Reels e Shorts.`;
+          root.querySelector('#cMsg')!.textContent = 'Pronto!';
           root.querySelector('#cDone')!.classList.remove('hidden');
         })
-        .catch(() => { root.querySelector('#cMsg')!.textContent = 'Não deu para gravar neste navegador.'; })
+        .catch(() => { root.querySelector('#cMsg')!.textContent = 'Não deu para gravar.'; })
         .finally(() => { this.audio.setIntensity(0); this.audio.muffle(true); root.querySelector('#cClose')!.classList.remove('hidden'); });
       root.querySelector('#cShare')!.addEventListener('click', async () => {
         if (!result) return;

@@ -1,0 +1,24 @@
+{
+ "img": "jilo_actions.png",
+ "frames": 8,
+ "w": 306,
+ "h": 324,
+ "ax": 0.3962460197754315,
+ "ay": 0.9770872567482738,
+ "source": "fliperama_jilo_actions.png",
+ "groundPerFrame": 19.5,
+ "stand": 272.7,
+ "fit": {
+  "scale": 0.773,
+  "iou": [
+   0.98,
+   0.98,
+   0.98,
+   0.97,
+   0.97,
+   0.98,
+   0.98,
+   0.97
+  ]
+ }
+}

@@ -1,0 +1,17 @@
+Concept sheet: 3 design variants of the same cartoon villain, "Rei Jilo" (King Jilo), a grumpy king made from a JILO, the small bitter Brazilian eggplant (Solanum aethiopicum, "gilo"). He is the boss of a mobile game.
+
+PROBLEM TO FIX: play-testers said the current king (reference image 1) looks like a WATERMELON because of his dark green stripes. Keep from reference image 1 his personality and costume: angry bitter grumpy face (jilo is famous for being bitter), thick black curly villain mustache, heavy eyebrows, red cape with gold buttons, golden crown with purple gems, short arms and short legs, standing pose with fists clenched. Do NOT copy the dark stripes.
+
+JILO IDENTITY, the same on all 3 variants:
+- body: a small EGG / oval fruit, SMOOTH and very GLOSSY like a little eggplant, with a big shiny white highlight;
+- color: light green fading to pale whitish green, with a few faint LIGHTER lengthwise streaks; absolutely NO dark stripes, no ridges, no bumps;
+- on top, a prominent EGGPLANT-LIKE CALYX: a green star of five pointed sepals spread over the top of the fruit like a little cap, with a short thick green stem in the middle. This calyx is the main identity cue and must be clearly visible.
+
+THE 3 VARIANTS, left to right:
+1. left, CROWN ON THE CALYX: pale whitish-green egg body, the five-pointed green calyx spread on top, and the golden crown sitting on top of the calyx, a little tilted, the stem poking up through the middle of the crown.
+2. right of it, CALYX CROWN: the calyx itself is the crown: its five green sepals stand UP around the stem like the points of a crown, each sepal tipped with a small gold ball, a thin gold band around the base; light green egg body with faint lighter streaks.
+3. right, BIG BITTER KING: a slightly bigger, rounder egg in a medium-light green with soft pale speckles and streaks, the green star calyx drooping over the top like a messy hat, a small golden crown perched on the stem, a sour face with the tongue out in disgust as if he tasted himself, holding a small golden scepter.
+
+STYLE: exactly like reference image 1 (same game): 90s retro cartoon, thick uniform black outline, flat colors with one cel-shading shadow, glossy white highlight. No gradients, no texture, no glow, no drop shadow, no ground.
+
+LAYOUT: plain flat WHITE background. The 3 characters standing full body in one row, all the SAME height, centered in 3 equal invisible columns, well separated, not touching each other or the edges. No text, no letters, no numbers, no labels, no frame.

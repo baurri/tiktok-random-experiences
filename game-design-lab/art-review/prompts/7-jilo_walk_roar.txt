@@ -1,0 +1,14 @@
+Redraw reference image 1, an animation sheet of a cartoon villain king for a mobile game, keeping EVERYTHING about the sheet exactly the same: the same 8 poses in the same cells of the same invisible 4 x 2 grid, the same pose in each cell, the same size of the character in every cell, the same position of the feet on the same ground line in each row, the same facial expressions, the same arms, legs, red cape with gold buttons and the same black curly mustache and heavy eyebrows.
+
+ONLY THE BODY AND THE CROWN CHANGE: the king is redesigned exactly like reference image 2, "Rei Jilo", a JILO (small bitter Brazilian eggplant):
+- body: an egg-shaped fruit, SMOOTH and very GLOSSY, light green with a few faint lighter lengthwise streaks and a big white shine; absolutely NO dark stripes (the old body looked like a watermelon, that is what we are fixing);
+- arms, hands, legs and feet in the same light green as the body;
+- the CROWN IS HIS CALYX: on top of the head, a star of five green pointed sepals stands UP around a short green stem like the points of a crown, each sepal tipped with a small gold ball, with a thin gold band around the base, exactly like reference image 2. No separate golden crown with purple gems.
+
+The 8 cells, in reading order (left to right, top row then bottom row), are the same as reference image 1:
+Top row, walking toward the camera with heavy boss steps, arms crossed on the chest, smug grin (loop of 4): 1. left foot stomping; 2. passing, body a bit higher; 3. right foot stomping; 4. passing.
+Bottom row, roaring: 1. inhaling, leaning back, eyes shut, mouth closed; 2. starting the roar, mouth opening, fists rising; 3. full roar, huge open mouth, both fists raised high; 4. ending, mouth still open, fists coming down.
+
+STYLE: exactly like the references: 90s retro cartoon, thick uniform black outline, flat colors with one cel-shading shadow, simple glossy highlight, light from the top left. No glow, no texture.
+
+FORMAT: plain flat WHITE background (#FFFFFF), no ground, no shadow, no motion lines, no text, no numbers, no grid lines, no frame. Each pose centered in its cell, not touching the neighbors or the edges.

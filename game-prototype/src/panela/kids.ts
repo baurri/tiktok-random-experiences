@@ -57,13 +57,13 @@ export class Kids {
     return !this.on || this.gate();
   }
 
-  /** "Pergunta para um adulto": a multiplication typed on a keypad */
+  /** "Só adultos": a multiplication typed on a keypad (the sum alone, no explanation) */
   gate(): Promise<boolean> {
     const a = 12 + Math.floor(Math.random() * 13);
     const b = 3 + Math.floor(Math.random() * 6);
     return modal(`
-      <h1 class="txt">Só para adultos</h1>
-      <p>Peça para um adulto responder: quanto é <b>${a} × ${b}</b>?</p>
+      <h1 class="txt">🔒 Só adultos</h1>
+      <div class="gate-q txt" aria-label="Quanto é ${a} vezes ${b}?">${a} × ${b} = ?</div>
       <div class="gate-answer" id="gAns">&nbsp;</div>
       <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="x">⌫</button><button data-k="0">0</button><button data-k="ok" class="ok">OK</button></div>
       <button class="btn alt" id="gCancel">Voltar</button>`, (root, close) => {

@@ -6,8 +6,9 @@ import { hash32 } from './sim/seq.ts';
 /**
  * Daily themes ("skins do dia"). Each day the scene behind the pot and the outfits of the special
  * pieces 6–8 (Mini Quiabo, Quiabo Mocassim, Quiabo Lendário) change, the same for everyone; every
- * mode uses the day's theme. Pieces 0–5, the Maxixe, the characters, the rules and the share-text
- * emojis never change, and nothing here touches the Pot (presentation only: replays stay identical).
+ * mode uses the day's theme, and the two characters on the pot's rim wear its outfit. Pieces 0–5,
+ * the Maxixe, the rules and the share-text emojis never change, and nothing here touches the Pot
+ * (presentation only: replays stay identical).
  *
  * Art, one folder per theme: public/themes/<id>/bg.jpg (720x1280, replaces the kitchen),
  * p6.png, p7.png, p8.png (256x256, framed like merge/piece_06..08) and theme.json
@@ -15,6 +16,8 @@ import { hash32 } from './sim/seq.ts';
  * theme is downloaded. Each file falls back on its own: to the default theme's file
  * (themes/cozinha/, where p6..p8 are the specials with the second leg) and then to the original art
  * (scene/kitchen.jpg, merge/piece_06..08.png) and the names below, so loading never breaks.
+ * The rim characters in the theme's outfit (hero_actions, jilo_actions, jilo_roar, jilo_walk .png +
+ * .json, made by tools/theme_chars.py) are loaded by view/assets.ts, falling back to frames/.
  *
  * ?theme=<id> forces a theme (tests, previews); nothing about it is saved.
  */

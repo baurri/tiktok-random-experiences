@@ -1,0 +1,14 @@
+Redraw reference image 1, an animation sheet of a small cartoon minion for a mobile game, keeping EVERYTHING about the sheet exactly the same: the same 8 poses in the same cells of the same invisible 4 x 2 grid, the same pose in each cell, the same size of the character in every cell, the same position of the feet on the same ground line in each row, the same arms and legs.
+
+ONLY THE CHARACTER'S LOOK CHANGES: he is redesigned exactly like reference image 2, "Maxixe", a MAXIXE (West Indian gherkin):
+- body: an egg-to-oblong shape, taller than wide, PALE yellowish light green like a light lime, glossy, with a few faint lighter lengthwise stripes; never dark green;
+- texture: soft, uneven, ROUNDED fleshy nubs like little gumdrops of the same pale green, each with a tiny white highlight; they barely bump the outline; absolutely NO sharp spikes or thorns (the old one looked like a castor-bean capsule or a virus, that is what we are fixing);
+- on top: a LONG thin green stalk, slightly bent;
+- face: mischievous, like reference image 2: narrowed sneaky eyes with white eyeballs and black pupils (NOT red eyes), a toothy grin; when the pose asks for anger or pain, keep the same eyes;
+- arms, hands and legs in the same pale green, short and chunky; small dark green rounded feet.
+
+The 8 cells, in reading order, are the same as reference image 1: top row, walking TOWARD the camera (front view), a loop of 4: 1. the left foot of the image in front, body leaning to that side; 2. passing, legs together, body a bit higher; 3. the right foot of the image in front; 4. passing. Bottom row: 1. hurt, arms and legs flung out, eyes squeezed; 2 and 3. walking toward the camera like the top row; 4. laughing wickedly with a big toothy grin. Short arms swinging, same size and colors in all cells.
+
+STYLE: exactly like the references: 90s retro cartoon, thick uniform black outline, flat colors with one cel-shading shadow, simple glossy highlight, light from the top left. No glow, no texture.
+
+FORMAT: plain flat WHITE background (#FFFFFF), no ground, no shadow, no motion lines, no text, no captions, no numbers, no grid lines, no frame. Each pose centered in its cell, not touching the neighbors or the edges.

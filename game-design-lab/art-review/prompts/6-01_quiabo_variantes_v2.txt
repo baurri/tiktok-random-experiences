@@ -1,0 +1,23 @@
+Concept sheet: 4 design variants of the same cute cartoon character, "Mini Quiabo", a baby OKRA (Brazilian "quiabo") that is a special piece in a mobile drop-and-merge game. Pieces fall into a cooking pot and roll, so each whole character (stem, body and shoes) must fit inside an invisible CIRCLE: the stem touches the top of the circle, the loafers touch the bottom, the body fills the middle.
+
+PROBLEM TO FIX: play-testers said the current character (reference image 2) looks like a WATERMELON: a round green ball with dark stripes. Copy from reference image 2 the face, the black sunglasses, the big open smile, the chunky flexing arm, the THICK black outline and the glossy look. Do NOT copy its dark stripes and do NOT copy its leg.
+
+OKRA IDENTITY, the same on all 4 variants:
+- skin: bright fresh yellow-green okra color, glossy, with a big white highlight;
+- FIVE raised RIDGES running lengthwise from the top of the body to a small POINTED TIP at the bottom, like the ribs of an okra pod: each ridge is a pale lime highlight line with a thin darker shadow line beside it, so it looks raised. Absolutely NO dark green stripes, no stripes of alternating color;
+- the outline of the body is slightly faceted (five soft flat faces), not a perfect smooth ball;
+- the small pointed okra tip at the bottom of the body shows between the two loafers.
+
+FACE AND POSE, the same on all 4: black sunglasses, big happy open smile, one short chunky arm flexing a bicep, the other hand on the hip.
+
+LEGS, the same on all 4, very important: TWO separate short chunky legs, both fully visible from the front, each ending in its own big brown leather LOAFER exactly like reference image 3 (polished brown, gold horsebit buckle across the top, dark sole edge). The two loafers stand side by side under the body with a clear gap between them, toes pointing a little outward, same size, a mirrored pair, both gold buckles visible. The legs are short: about as long as the shoes are tall. Never one leg behind the other, never a raised or kicking leg, never the bottom of a sole.
+
+THE 4 VARIANTS (one per cell of an invisible 2 x 2 grid):
+1. top left, ROUND + SEPAL CAP: a round body; on top the okra calyx: a tight frilly collar of short, narrow, pointed green sepals hugging the top of the body (not spread out like leaves), and out of it a short, thick, slightly curved cream-tan woody stem with a flat cut end, like the stem of the tall okra hero in reference image 1.
+2. top right, PLUMP POD: a plump baby okra pod shape: widest in the upper third just under the stem cap, then tapering down to a pointed tip that curls a little to one side between the loafers, like a fat short version of the hero in reference image 1; same sepal cap and cream stem as variant 1.
+3. bottom left, TALL OKRA IN A BUBBLE: the tall okra hero shape of reference image 1 (long upright pod with ridges, green neck, cream cut stem, pointed tip), standing full body on both loafers, inside a round glossy transparent soap bubble (a thick black outline circle with a very pale blue tint and white highlights). The character is BIG: it fills the bubble from top to bottom.
+4. bottom right, ROUND + SMOOTH COLLAR: a round body like variant 1, but the top is exactly the head of the hero in reference image 1: the body narrows into a short smooth green neck (no sepals, no leaves) ending in a thick cream-tan cut stem with a flat top.
+
+STYLE: exactly like reference image 2: 90s retro cartoon, THICK uniform black outline, chunky shapes, flat colors with one cel-shading shadow, glossy white highlights. No gradients, no texture, no glow, no drop shadow, no ground.
+
+LAYOUT: plain flat WHITE background. The 4 characters are the SAME overall size, centered in their cells, well separated, not touching each other or the edges. No text, no letters, no numbers, no labels, no grid lines, no frame.

@@ -1,0 +1,10 @@
+Create a sheet of 6 round game pieces for a mobile merge game (like Suika: pieces fall into a cooking pot and roll, so every piece must be a perfect CIRCLE). They are the "Maxixe" invader pieces: a mischievous little MAXIXE (West Indian gherkin) that sneaks into the pot and blocks it.
+
+THE MAXIXE, exactly the character of reference image 1 (the three standing variants, left to right: classic sneaky grin, curly tendril with tongue out, black bandit eye mask with striped scarf): pale yellowish light green, glossy, soft rounded fleshy nubs like little gumdrops with tiny white highlights (never sharp spikes), faint lighter lengthwise stripes, a LONG thin bent green stalk on top. For the pot he is squeezed into a simple round ball: a plain round bumpy body with his face in the middle, no arms, no legs, no curled-up body lines, only the face, the nubs and the stripes; the long stalk pokes out of the top of the circle.
+
+TOP ROW, left to right: the three variants (classic, tendril, bandit) as plain round balls on their own.
+BOTTOM ROW, left to right: the same three balls, each placed inside a dark "danger" token so that they never look like the friendly okra tokens of the game: a glossy round disc in deep crimson red with a thick black outline, a slightly lighter inner ring and one glossy highlight (like the tokens in reference image 2, but crimson); the maxixe ball fills most of the token and its stalk stays inside the disc.
+
+STYLE: 90s retro cartoon like the references: THICK uniform black outline, chunky shapes, flat colors with one cel-shading shadow, glossy white highlight. No gradients, no texture, no glow, no drop shadow, no ground.
+
+LAYOUT: plain flat WHITE background. Invisible grid of 3 columns x 2 rows, one piece per cell, centered, all six pieces exactly the SAME size, well separated, not touching each other or the edges. No text, no letters, no numbers, no labels, no grid lines, no frame.

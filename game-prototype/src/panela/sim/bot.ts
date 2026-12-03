@@ -85,7 +85,7 @@ export function staticBest(p: Pot): number {
   for (let x = p.box.x0 + r + 2; x <= p.box.x1 - r - 2; x += 8) {
     const { y, hit } = landing(p, x, r);
     let v = y * 0.12;
-    if (y - r < p.box.danger + 40) v -= 300;
+    if (y - r < p.line + 40) v -= 300;
     if (it.tier < 0) {
       v += Math.abs(x - mid) * 0.25;   // Maxixe: out of the way, by a wall
     } else {
@@ -138,7 +138,7 @@ function evaluate(c: Pot, score0: number, top0: number): number {
   const top = c.pileTop();
   let v = (c.score - score0) * 6;
   v -= c.danger * 600;
-  v -= Math.max(0, b.danger + 150 - top) * 4;   // close to the line
+  v -= Math.max(0, c.line + 150 - top) * 4;   // close to the line (the lid, in the solo modes)
   v -= (b.bottom - top) * 0.25;                  // tall pile
   v += (top - top0) * 0.2;                       // the pile went down
   // equal pieces close together are fusions waiting to happen

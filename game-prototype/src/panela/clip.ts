@@ -1,8 +1,8 @@
 import { Application, BitmapText, Container, Graphics, Sprite } from 'pixi.js';
 import type { Audio } from './audio.ts';
 import { FONT } from '../game/view/fx.ts';
-import { Pot, type Moment, type PotEvent } from './sim/pot.ts';
-import { H, NAMES, MODES, W, type ModeId } from './sim/rules.ts';
+import { Pot, type Drop, type Moment, type PotEvent } from './sim/pot.ts';
+import { H, NAMES, MODES, W, type LidRules, type ModeId } from './sim/rules.ts';
 import { Seq } from './sim/seq.ts';
 import { ART } from './view/assets.ts';
 import { PotView, type HudInfo } from './view/potView.ts';
@@ -18,10 +18,16 @@ export interface Recording {
   seed: number;
   mode: ModeId;
   duo: boolean;
-  log: { k: number; x: number }[];
+  log: Drop[];
   /** last step of the game */
   end: number;
   moments: Moment[];
+  /** the hourglass that was on (CLOCK seconds, from which piece); missing: none (older recordings) */
+  clock?: { secs: number[]; from: number } | null;
+  /** the pressure lid it had (the kid mode's is gentler); missing: none (recordings before the lid) */
+  lid?: LidRules | null;
+  /** the baba do quiabo experiment was on */
+  baba?: boolean;
 }
 
 export interface Outro {
@@ -113,12 +119,17 @@ export class ClipMaker {
     const view = new PotView(app.renderer, info);
     app.stage.addChild(view.root);
     const pot = new Pot(new Seq(rec.seed, MODES[rec.mode]), rec.duo);
+    // the same rules as the game: the baba, the lid it had (none in recordings made before the lid)
+    if (rec.baba) pot.setBaba(true);
+    pot.setLid(rec.lid ?? null);
+    // the hourglass shows as it did, but only the log drops pieces (its timeouts are in the log)
+    if (rec.clock) { pot.setClock(rec.clock.secs, rec.clock.from); pot.clockDrops = false; }
     const win = bestWindow(rec);
     let di = 0;
     const stepOnce = () => {
       while (di < rec.log.length && rec.log[di].k === pot.steps) {
         pot.aim(rec.log[di].x);
-        pot.drop();
+        pot.drop(rec.log[di].a === 1);
         di++;
       }
       pot.step(DT);

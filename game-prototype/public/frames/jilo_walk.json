@@ -1,0 +1,11 @@
+{
+ "img": "jilo_walk.png",
+ "frames": 4,
+ "w": 236,
+ "h": 320,
+ "ax": 0.6240725993069032,
+ "ay": 0.9848101265822785,
+ "source": "jilo_walk_roar.png",
+ "groundPerFrame": 6.6,
+ "stand": 309.1
+}

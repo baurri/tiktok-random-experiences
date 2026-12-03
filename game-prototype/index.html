@@ -11,12 +11,20 @@
 <body>
   <div id="stage"></div>
   <div id="ui">
+    <!-- Panela da Galera: whose turn, burns and cards over the pot; the Maxixes owed; the card tray -->
+    <div class="party hidden" id="party">
+      <div class="p-top" id="pTop"></div>
+      <div class="p-pend hidden" id="pPend"></div>
+      <div class="p-tray hidden" id="pTray"></div>
+    </div>
     <div class="hud-top hidden" id="hudTop">
       <button class="round pause" id="pauseBtn" aria-label="Pausar">II</button>
     </div>
     <div class="hint hidden" id="hint"></div>
-    <div class="hand hidden" id="hand">☝</div>
+    <button class="skip hidden" id="skipBtn">Pular</button>
     <div class="screen" id="screen"><div class="card loading"><b>Carregando…</b><div class="bar"><i id="loadBar"></i></div></div></div>
+    <!-- Panela da Galera: the big effect of a card, a burn (over the hand-off card too) -->
+    <div class="party-fx" id="partyFx"></div>
     <div class="modal hidden" id="modal"></div>
   </div>
   <script>

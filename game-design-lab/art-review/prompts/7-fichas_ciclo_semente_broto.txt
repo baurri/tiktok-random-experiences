@@ -1,0 +1,9 @@
+Edit reference image 1: a sheet of 6 round game pieces for a mobile merge game, the life cycle of an okra plant on glossy colored tokens. Keep the sheet exactly the same (same 3 x 2 layout, same token size, same token colors, same outlines and highlights) and keep tokens 3, 4, 5 and 6 (the seedling, the flower, the baby pod and the pod) EXACTLY as they are.
+
+REDRAW ONLY THE FIRST TWO TOKENS (top left and top middle), because at small size (44 px) they look the same (two dark round blobs). Each must have its own clear silhouette:
+1. top left, deep forest green token, the SEED: one big plump round okra seed in a light CREAM / ivory color (much lighter than the token), filling about 70% of the token, glossy, with a cute sleeping face (closed curved eyes, tiny smile) and a small pale tan "eye" mark (the hilum) on its side. Nothing grows out of it: just a big light round seed.
+2. top middle, sunny yellow token, the SPROUT: a tall bright green shoot that rises from the bottom of the token to near the top, ending in two BIG rounded bright green seed leaves spread like a "V" (they fill the upper half of the token), with a happy face with closed smiling eyes on the shoot just under the leaves; at the bottom only a SMALL cracked cream seed coat (about a quarter of the token) with a little white root. The green plant shape is what you see first, not the seed.
+
+STYLE: exactly like reference image 1: 90s retro cartoon, thick uniform black outline, flat colors with one cel-shading shadow, one simple glossy white highlight on each token. No gradients, no texture, no glow, no drop shadow.
+
+LAYOUT: plain flat WHITE background, invisible grid of 3 columns x 2 rows, one token per cell, all six tokens exactly the same size and in the same places as in reference image 1. No text, no letters, no numbers, no labels, no grid lines, no frame.

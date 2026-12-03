@@ -1,0 +1,11 @@
+{
+ "img": "maxixe2_walk_side.png",
+ "frames": 8,
+ "w": 218,
+ "h": 320,
+ "ax": 0.5503405622900789,
+ "ay": 0.9807692307692307,
+ "source": "maxixe2_walk_side.png",
+ "groundPerFrame": 4.5,
+ "stand": 308.3
+}

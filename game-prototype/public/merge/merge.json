@@ -2,27 +2,27 @@
  "pieces": [
   {
    "img": "piece_00.png",
-   "name": "Quiabinho Verde"
+   "name": "Semente"
   },
   {
    "img": "piece_01.png",
-   "name": "Quiabinho Amarelo"
+   "name": "Broto"
   },
   {
    "img": "piece_02.png",
-   "name": "Quiabinho Laranja"
+   "name": "Muda"
   },
   {
    "img": "piece_03.png",
-   "name": "Quiabinho Rosa"
+   "name": "Flor do Quiabo"
   },
   {
    "img": "piece_04.png",
-   "name": "Quiabinho Roxo"
+   "name": "Quiabinho"
   },
   {
    "img": "piece_05.png",
-   "name": "Quiabinho Turquesa"
+   "name": "Vagem"
   },
   {
    "img": "piece_06.png",

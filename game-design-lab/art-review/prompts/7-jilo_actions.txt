@@ -1,0 +1,20 @@
+Redraw reference image 1, an animation sheet of a cartoon villain king for a mobile game, keeping EVERYTHING about the sheet exactly the same: the same 8 poses in the same cells of the same invisible 4 x 2 grid, the same pose in each cell, the same size of the character in every cell, the same position of the feet on the same ground line in each row, the same facial expressions, the same arms, legs, red cape with gold buttons and the same black curly mustache and heavy eyebrows.
+
+ONLY THE BODY AND THE CROWN CHANGE: the king is redesigned exactly like reference image 2, "Rei Jilo", a JILO (small bitter Brazilian eggplant):
+- body: an egg-shaped fruit, SMOOTH and very GLOSSY, light green with a few faint lighter lengthwise streaks and a big white shine; absolutely NO dark stripes (the old body looked like a watermelon, that is what we are fixing);
+- arms, hands, legs and feet in the same light green as the body;
+- the CROWN IS HIS CALYX: on top of the head, a star of five green pointed sepals stands UP around a short green stem like the points of a crown, each sepal tipped with a small gold ball, with a thin gold band around the base, exactly like reference image 2. No separate golden crown with purple gems.
+
+The 8 cells, in reading order (left to right, top row then bottom row), are the same as reference image 1:
+1. crouching, getting ready for a heavy jump, body squashed, angry;
+2. in the air, legs tucked, angry, gritting teeth;
+3. landing hard: body very squashed and wide, arms and legs spread on the ground, eyes squeezed shut;
+4. back to normal, standing, bored half-closed eyes, small open mouth (smug idle pose);
+5. shaking his body to the left of the image, arms flailing up, eyes squeezed, teeth gritted;
+6. the same shaking to the right of the image;
+7. hurt and shocked: eyes wide open, mouth open, the thin gold band with its gold balls pops off his calyx and flies up above his head, the green sepals droop;
+8. dizzy: purple spiral eyes, tongue out, staggering, the green sepals drooping, no gold band.
+
+STYLE: exactly like the references: 90s retro cartoon, thick uniform black outline, flat colors with one cel-shading shadow, simple glossy highlight, light from the top left. No glow, no texture.
+
+FORMAT: plain flat WHITE background (#FFFFFF), no ground, no shadow, no motion lines, no text, no numbers, no grid lines, no frame. Each pose centered in its cell, not touching the neighbors or the edges.

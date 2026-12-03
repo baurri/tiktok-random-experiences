@@ -22,7 +22,8 @@ const FIXED_SEED = Q.get('seed') ? Number(Q.get('seed')) : null;
 const JUMP_FASE = Number(Q.get('fase')) || 1;
 const JUMP_MINIS = Number(Q.get('minis')) || 0;
 const DT = 1 / 60;
-const PIECE_NAMES = ['Fatia Verde', 'Fatia Amarela', 'Fatia Laranja', 'Fatia Rosa', 'Fatia Roxa', 'Fatia Turquesa', 'Mini Quiabo', 'Quiabo Mocassim', 'Quiabo Lendário'];
+// same art as the Panela (public/merge): the okra life cycle, then the specials
+const PIECE_NAMES = ['Semente', 'Broto', 'Muda', 'Flor do Quiabo', 'Quiabinho', 'Vagem', 'Mini Quiabo', 'Quiabo Mocassim', 'Quiabo Lendário'];
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 

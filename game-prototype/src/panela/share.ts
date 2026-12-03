@@ -6,31 +6,29 @@ import { THEME, pieceSrc } from './themes.ts';
 import { fmt, pts } from './ui.ts';
 
 /**
- * Sharing without a server: a spoiler-free text (like Wordle's squares), a card image, and the
- * "Bate a minha?" link that carries everything needed to replay the same panela (the day or the
- * seed) plus the score to beat.
+ * Sharing without a server: a short spoiler-free text (like Wordle's squares: the title, the row of
+ * the panela, the best piece and the score, the link), a card image, and the "Bate a minha?" link
+ * that carries everything needed to replay the same panela (the day or the seed) plus the score to
+ * beat. Solo play carries no names.
  */
 
 const EMOJI = ['🟢', '🟡', '🟠', '🔴', '🟣', '🔵', '😎', '👞', '👑'];
 
 export interface ShareCtx {
-  robot?: { score: number } | null;
-  target?: { name: string; score: number } | null;
-  /** the player's nickname (never in kid mode) */
-  name?: string;
+  /** a challenge: the score that was to beat */
+  target?: { score: number } | null;
 }
 
 export function baseUrl(): string {
   return location.origin + location.pathname.replace(/index\.html$/, '');
 }
 
-export function challengeUrl(r: Result, name?: string): string {
+export function challengeUrl(r: Result): string {
   const q = new URLSearchParams();
   if (r.day !== null) q.set('d', String(r.day));
   else q.set('s', String(r.seed));
   q.set('p', String(r.score));
   q.set('t', String(Math.max(0, r.tier)));
-  if (name) q.set('n', name.slice(0, 16));
   return `${baseUrl()}?${q}`;
 }
 
@@ -60,25 +58,22 @@ export function title(r: Result): string {
   return `Panela do Quiabo · livre${tag} 🍲`;
 }
 
-export function statusLine(r: Result): string {
-  if (r.abandoned) return `Parou na peça ${r.at}`;
-  if (r.complete) return 'Panela completa!';
-  if (r.length !== null) return `Transbordou na peça ${r.at} de ${r.length}`;
-  return `Transbordou na peça ${r.at}`;
+/** where the Panela do Dia stopped, as numbers ("34/80"); the free panela has no end to count to */
+export function stopAt(r: Result): string {
+  return r.length !== null ? `${r.at}/${r.length}` : '';
 }
 
 export function shareText(r: Result, ctx: ShareCtx, link: string | null): string {
   const lines = [title(r)];
   if (r.kind === 'duo' && r.names && r.scores) {
     lines.push(`${r.names[0]} ${fmt(r.scores[0])} × ${fmt(r.scores[1])} ${r.names[1]}`);
-    if (r.loser !== undefined && r.loser >= 0) lines.push(`💥 ${r.names[r.loser]} transbordou a panela!`);
+    if (r.loser !== undefined && r.loser >= 0) lines.push(`💥 ${r.names[r.loser]}`);
   } else {
+    // the row already shows where it whistled (💥) or that it was completed
     lines.push(row(r));
     const t = Math.max(0, r.tier);
-    lines.push(`${EMOJI[t]} ${NAMES[t]} · ${pts(r.score)}`);
-    lines.push(`${r.complete ? '✅' : '💥'} ${statusLine(r)}`);
-    if (ctx.robot) lines.push(`🤖 Robô: ${fmt(ctx.robot.score)}${r.score > ctx.robot.score ? ' · ganhei!' : ''}`);
-    if (ctx.target) lines.push(r.score > ctx.target.score ? `🏆 Bati ${ctx.target.name} (${fmt(ctx.target.score)})` : `Faltou pouco para ${ctx.target.name} (${fmt(ctx.target.score)})`);
+    lines.push(`${EMOJI[t]} ${pts(r.score)}`);
+    if (ctx.target && r.score > ctx.target.score) lines.push(`🎯 Bati ${fmt(ctx.target.score)}!`);
   }
   if (link) lines.push(`Bate a minha? ${link}`);
   return lines.join('\n');
@@ -172,13 +167,97 @@ export async function cardImage(r: Result, ctx: ShareCtx, linkText: string): Pro
       if (im) g.drawImage(im, x - size / 2 + 4, y - size / 2 + 4, size - 8, size - 8);
       else if (tier === -3) outlined(g, '!', x, y + 2, 56, '#ffffff', 8);
     }
-    outlined(g, statusLine(r), 540, 1068, 48, r.complete ? '#7dff9a' : '#ffb3b3', 12);
-    const extra = ctx.target ? (r.score > ctx.target.score ? `Bati ${ctx.target.name}!` : `Meta de ${ctx.target.name}: ${fmt(ctx.target.score)}`)
-      : ctx.robot ? `Robô: ${fmt(ctx.robot.score)}${r.score > ctx.robot.score ? ' · ganhei!' : ''}` : '';
-    if (extra) outlined(g, extra, 540, 1138, 44, '#ffffff', 10);
+    // one short line under the row: completed, where it stopped (numbers), a challenge beaten
+    const end = r.complete ? 'Completa!' : stopAt(r);
+    if (end) outlined(g, end, 540, 1068, 48, r.complete ? '#7dff9a' : '#ffb3b3', 12);
+    if (ctx.target && r.score > ctx.target.score) outlined(g, 'Meta batida!', 540, 1138, 44, '#7dff9a', 10);
   }
   outlined(g, 'Bate a minha?', 540, 1236, 62, '#ffd23f', 14);
   outlined(g, linkText, 540, 1302, 36, '#ffffff', 9);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('toBlob'))), 'image/png'));
+}
+
+// ------------------------------------------------------------------ Panela da Galera
+
+/** one finished Galera match, as the end screen and the share card need it (players in ranking order) */
+export interface GaleraSummary {
+  players: { name: string; color: number; burns: number; points: number }[];
+  /** the biggest fusion: its tier and who made it */
+  best: { tier: number; name: string } | null;
+  /** who sent the most Maxixes */
+  sent: { n: number; name: string } | null;
+  /** the biggest +2 pile passed on */
+  stack: { n: number; name: string } | null;
+  minutes: number;
+}
+
+const PLACE = ['🥇', '🥈', '🥉'];
+
+/** WhatsApp-friendly text: the ranking with each player's color (the piece emojis) and burns, the time, the link */
+export function galeraText(s: GaleraSummary, link: string): string {
+  const lines = ['Panela da Galera 🍲🔥'];
+  s.players.forEach((p, i) => {
+    lines.push(`${PLACE[i] ?? `${i + 1}º`} ${EMOJI[p.color] ?? '⚪'} ${p.name} ${p.burns ? '🔥'.repeat(p.burns) : '✨'}`);
+  });
+  lines.push(`⏱️ ${Math.max(1, Math.round(s.minutes))} min`);
+  lines.push(link);
+  return lines.join('\n');
+}
+
+/** the Galera's card, 1080x1350 PNG: the winner, the ranking in player colors, the stats */
+export async function galeraCardImage(s: GaleraSummary, colors: string[], linkText: string): Promise<Blob> {
+  const c = document.createElement('canvas');
+  c.width = 1080;
+  c.height = 1350;
+  const g = c.getContext('2d')!;
+  const bg = g.createLinearGradient(0, 0, 0, 1350);
+  bg.addColorStop(0, '#3a1d58');
+  bg.addColorStop(1, '#140a1e');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 1080, 1350);
+  outlined(g, 'PANELA DA GALERA', 540, 100, 92, '#ffd23f', 18);
+  const win = s.players[0];
+  const pieces = await Promise.all(Array.from({ length: TOP + 1 }, (_, i) => loadImg(pieceSrc(i)).catch(() => null)));
+  // the winner, big, with a glow in their color
+  const glow = g.createRadialGradient(540, 330, 30, 540, 330, 230);
+  glow.addColorStop(0, `${colors[win.color]}aa`);
+  glow.addColorStop(1, `${colors[win.color]}00`);
+  g.fillStyle = glow;
+  g.fillRect(260, 100, 560, 460);
+  const avatar = pieces[win.color];
+  if (avatar) g.drawImage(avatar, 540 - 120, 330 - 120, 240, 240);
+  outlined(g, `${win.name} venceu!`, 540, 520, 84, colors[win.color], 16);
+  // the ranking
+  const n = s.players.length;
+  const rowH = n > 4 ? 78 : 92;
+  let y = 610;
+  s.players.forEach((p, i) => {
+    g.fillStyle = 'rgba(27,13,38,0.82)';
+    g.beginPath();
+    if (typeof g.roundRect === 'function') g.roundRect(150, y, 780, rowH - 14, 28); else g.rect(150, y, 780, rowH - 14);
+    g.fill();
+    g.lineWidth = 6;
+    g.strokeStyle = colors[p.color];
+    g.stroke();
+    const cy = y + (rowH - 14) / 2;
+    outlined(g, `${i + 1}º`, 215, cy + 2, 46, '#ffffff', 10);
+    const im = pieces[p.color];
+    if (im) g.drawImage(im, 262, cy - 30, 60, 60);
+    g.textAlign = 'left';
+    g.font = '48px "Lilita One", system-ui, sans-serif';
+    g.lineWidth = 10;
+    g.strokeStyle = '#1b0d26';
+    g.strokeText(p.name, 340, cy + 2);
+    g.fillStyle = colors[p.color];
+    g.fillText(p.name, 340, cy + 2);
+    g.textAlign = 'right';
+    g.font = '42px system-ui, sans-serif';
+    g.fillStyle = '#ffffff';
+    g.fillText(p.burns ? '🔥'.repeat(p.burns) : '✨', 900, cy + 2);
+    y += rowH;
+  });
+  outlined(g, 'Bora jogar?', 540, 1250, 58, '#ffd23f', 14);
+  outlined(g, linkText, 540, 1312, 34, '#ffffff', 9);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('toBlob'))), 'image/png'));
 }
 

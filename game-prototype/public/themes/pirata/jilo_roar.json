@@ -1,0 +1,20 @@
+{
+ "img": "jilo_roar.png",
+ "frames": 4,
+ "w": 304,
+ "h": 324,
+ "ax": 0.40614273455377575,
+ "ay": 0.9787100025195264,
+ "source": "pirata_jilo_walk_roar.png",
+ "groundPerFrame": 25.1,
+ "stand": 294.9,
+ "fit": {
+  "scale": 0.813,
+  "iou": [
+   0.95,
+   0.98,
+   0.98,
+   0.97
+  ]
+ }
+}

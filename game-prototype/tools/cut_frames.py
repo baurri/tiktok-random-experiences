@@ -126,7 +126,9 @@ def main():
     ap.add_argument("--frames", default="", help="keep only these 1-based frames, e.g. 1-4 or 5,6,7,8")
     ap.add_argument("--align", choices=["head", "cell"], default="head",
                     help="head: lock the head in place (cycles); cell: keep the drawing where it is in its cell (one-off poses)")
+    ap.add_argument("--out", default="", help="output folder (default public/frames), e.g. public/themes/natal")
     a = ap.parse_args()
+    out_dir = Path(a.out) if a.out else OUT
     lo, hi = map(int, a.alpha.split(","))
     img = cv2.imread(a.sheet, cv2.IMREAD_UNCHANGED)
     if a.white or img.ndim == 2 or img.shape[2] == 3:
@@ -175,15 +177,15 @@ def main():
     steps = [foot[i] - foot[i + 1] for i in range(len(fr) - 1)
              if i not in air and i + 1 not in air and fr[i]["r"] == fr[i + 1]["r"]]
     steps = [d for d in steps if d > 0]
-    OUT.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(OUT / f"{a.name}.png"), strip)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(out_dir / f"{a.name}.png"), strip)
     meta = {"img": f"{a.name}.png", "frames": len(fr), "w": ow, "h": oh,
             "ax": (left + pad) / cw, "ay": (up + pad) / ch, "source": Path(a.sheet).name,
             "groundPerFrame": round(float(np.median(steps)), 1) if steps else 0.0,
             # standing height of the character in output px: lets the game give every strip the
             # same on-screen size even when the sheets were drawn at different scales
             "stand": round(float(np.percentile([f["y1"] - f["y0"] for i, f in enumerate(fr) if i not in air], 75)) * k, 1)}
-    (OUT / f"{a.name}.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    (out_dir / f"{a.name}.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     sizes = [(f["x1"] - f["x0"], f["y1"] - f["y0"]) for f in fr]
     print(json.dumps(meta))
     print("frame sizes (w,h):", sizes)

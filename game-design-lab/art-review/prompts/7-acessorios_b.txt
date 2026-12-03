@@ -1,0 +1,12 @@
+Create a sheet of 10 separate cartoon ACCESSORIES (game items, no characters) on a plain WHITE background, in an invisible grid of 5 columns x 2 rows. Top row: 5 HATS / headwear, each seen from the front, as it would sit on the head of a cartoon character. Bottom row: 5 NECK pieces, each seen from the front, as it would be worn around the neck of a round cartoon character (wide and short: a horizontal band, bow or knot, about as wide as the hat above it). Each column is one theme:
+1. column 1 (roca): top row: a brown worn STRAW HAT; bottom row: a red-and-white checkered BANDANA tied at the neck, the knot in front.
+2. column 2 (espaco): top row: a round clear glass ASTRONAUT HELMET with a white rim at the bottom (it is worn over the head, so it is a bubble open at the bottom); bottom row: a white-and-orange space suit COLLAR ring with a small control panel, seen from the front as a wide curved band.
+3. column 3 (pirata): top row: a black pirate TRICORN HAT with gold trim and a small white skull; bottom row: a red pirate SASH scarf tied at the neck, the knot in front, with a gold coin hanging from it.
+4. column 4 (fliperama): top row: big hot-pink HEADPHONES (a headband with two big round ear cups), seen from the front; bottom row: a chunky gold CHAIN necklace with a neon pink star pendant, seen from the front as a curved band.
+5. column 5 (natal): top row: a red SANTA HAT with white fur trim and a pompom, the tip flopping to the side; bottom row: a red-and-white striped knitted SCARF wrapped around the neck, the ends hanging in front.
+
+Nothing else: no heads, no bodies, no faces, no mannequins, no hands, nothing inside the hats. Every item complete and whole, centered in its cell, not touching the neighbors or the edges, all the hats about the same size, all the neck pieces about the same size.
+
+STYLE: exactly like the reference images (characters of the same game): 90s retro cartoon, thick uniform black outline, flat colors with one cel-shading shadow, simple glossy highlight, light from the top left. No gradients, no texture, no glow, no drop shadow.
+
+FORMAT: plain flat WHITE background (#FFFFFF). No text, no letters, no numbers, no labels, no grid lines, no frame.

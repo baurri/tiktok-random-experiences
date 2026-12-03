@@ -1,0 +1,11 @@
+{
+ "img": "jilo_actions.png",
+ "frames": 8,
+ "w": 302,
+ "h": 320,
+ "ax": 0.39487179487179486,
+ "ay": 0.9830508474576272,
+ "source": "jilo_actions.png",
+ "groundPerFrame": 19.5,
+ "stand": 272.7
+}

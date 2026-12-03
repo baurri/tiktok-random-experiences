@@ -1,0 +1,20 @@
+{
+ "img": "jilo_walk.png",
+ "frames": 4,
+ "w": 240,
+ "h": 324,
+ "ax": 0.6220047226517881,
+ "ay": 0.9788248163775591,
+ "source": "natal_jilo_walk_roar.png",
+ "groundPerFrame": 6.6,
+ "stand": 309.1,
+ "fit": {
+  "scale": 0.807,
+  "iou": [
+   0.95,
+   0.95,
+   0.96,
+   0.94
+  ]
+ }
+}

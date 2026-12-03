@@ -1,0 +1,11 @@
+Game art: the LID of the cooking pot in reference image 1, drawn as a separate object on a plain flat WHITE background. It must look like it belongs to exactly this pot: the same brushed grey steel material with the same subtle scratches and grunge, the same thick black outline weight, the same cel shading and the same hand-drawn cartoon rendering.
+
+WHAT IT IS: the lid of a classic Brazilian PRESSURE COOKER with internal closing ("fechamento interno"): it sits INSIDE the pot's opening, so it is exactly as wide as the pot's inner opening. Seen from the same camera as the pot in reference image 1 (three-quarter view from above): the lid is a wide flat ELLIPSE, about 4 times wider than it is tall, with the same vertical squash as the pot's round opening.
+- a thick rim edge all around, showing its depth (a band of steel around the lower edge, darker underneath);
+- a gently DOMED steel top with one soft white shine on the upper left;
+- a sturdy BLACK handle running straight across the top from left to right, like the pot's black side handles in reference image 1 (same black, same rivets), raised a little on two short posts, staying inside the lid's outline (it does not stick out past the lid's edges);
+- in the very CENTER of the dome, a small round steel base ring where the valve sits, but NO valve on it.
+
+Below the lid, separately, well apart from it, draw the pressure WEIGHT VALVE alone ("pino" of the pressure cooker): a small dark steel weight shaped like a little top hat / bell with a short stem underneath, standing upright, seen from the same three-quarter view, same outline and shading, about one tenth of the lid's width.
+
+Neutral grey steel only (no color tint, no blue, no gold). No pot, no steam, no flames, no shadow on the ground, no text, no letters, no numbers, no frame. Plain flat WHITE background (#FFFFFF), the two objects centered, not touching the edges.

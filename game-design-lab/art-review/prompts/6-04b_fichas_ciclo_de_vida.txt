@@ -1,0 +1,15 @@
+Create a sheet of 6 round game pieces for a mobile merge game (like Suika: pieces fall into a cooking pot and roll over each other, so every piece must be a perfect CIRCLE). The 6 pieces tell the LIFE CYCLE of an okra plant (Brazilian "quiabo"), from seed to pod: each merge makes the plant grow.
+
+Each piece is a glossy ROUND colored token exactly like the tokens in reference image 1 (candy-like disc, thick black outline, slightly lighter inner ring, one glossy white highlight at the top left). Only the content changes. The content is BIG (it fills most of the token) and has a cute cartoon face, so it reads even when the piece is small. Simple bold shapes, no small details.
+
+CONTENT, TOKEN COLOR AND FACE, in reading order (left to right, top row first, then bottom row). The colors are only descriptions, never write them:
+1. an okra SEED: a round plump dark olive-green seed like a big pea, with a sweet sleepy baby face; token deep forest green, so the seed must be much darker or much lighter than it (use a dark olive seed with a bright highlight on a forest green token).
+2. a SPROUT: the same seed cracked open, a little white root below and one curved pale green shoot with two tiny round seed leaves on top; happy face with closed smiling eyes on the seed; token sunny yellow.
+3. a SEEDLING: a small green stem with two big heart-shaped leaves, growing from a little brown soil mound; confident smirk on the stem; token tangerine orange.
+4. the okra FLOWER: a big pale lemon-yellow five-petal flower like a hibiscus, with a deep maroon-red center; laughing face with the mouth wide open in the center; token bubblegum pink.
+5. a BABY POD: a tiny green okra pod with a little cream stem, still wearing the faded yellow flower like a hat on its tip; cool half-closed eyes and a sly grin; token grape purple.
+6. a young OKRA POD exactly like the okra pod in reference image 1: lime green with ridges, pale cream cut stem with a small green collar, pointed tip; super excited face with sparkling eyes and a big open grin; token bright turquoise.
+
+STYLE: exactly like reference image 1 (round pieces of this same game): 90s retro cartoon, thick uniform black outline, flat colors with one cel-shading shadow, one simple glossy white highlight. No gradients, no texture, no glow, no drop shadow, no ground.
+
+LAYOUT: plain flat WHITE background. Invisible grid of 3 columns x 2 rows, one piece per cell, centered, all six pieces exactly the SAME size, well separated, not touching each other or the edges. No text, no letters, no numbers, no labels, no grid lines, no frame.

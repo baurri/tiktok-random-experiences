@@ -1,12 +1,14 @@
 import { BitmapText, Container, Graphics, Sprite, type Renderer } from 'pixi.js';
 import { FONT, Fx } from '../../game/view/fx.ts';
 import { Pot, type PotEvent } from '../sim/pot.ts';
-import { BOX, H, MAXIXE_ART, NAMES, POT, R, TOP, W } from '../sim/rules.ts';
+import { BOX, H, MAXIXE_ART, POT, R, TOP, W } from '../sim/rules.ts';
 import { THEME, hexColor } from '../themes.ts';
 import { ART } from './assets.ts';
 import { Cast } from './cast.ts';
-import { Goo, MAXIXE_SLIME, OKRA_SLIME, lessMotion, type Fusion } from './goo.ts';
+import { Goo, MAXIXE_SLIME, OKRA_SLIME, SLIME, lessMotion, type Fusion } from './goo.ts';
 import { BURNER_AREA, Heat, heatMarks, heatStage, mix } from './heat.ts';
+import { Hourglass, sandColor } from './hourglass.ts';
+import { LidView } from './lid.ts';
 
 /**
  * Draws a Pot: the day's scene (the kitchen by default, see themes.ts), pot on the stove with live
@@ -16,6 +18,9 @@ import { BURNER_AREA, Heat, heatMarks, heatStage, mix } from './heat.ts';
  * do Dia, a countdown of the last pieces. The live game and the 15 s clip use this same view, so the
  * clip looks exactly like the game. Nothing here changes the Pot (replays stay identical): fusions
  * happen at once in the Pot, and the slime that replays them (goo.ts) only changes how the pieces look.
+ * The held piece has an hourglass beside it (hourglass.ts) when the Pot's per-piece timer is on.
+ * In the solo modes the danger line is the pressure-cooker lid (lid.ts), drawn where the Pot has it;
+ * with the baba do quiabo experiment, slime strands tie the equal pieces (goo.ts draws them).
  */
 
 export const PLAYER_COLORS = [0xffd23f, 0xff6fb5];
@@ -27,8 +32,9 @@ const BANNER_Y = 192;
 /** bubbles per second inside the pot at each heat stage */
 const BUBBLES = [0.5, 2, 4.5, 7.5];
 
-/** what the view asks the game to play: the heat stage (music), Jiló's roar, a countdown tick */
-export type ViewCue = { t: 'stage'; stage: number } | { t: 'roar' } | { t: 'tick'; left: number };
+/** what the view asks the game to play: the heat stage (music), Jiló's roar, a countdown tick, the
+ *  hourglass's soft tick in the final stretch (n: 0, 1, 2 at 1.5, 1 and 0.5 s left) */
+export type ViewCue = { t: 'stage'; stage: number } | { t: 'roar' } | { t: 'tick'; left: number } | { t: 'clock'; n: number };
 
 export interface HudInfo {
   /** "PANELA DO DIA #1", "PANELA LIVRE"... */
@@ -36,7 +42,7 @@ export interface HudInfo {
   /** two-player names */
   names?: [string, string];
   /** challenge: the score to beat */
-  target?: { name: string; score: number } | null;
+  target?: { score: number } | null;
   /** clip: the brand and the link at the bottom */
   brand?: { link: string };
   /** the robot playing behind the menu: low flame, no banners, no reactions, no cues */
@@ -49,8 +55,25 @@ export interface HudInfo {
   secret?: (tier: number) => boolean;
 }
 
+let warmed = false;
+/**
+ * The shared font atlas gets its space first, before any other text. Pixi 8.6's dynamic bitmap font
+ * forgets the row height between calls: a new space that wraps to the next row at the start of a call
+ * stays on the same row, and the next glyphs are painted over older ones (the HUD then read "Tpçoxiл"
+ * for "TREINO" after the one-word tutorial captions). With the space added once, at the top left of
+ * the first page, no later call ever brings a new space.
+ */
+function warmFont(): void {
+  if (warmed) return;
+  warmed = true;
+  const t = new BitmapText({ text: ' ', style: { fontFamily: FONT, fontSize: 64, fill: '#ffffff', stroke: { color: '#1b0d26', width: 10, join: 'round' } } });
+  void t.width;   // measuring adds its characters to the atlas
+  t.destroy();
+}
+
 function txt(size: number, color = 0xffffff): BitmapText {
   // same style as the effects text, so every label shares one font atlas; size and color by scale/tint
+  warmFont();
   const t = new BitmapText({ text: '', style: { fontFamily: FONT, fontSize: 64, fill: '#ffffff', stroke: { color: '#1b0d26', width: 10, join: 'round' } } });
   t.scale.set(size / 64);
   t.tint = color;
@@ -87,6 +110,12 @@ export class PotView {
   private lines = new Graphics();
   private holder = new Sprite();
   private holderGlow = new Sprite();
+  /** the held piece's timer */
+  readonly hourglass = new Hourglass();
+  /** the pressure lid (solo modes) */
+  readonly lid = new LidView();
+  /** the tutorial's ghost drop hides the held piece for a moment (0..1) */
+  holdAlpha = 1;
   private hud = new Container();
   private panels = new Graphics();
   private label = txt(24);
@@ -176,8 +205,8 @@ export class PotView {
     this.banner.visible = false;
     this.count.position.set(W / 2, 336);
     this.count.visible = false;
-    this.root.addChild(this.back, ...(this.scene ? [this.scene] : []), this.pot, ...(this.burner ? [this.burner] : []), this.heat.under,
-      this.glowLayer, this.pieceLayer, this.goo.layer, this.lines, this.heat.steam, this.holderGlow, this.holder, this.cast.layer, this.hud, this.banner,
+    this.root.addChild(this.back, ...(this.scene ? [this.scene] : []), this.pot, ...(this.burner ? [this.burner] : []), this.heat.under, this.lid.layer,
+      this.glowLayer, this.pieceLayer, this.goo.layer, this.lid.shadow, this.lines, this.heat.steam, this.lid.steam, this.holderGlow, this.holder, this.hourglass.layer, this.cast.layer, this.hud, this.banner,
       this.count, this.fx.layer, this.fx.textLayer, ...this.brand);
     this.setSize(H);
   }
@@ -206,6 +235,8 @@ export class PotView {
     this.lastLeft = null;
     this.bannerT = -1;
     this.countT = -1;
+    this.hourglass.reset();
+    this.lid.reset();
   }
 
   /** the robot playing behind the menu has no score, ladder or next piece */
@@ -225,26 +256,28 @@ export class PotView {
 
   /** a fusion (or a feast) seen in this frame's events: the two old sprites burst as slime and the
    *  piece born from it forms as a slime bubble (goo.ts). Only the drawing changes. */
-  private fuse(x: number, y: number, from: number, to: number, gold: boolean, p: Pot, alive: Set<number>): void {
-    // the two pieces that fused: the Pot already removed them, their sprites are still here
+  private fuse(x: number, y: number, from: number, to: number, gold: boolean, p: Pot, alive: Set<number>, n = 2): void {
+    // the pieces that fused (two; a baba group: n): the Pot already removed them, their sprites are still here
     const r0 = Pot.radius(from);
-    let a: PieceSprite | null = null;
-    let b: PieceSprite | null = null;
-    let da = Infinity;
-    let db = Infinity;
+    const near: { s: PieceSprite; d: number }[] = [];
+    const reach = n > 2 ? r0 * (1.4 + n * 0.9) + 40 : r0 * 2.6 + 24;
     for (const [id, s] of this.sprites) {
       if (s.tier !== from || s.gone || alive.has(id)) continue;
       const d = Math.hypot(s.sp.x - x, s.sp.y - y);
-      if (d > r0 * 2.6 + 24) continue;
-      if (d < da) { b = a; db = da; a = s; da = d; } else if (d < db) { b = s; db = d; }
+      if (d <= reach) near.push({ s, d });
     }
-    for (const s of [a, b]) {
-      if (!s) continue;
+    near.sort((u, v) => u.d - v.d);
+    const olds = near.slice(0, n).map((o) => o.s);
+    const a = olds[0] ?? null;
+    const b = olds[1] ?? null;
+    for (const s of olds) {
       s.gone = true;
       s.sp.visible = false;
       if (s.glow) s.glow.visible = false;
       if (s.form) { if (s.form.serial === s.formN) this.goo.end(s.form); s.form = null; }
     }
+    // a baba group: the others burst as slime where they were, toward the new piece
+    for (const s of olds.slice(2)) this.goo.groupBurst(s.sp.x, s.sp.y, r0, from, s.gold, x, y);
     const f = this.goo.fusion({
       ax: a ? a.sp.x : x - r0 * 0.9, ay: a ? a.sp.y : y, ra: a ? a.sp.rotation : 0, goldA: a ? a.gold : gold,
       bx: b ? b.sp.x : x + r0 * 0.9, by: b ? b.sp.y : y, rb: b ? b.sp.rotation : 0, goldB: b ? b.gold : false,
@@ -271,24 +304,33 @@ export class PotView {
     const calm = lessMotion();
     const shake = calm ? 0.3 : 1;
     let alive: Set<number> | null = null;
+    // the big words sit in the pot's opening; with the lid high they move up over it, clear of the held
+    // piece hanging under it
+    const up = p.lid ? Math.max(0, BOX.top + 178 - (p.lidY - 30)) : 0;
     for (const e of events) {
       this.cast.event(e);
       switch (e.t) {
         case 'merge': {
           const r = Pot.radius(e.tier);
-          this.fuse(e.x, e.y, e.tier - 1, e.tier, e.gold, p, alive ??= new Set(p.pieces.map((q) => q.id)));
+          const n = e.n ?? 2;
+          this.fuse(e.x, e.y, e.from ?? e.tier - 1, e.tier, e.gold, p, alive ??= new Set(p.pieces.map((q) => q.id)), n);
+          // baba: a group of 3+ fused at once (5+: two steps up)
+          if (n >= 5) {
+            fx.text(W / 2, BOX.top + 70 - up, 'BABA COMBO!', '#c4e47e', 62, 1.6, -30);
+            fx.shake(0.35 * shake);
+          } else if (n > 2) fx.text(e.x, e.y + r + 12, `BABA x${n}`, '#c4e47e', 32, 0.9, -50);
           if (calm) fx.ring(e.x, e.y, r * 0.6, r * 1.4, e.gold ? 0xffd23f : 0xffffff, 0.35, 1);
           // above the new piece, so its slime bubble shows
           fx.text(e.x, e.y - r * 0.8, `+${e.pts}`, e.gold ? '#ffd23f' : '#ffffff', 30 + Math.min(20, e.pts / 3), 0.8, -70);
           if (e.tier >= 6) {
-            fx.text(W / 2, BOX.top + 120, SHOUT[e.tier], '#ffd23f', 46 + (e.tier - 6) * 8, 1.3, -40);
+            fx.text(W / 2, BOX.top + 120 - up, SHOUT[e.tier], '#ffd23f', 46 + (e.tier - 6) * 8, 1.3, -40);
             fx.shake((0.18 + (e.tier - 6) * 0.15) * shake);
             // the first time today: the special in the day's outfit
-            if (this.info.secret?.(e.tier)) fx.text(W / 2, BOX.top + 178, 'ROUPA NOVA!', THEME.accent, 36, 1.5, -40);
+            if (this.info.secret?.(e.tier)) fx.text(W / 2, BOX.top + 178 - up, 'ROUPA NOVA!', THEME.accent, 36, 1.5, -40);
           }
           if (e.chain >= 2) fx.text(e.x, e.y - r - 34, `COMBO x${e.chain}`, '#ff8fd0', 34 + Math.min(4, e.chain) * 3, 0.9, -80);
           if (e.gold) {
-            fx.text(e.x, e.y + r + 10, e.tier >= 6 ? `${NAMES[e.tier].toUpperCase()} DOURADO!` : 'DOURADO x2', '#ffd23f', 30, 1, -50);
+            fx.text(e.x, e.y + r + 10, 'DOURADO x2', '#ffd23f', 30, 1, -50);
             fx.burst(e.x, e.y, 18, [0xffd23f, 0xfff3b0], 260, 0.8, 6);
           }
           if (e.tier === TOP) {
@@ -301,8 +343,16 @@ export class PotView {
           // the slime and seeds come when the two Lendários meet (goo.ts)
           this.fuse(e.x, e.y, TOP, -1, false, p, alive ??= new Set(p.pieces.map((q) => q.id)));
           fx.burst(e.x, e.y, 90, [0xffd23f, 0xffffff, 0xff5fa8, 0x7dff9a], 700, 1.6, 10);
-          fx.text(W / 2, BOX.top + 140, 'BANQUETE!', '#ffd23f', 76, 1.8, -30);
+          fx.text(W / 2, BOX.top + 140 - up, 'BANQUETE!', '#ffd23f', 76, 1.8, -30);
           fx.shake(0.7 * shake);
+          break;
+        case 'link':
+          // baba: two equal pieces tied by a strand
+          this.goo.splash(e.x, e.y, 3, SLIME[e.tier], 90, 4, 0.2);
+          break;
+        case 'snap':
+          // baba: a strand pulled too far snaps
+          this.goo.splash(e.x, e.y, 5, SLIME[e.tier], 200, 5, 0.3);
           break;
         case 'pop':
           fx.puff(e.x, e.y, 6, 16);
@@ -311,25 +361,43 @@ export class PotView {
           fx.text(e.x, e.y - 30, `POF! +${e.pts}`, '#9be15d', 34, 0.8);
           break;
         case 'danger':
-          fx.text(W / 2, BOX.danger - 40, 'CUIDADO!', '#ff4d5e', 44, 0.9, -30);
+          // over the lid's valve, or just over the line
+          fx.text(W / 2, p.line - (p.lid ? 150 : 40), 'CUIDADO!', '#ff4d5e', 44, 0.9, -30);
           break;
+        case 'lid':
+          this.lid.event(e);
+          // a big push: the pressure cooker whistles
+          if (e.k === 'push' && e.tier >= 6) fx.text(this.lid.tip.x, this.lid.tip.y - 40, e.tier >= TOP ? 'PIIIII!' : 'PIII!', '#ffffff', 40 + (e.tier - 6) * 6, 1, -90);
+          break;
+        case 'timeout': {
+          // the hourglass ran out: the piece drops by itself, a puff of sand from the glass
+          const hg = this.hourglass.spot;
+          const x = hg.on ? hg.x : e.x;
+          const y = hg.on ? hg.y : e.y;
+          fx.text(x, y - 18, 'TEMPO!', '#ffb02e', 34, 0.8, -30);
+          fx.burst(x, y + 10, calm ? 4 : 10, [sandColor(1), sandColor(0.5)], 150, 0.5, 4, 300);
+          break;
+        }
         case 'save':
-          fx.text(W / 2, BOX.top + 160, 'UFA!', '#7dff9a', 70, 1.1, -40);
+          fx.text(W / 2, BOX.top + 160 - up, 'UFA!', '#7dff9a', 70, 1.1, -40);
           break;
         case 'over': {
           // the panela boils over: okra slime and seeds jump out of the piece that stayed above the line
-          let top: { x: number; y: number } = { x: W / 2, y: BOX.danger };
+          let top: { x: number; y: number } = { x: W / 2, y: p.line };
           let ty = Infinity;
           for (const q of p.pieces) if (q.y - q.r < ty) { ty = q.y - q.r; top = q; }
           this.goo.seeds(top.x, ty, 30, 520, 0.7);
           this.goo.splash(top.x, ty, 9, OKRA_SLIME, 340, 8, 0.8);
-          fx.text(W / 2, BOX.top + 150, 'TRANSBORDOU!', '#ff4d5e', 66, 2.2, -10);
+          // with the lid: the pressure cooker whistles (its steam jet comes with the 'lid' burst event);
+          // one word, as the Galera's "QUEIMOU!"
+          if (p.lid) fx.text(W / 2, BOX.top + 150, 'APITOU!', '#ff4d5e', 76, 2.2, -10);
+          else fx.text(W / 2, BOX.top + 150, 'TRANSBORDOU!', '#ff4d5e', 66, 2.2, -10);
           fx.shake(0.6 * shake);
           this.hideBanner();
           break;
         }
         case 'complete':
-          fx.text(W / 2, BOX.top + 150, 'PANELA COMPLETA!', '#7dff9a', 56, 2.2, -10);
+          fx.text(W / 2, BOX.top + 150, 'COMPLETA!', '#7dff9a', 70, 2.2, -10);
           fx.burst(W / 2, BOX.top + 150, 60, [0xffd23f, 0x7dff9a, 0xffffff], 500, 1.2, 8);
           this.goo.seeds(W / 2, BOX.top + 150, 22, 460);
           this.hideBanner();
@@ -364,12 +432,15 @@ export class PotView {
     this.stageChange(p, stage);
     let top = BOX.bottom;
     for (const q of p.pieces) if (q.age > 1) top = Math.min(top, q.y - q.r);
-    this.fill += ((BOX.bottom - top) / (BOX.bottom - BOX.danger) - this.fill) * Math.min(1, dt * 3);
+    this.fill += ((BOX.bottom - top) / (BOX.bottom - p.line) - this.fill) * Math.min(1, dt * 3);
     const scare = p.done ? 0 : p.danger > 0 ? 1 : Math.max(0, Math.min(1, (this.fill - 0.72) / 0.24));
     const prog = Math.min(1, p.index / (marks[2] + 10));
     // a completed panela cools down; an overflowed one stays on full fire
     const cool = calm || p.complete;
     const heat = cool ? 0.08 : Math.min(1.25, 0.22 * stage + 0.25 * prog + 0.3 * scare);
+    // with the lid, the boiling steam comes out of its valve and the bubbles stay under it
+    this.heat.vent = p.lid ? this.lid.tip : null;
+    this.heat.ceiling = p.lid ? p.lidY + 12 : null;
     this.heat.update(dt, heat, cool ? 0 : p.danger > 0 ? 1 : scare * 0.4, cool ? 0 : BUBBLES[stage] + 3 * scare);
 
     // pieces
@@ -434,20 +505,26 @@ export class PotView {
       this.sprites.delete(id);
     }
 
-    // danger line, warning arcs and aim guide
+    // danger line (the lid, in the solo modes), warning arcs and aim guide
     const g = this.lines.clear();
-    const near = p.pieces.some((q) => q.age > 1.2 && q.y - q.r < BOX.danger + 40);
-    const lineColor = p.danger > 0 ? 0xff4d5e : near ? 0xffd23f : 0xffffff;
-    const lineAlpha = p.danger > 0 ? 0.55 + 0.45 * Math.sin(t * 14) : near ? 0.6 : 0.28;
-    for (let x = BOX.x0 + 4; x < BOX.x1 - 4; x += 26) g.moveTo(x, BOX.danger).lineTo(Math.min(x + 14, BOX.x1 - 4), BOX.danger);
-    g.stroke({ width: 4, color: lineColor, alpha: lineAlpha });
+    const line = p.line;
+    const near = p.pieces.some((q) => q.age > 1.2 && q.y - q.r < (p.lid ? p.ceilAt(q.x) : line) + 40);
+    this.lid.update(p, dt, p.danger > 0 ? Math.min(1, p.danger / R.overTime) : 0, near && !p.done);
+    if (!p.lid) {
+      const lineColor = p.danger > 0 ? 0xff4d5e : near ? 0xffd23f : 0xffffff;
+      const lineAlpha = p.danger > 0 ? 0.55 + 0.45 * Math.sin(t * 14) : near ? 0.6 : 0.28;
+      for (let x = BOX.x0 + 4; x < BOX.x1 - 4; x += 26) g.moveTo(x, line).lineTo(Math.min(x + 14, BOX.x1 - 4), line);
+      g.stroke({ width: 4, color: lineColor, alpha: lineAlpha });
+    }
     if (p.danger > 0) {
       const u = Math.min(1, p.danger / R.overTime);
       for (const q of p.pieces) {
-        if (q.age <= 1.2 || q.y - q.r >= BOX.danger) continue;
+        if (q.age <= 1.2 || !p.overLine(q)) continue;
         g.arc(q.x, q.y, q.r + 8, -Math.PI / 2, -Math.PI / 2 + u * Math.PI * 2).stroke({ width: 6, color: 0xff4d5e, alpha: 0.9 });
       }
     }
+    // baba: the slime strands between tied pieces (behind them)
+    this.goo.strands(p);
     const cur = p.current;
     const live = cur !== null && !p.done;
     // a Maxixe in flight from Jiló's hands: the holder shows it when it lands
@@ -459,7 +536,8 @@ export class PotView {
     const k = this.aimK;
     if (live && cur) {
       const r = Pot.radius(cur.tier);
-      const y = BOX.top - r - 6;
+      // just under the lid (solo modes), or above the rim
+      const y = p.holdY(r);
       const land = this.landing(p, r);
       const duoColor = this.info.names ? PLAYER_COLORS[p.turn] : 0xffffff;
       for (let yy = y + r + 8; yy < land - 4; yy += 22) g.moveTo(p.dropX, yy).lineTo(p.dropX, Math.min(yy + 10, land - 4));
@@ -470,12 +548,16 @@ export class PotView {
       this.holder.tint = cur.gold && cur.tier < TOP ? 0xffe7a0 : 0xffffff;
       this.holder.width = this.holder.height = r * 2.16 * (1 + 0.06 * k);
       this.holder.position.set(p.dropX, y + Math.sin(t * 5) * 3 * (1 - k));
-      this.holder.alpha = p.cooldown > 0 ? 0.35 : 1;
+      this.holder.alpha = (p.cooldown > 0 ? 0.35 : 1) * this.holdAlpha;
       this.holderGlow.position.copyFrom(this.holder.position);
       this.holderGlow.tint = 0xffc83a;
       this.holderGlow.width = this.holderGlow.height = r * 3.6;
-      this.holderGlow.alpha = 0.6;
+      this.holderGlow.alpha = 0.6 * this.holdAlpha;
     }
+    // the hourglass beside the held piece (the fuse ring sits outside the two-player ring)
+    const hr = Pot.radius(cur ? cur.tier : 0);
+    const tick = this.hourglass.update(p, dt, p.dropX, p.holdY(hr), hr, live && !calm, stage, hr + (this.info.names ? 21 : 10));
+    if (tick >= 0) this.cue({ t: 'clock', n: tick });
 
     this.renderHud(p, dt);
     this.cast.update(p, dt, { stage, scare, calm, kids: !!this.info.kids });
@@ -617,7 +699,7 @@ export class PotView {
     const left = p.left;
     const tg = this.info.target;
     let sub = left !== null ? (left === 1 ? 'última peça!' : left === 0 ? 'panela cheia!' : `faltam ${left} peças`) : `${p.index} ${p.index === 1 ? 'peça' : 'peças'}`;
-    if (tg) sub += `  ·  meta: ${tg.score} de ${tg.name}`;
+    if (tg) sub += `  ·  meta: ${tg.score}`;
     this.sub.text = sub;
     const last = left !== null && left <= 10 && !p.done;
     this.sub.tint = last ? (left <= 3 ? 0xff8a8a : 0xffd23f) : tg && p.score > tg.score ? 0x7dff9a : 0xe6d8f5;

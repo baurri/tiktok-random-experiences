@@ -1,0 +1,12 @@
+Create a sheet of 10 separate cartoon ACCESSORIES (game items, no characters) on a plain WHITE background, in an invisible grid of 5 columns x 2 rows. Top row: 5 HATS / headwear, each seen from the front, as it would sit on the head of a cartoon character. Bottom row: 5 NECK pieces, each seen from the front, as it would be worn around the neck of a round cartoon character (wide and short: a horizontal band, bow or knot, about as wide as the hat above it). Each column is one theme:
+1. column 1 (restaurante): top row: a small shiny black TOP HAT with a wine-red band; bottom row: a big black BOW TIE.
+2. column 2 (piquenique): top row: a beige cotton BUCKET HAT; bottom row: a red-and-white checkered NAPKIN tied as a bib (a triangle with a knot on top).
+3. column 3 (praia): top row: a woven straw SUN HAT with a pink hibiscus flower; bottom row: a colorful flower LEI (necklace of pink, yellow and orange flowers), seen from the front as a wide curved band.
+4. column 4 (arraia): top row: a frayed STRAW HAT with a colorful patch, festa junina style; bottom row: a red BANDANA with white dots tied at the neck, the knot in front.
+5. column 5 (carnaval): top row: a white PANAMA HAT with a black band; bottom row: a colorful carnival SERPENTINE streamer necklace with confetti, as a wide curved band.
+
+Nothing else: no heads, no bodies, no faces, no mannequins, no hands, nothing inside the hats. Every item complete and whole, centered in its cell, not touching the neighbors or the edges, all the hats about the same size, all the neck pieces about the same size.
+
+STYLE: exactly like the reference images (characters of the same game): 90s retro cartoon, thick uniform black outline, flat colors with one cel-shading shadow, simple glossy highlight, light from the top left. No gradients, no texture, no glow, no drop shadow.
+
+FORMAT: plain flat WHITE background (#FFFFFF). No text, no letters, no numbers, no labels, no grid lines, no frame.

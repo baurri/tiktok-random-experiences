@@ -25,7 +25,7 @@ PROTO = HERE.parent
 GEN = PROTO / "art-gen"
 LEDGER = GEN / "ledger.jsonl"
 API = "https://generativelanguage.googleapis.com/v1beta"
-BUDGET_USD = 12.0
+BUDGET_USD = 20.0   # raised from 12 with the user's OK on 2026-12-02 (R$ 50 more in Google credits); the real stop is Google's 402
 DEFAULT_MODEL = "gemini-3.1-flash-image"
 # estimated USD per output image (third-party price lists, Nov 2026); unknown models are billed high
 PRICE = {

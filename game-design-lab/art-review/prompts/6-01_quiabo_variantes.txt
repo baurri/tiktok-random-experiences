@@ -1,0 +1,22 @@
+Concept sheet: 4 design variants of the same cute cartoon character, "Mini Quiabo", a baby OKRA (Brazilian "quiabo") that is a special piece in a mobile drop-and-merge game (pieces fall into a cooking pot, so the character must fit inside a circle).
+
+PROBLEM TO FIX: play-testers said the current character (reference image 2) looks like a WATERMELON: a round green ball with dark stripes. Copy from reference image 2 only the face, the black sunglasses, the big open smile, the flexing arm and the drawing style. Do NOT copy its dark stripes and do NOT copy its leg.
+
+OKRA IDENTITY, the same on all 4 variants:
+- skin: bright fresh yellow-green okra color (lighter and more yellow than reference image 2), glossy;
+- FIVE pale raised RIDGES (light lime lines, lighter than the skin) running lengthwise from the top of the body down to the bottom, like the edges of an okra pod; absolutely NO dark green stripes;
+- on top, the okra STEM CAP, the main identity cue: a small green collar of short pointed sepals hugging the top of the body, and out of it a short, thick, slightly curved cream-tan woody stem with a flat cut end, exactly like the stem on the head of the tall okra hero in reference image 1.
+
+FACE AND POSE, the same on all 4: black sunglasses, big happy open smile, one short arm flexing a bicep, the other arm on the hip.
+
+LEGS, the same on all 4, very important: TWO separate short legs, both fully visible from the front, each ending in its own brown leather LOAFER exactly like reference image 3 (polished brown, gold horsebit buckle across the top, dark sole edge). The two loafers stand side by side under the body with a clear gap between them, toes pointing a little outward, same size, a mirrored pair, both gold buckles visible. Never one leg behind the other, never a raised or kicking leg, never the bottom of a sole.
+
+THE 4 VARIANTS (one per cell of an invisible 2 x 2 grid):
+1. top left, ROUND BALL: the body is a perfect circle; the stem cap sits at the top center; the five pale ridges curve over the ball from the stem cap down to the bottom.
+2. top right, PLUMP TEARDROP: a plump drop shape: wide round belly, the top narrows a little into the stem cap, and the bottom ends in a short soft pointed okra tip that curls slightly to one side and shows between the two loafers.
+3. bottom left, TALL OKRA IN A BUBBLE: the tall okra hero shape of reference image 1 (long upright pod, stem on top, small pointed tip), standing full body on both loafers, inside a round glossy transparent soap bubble (a thin black outline circle with a very pale blue tint and one white highlight); the character fills the bubble from top to bottom.
+4. bottom right, CHUBBY SHORT POD: a short stubby upright okra pod about three quarters as wide as it is tall, wide shoulders under the stem cap, the five ridges straight and clearly visible, narrowing to a rounded point at the bottom, like a chubby baby version of the tall hero.
+
+STYLE: exactly like the references: 90s retro cartoon, thick uniform black outline, flat colors with one cel-shading shadow, one simple glossy white highlight. No gradients, no texture, no glow, no drop shadow, no ground.
+
+LAYOUT: plain flat WHITE background. The 4 characters are the SAME overall size, centered in their cells, well separated, not touching each other or the edges. No text, no letters, no numbers, no labels, no grid lines, no frame.
