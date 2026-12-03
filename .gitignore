@@ -10,3 +10,8 @@ assets/sprites/
 
 # Wrangler (Cloudflare deploy) cache: account id and temp files
 .wrangler/
+
+# Telegram agenda for PC-off days (scripts/cloud_agenda.py): generated media and schedule
+cloud/agenda/media/
+cloud/agenda/schedule.json
+cloud/agenda/.wrangler/

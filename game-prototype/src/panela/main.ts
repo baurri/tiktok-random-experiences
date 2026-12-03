@@ -646,7 +646,7 @@ class Game {
       if (this.hintT > 0) {
         this.hintT -= dt;
         // a few words, next to the thing they are about (fixed strings only: innerHTML is safe)
-        text = { maxixe: `<img src="${MAXIXE_IMG}" alt="Maxixe">Fusão ao lado estoura!`, gold: 'Dourada: pontos ×2!',
+        text = { maxixe: `<img src="${MAXIXE_IMG}" alt="Maxixe Botina">Fusão ao lado estoura!`, gold: 'Dourada: pontos ×2!',
           line: p.lid ? 'Fusões empurram a tampa!' : 'Não passe da linha!' }[this.pendingHint] ?? '';
       }
     }
@@ -782,7 +782,7 @@ class Game {
     const best = store.get('bestFree', 0);
     // labels are the mode names; the small lines are numbers or icons (the date, the record, the players)
     const daily = done
-      ? `<button class="btn daily done" id="bDaily">Panela do Dia #${this.today} ✓<small>${pts(done.score)}</small></button>`
+      ? `<button class="btn daily done" id="bDaily" aria-label="Panela do Dia #${this.today}, ${pts(done.score)}"><small class="over">Panela do Dia #${this.today} ✓</small><span class="big">${fmt(done.score)}</span><small>pontos</small></button>`
       : `<button class="btn daily" id="bDaily">PANELA DO DIA #${this.today}<small>${shortDate(this.today)}</small></button>`;
     this.showScreen(`
       <div class="title">
@@ -824,7 +824,7 @@ class Game {
         <div><i>☝</i>Arraste e solte</div>
         <div>${HOURGLASS_SVG}Acabou a areia, a peça cai</div>
         <div>${LID_SVG}A tampa desce. Fusões empurram!</div>
-        <div><img src="${MAXIXE_IMG}" alt="Maxixe">Não junta. Fusão ao lado estoura!</div>
+        <div><img src="${MAXIXE_IMG}" alt="Maxixe Botina">Não junta. Fusão ao lado estoura!</div>
         <div><img class="gold" src="${pieceSrc(0)}" alt="Peça dourada">Dourada: pontos ×2</div>
         <div><i>#</i>Panela do Dia: 1 tentativa</div>
       </div>

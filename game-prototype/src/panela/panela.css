@@ -79,6 +79,11 @@ button:disabled { opacity: .45; cursor: default; }
 .title .hero { width: 210px; height: 252px; margin: 4px auto 0; display: block; }
 .btn.daily { font-size: 46px; padding: 24px 16px 20px; }
 .btn.daily.done { background: linear-gradient(#a8ffbf, #3ccf6e); }
+/* already played: the score is the button, the panela number a small label over it */
+.btn.daily.done { padding: 14px 16px 16px; }
+.btn.daily.done small.over { margin: 0 0 2px; }
+.btn.daily.done .big { display: block; font-size: 78px; line-height: 1; }
+.btn.daily.done small:not(.over) { margin-top: 2px; }
 .ladder { display: flex; align-items: center; justify-content: center; gap: 2px; margin: 16px auto 4px; }
 .ladder img { width: 54px; height: 54px; filter: drop-shadow(0 3px 0 var(--ink)); }
 .ladder img.dim { filter: grayscale(1) brightness(.35); }
