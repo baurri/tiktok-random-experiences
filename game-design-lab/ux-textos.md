@@ -282,3 +282,24 @@ chamada posterior traz um espaço novo. Vale para todos os textos bitmap (HUD, e
 | Galera: nomes padrão "Jogador 1"… | vazio, com o nome da cor de exemplo; vazio = a cor ("Verde", "Roxo"…) |
 | Pula!: "Próximo perde a vez" · +2: "Pro próximo" | "Pula a próxima vez" · "Na próxima vez" |
 
+**3 de dezembro (tarde): menos repetição, tampa de verdade, sem Baba.**
+
+- **Tampa de pressão com efeito no jogo.** Medido com robôs: a tampa ficava ~15 px abaixo do começo a
+  partida inteira (numa panela de 578 px) e até deixava o jogo mais fácil que a linha antiga. Agora ela
+  desce sempre até perto da comida (fecha em poucos degraus no começo), cada peça desce um degrau, cada
+  fusão empurra para cima (combo empurra mais). Fica ~100 px abaixo do começo e a folga sobre a comida
+  aperta de ~255 para ~105 px até o fim. Transbordos no Dia: casual 40% (era 20%), bom 25% (era 33%),
+  robô 2%: a habilidade pesa mais.
+- **Baba do quiabo removido.** Com o baba, os robôs fazem menos da metade das fusões e quase nunca passam
+  da Vagem: as peças especiais com a roupa do tema (a recompensa e o que rende vídeo) quase não aparecem,
+  e a regra de 3 iguais é mais difícil de entender em 3 segundos de vídeo do que "duas iguais viram uma".
+
+| Antes | Depois |
+|---|---|
+| botão do desafio "Aceito!" + "valendo!" | "Aceito!" |
+| WhatsApp: título + data + tema + escada de emojis + pontos + "Consegue me superar? link" | "🍲 Panela do Quiabo #3 · 12.345 pontos" / "Consegue me superar?" / link sozinho na linha |
+| WhatsApp da Galera: ranking com bolinhas, 🔥, ⏱️ minutos, link | "🍲 Panela da Galera · Ana venceu!" / "Bora jogar?" / link |
+| Modo criança: "⏱ Limite por dia" · "🔒 Adulto libera vídeo e links" · "Sem anúncios" · Ligado/Desligado · "15 min… 60 min" · Salvar/Cancelar | um interruptor · ⏱ 15 30 45 60 ∞ · "🔒 vídeo e links" · "Pronto" |
+| fim do tempo: "+15 min" + "🔒 adulto" | "🔒 +15 min" |
+| "Como jogar": "🧪 Baba do quiabo" + "Só na Panela livre" | removido (o modo saiu) |
+

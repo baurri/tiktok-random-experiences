@@ -34,8 +34,6 @@ import { Match, type PartySetup } from './party/match.ts';
 
 const Q = new URLSearchParams(location.search);
 const BOT = Q.has('bot');
-/** ?baba=1: the baba do quiabo experiment in the Panela livre (as the switch in "Como jogar") */
-const BABA_Q = Q.get('baba') === '1';
 const SPEED = Math.max(0.25, Math.min(8, Number(Q.get('speed')) || 1));
 const DT = 1 / 60;
 const MERGE_SEMIS = [0, 2, 4, 7, 9, 12, 14, 16, 19];
@@ -337,18 +335,7 @@ class Game {
     if (run.kind === 'daily') return `PANELA DO DIA #${run.day}`;
     if (run.kind === 'practice') return run.day !== null ? `TREINO · DIA #${run.day}` : 'TREINO';
     if (run.kind === 'challenge') return 'DESAFIO';
-    return this.babaFor(run) ? 'PANELA LIVRE · BABA' : 'PANELA LIVRE';
-  }
-
-  /** the "Laboratório: Baba do quiabo" switch (or ?baba=1) is on */
-  babaOn(): boolean {
-    return BABA_Q || store.get('baba', false);
-  }
-
-  /** the baba experiment plays only in a Panela livre the player starts (never in the Panela do Dia,
-   *  a challenge or the tutorial's practice) */
-  babaFor(run: Run): boolean {
-    return run.kind === 'free' && run.mode === 'free' && !run.practice && this.babaOn();
+    return 'PANELA LIVRE';
   }
 
   /** start a panela; demo = the robot playing behind the menu (silent, never saved) */
@@ -366,8 +353,7 @@ class Game {
     this.pot = party ? party.pot : new Pot(new Seq(run.seed, MODES[run.mode]), run.mode === 'duo');
     // the hourglass of each piece (not behind the menu; during the tutorial it waits for its turn)
     if (!demo && !party) this.pot.setClock(CLOCK[this.kids.on ? 'kids' : run.mode], coach ? Infinity : 0);
-    // the baba do quiabo experiment (Panela livre only), then the kid mode's gentler pressure lid
-    if (!demo && this.babaFor(run)) this.pot.setBaba(true);
+    // the kid mode's gentler pressure lid
     if (!demo && this.kids.on) this.pot.setLid(Pot.kidsLid(this.pot.lid));
     this.root.removeChildren();
     this.view?.root.destroy({ children: true });
@@ -534,8 +520,6 @@ class Game {
       case 'feast': a.play('feast'); a.play('legend'); break;
       case 'pop': a.play('pop'); break;
       case 'lid': a.lid(e.k, e.tier); break;
-      case 'link': a.play('tap', 2, 0.5); break;
-      case 'snap': a.play('pop', 7, 0.6); break;
       case 'danger': a.play('alarm'); break;
       case 'save': a.play('save'); break;
       case 'over': a.play('over'); break;
@@ -698,7 +682,7 @@ class Game {
     this.recording = {
       seed: run.seed, mode: run.mode, duo: run.mode === 'duo', log: [...p.log], end: p.steps, moments: [...p.moments],
       clock: p.clock && Number.isFinite(p.clockFrom) ? { secs: [...p.clock], from: p.clockFrom } : null,
-      lid: p.lid, baba: p.baba,
+      lid: p.lid,
     };
     this.endCoach(false);
     let record = false;
@@ -707,8 +691,7 @@ class Game {
       store.del('live');
     }
     if (run.kind === 'free' && !run.practice) {
-      // the baba experiment keeps a record of its own
-      const key = p.baba ? 'bestBaba' : 'bestFree';
+      const key = 'bestFree';
       const best = store.get(key, 0);
       record = p.score > best && best > 0;
       if (p.score > best) store.set(key, p.score);
@@ -809,7 +792,7 @@ class Game {
         <span class="spr hero" id="titleHero"></span>
         ${daily}
         <div class="row">
-          <button class="btn alt" id="bFree" aria-label="Panela livre${this.babaOn() ? ', com Baba do quiabo' : best ? `, recorde ${fmt(best)}` : ''}">Panela livre${this.babaOn() ? '<small>🧪 Baba</small>' : best ? `<small>🏆 ${fmt(best)}</small>` : ''}</button>
+          <button class="btn alt" id="bFree" aria-label="Panela livre${best ? `, recorde ${fmt(best)}` : ''}">Panela livre${best ? `<small>🏆 ${fmt(best)}</small>` : ''}</button>
           <button class="btn alt galera" id="bGalera" aria-label="Panela da Galera, 2 a 6 pessoas num celular">Panela da Galera<small>👥 2–6</small></button>
         </div>
         <div class="toggles">
@@ -847,18 +830,9 @@ class Game {
       </div>
       <button class="btn" id="mTut">Ver tutorial</button>
       <button class="btn alt" id="mGalera">Regras da Galera</button>
-      <button class="toggle ${this.babaOn() ? '' : 'off'}" id="mBaba" aria-pressed="${this.babaOn()}">🧪 Baba do quiabo</button>
-      <p class="small">Só na Panela livre</p>
       <button class="btn alt" id="mOk">Entendi</button>`, (root, close) => {
       root.querySelector('#mOk')!.addEventListener('click', () => close());
       root.querySelector('#mGalera')!.addEventListener('click', () => { this.audio.unlock(); this.audio.play('card'); close(); void this.galera.rules(); });
-      root.querySelector('#mBaba')!.addEventListener('click', (e) => {
-        this.audio.unlock();
-        this.audio.play('card');
-        store.set('baba', !store.get('baba', false));
-        (e.currentTarget as HTMLElement).classList.toggle('off', !this.babaOn());
-        (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(this.babaOn()));
-      });
       root.querySelector('#mTut')!.addEventListener('click', () => {
         close();
         this.audio.unlock();
@@ -959,7 +933,7 @@ class Game {
           <h2>${where}</h2>
           <img class="piece" src="${pieceSrc(ch.tier)}" alt="${NAMES[ch.tier]}">
           <p class="score txt">${pts(ch.score)}</p>
-          <button class="btn" id="bGo">Aceito!<small>valendo!</small></button>
+          <button class="btn" id="bGo">Aceito!</button>
           <button class="btn alt" id="bMenu">Agora não</button>
         </div>`);
       this.on('#bGo', () => this.begin({ ...(today ? this.dailyRun(ch.day!, 'daily') : run()), counted: true, target }));
@@ -974,7 +948,7 @@ class Game {
       <div class="card">
         <h1 class="txt">Hora de descansar!</h1>
         <span class="spr hero small" id="limitHero"></span>
-        <button class="btn" id="bMore" aria-label="Mais 15 minutos, um adulto libera">+15 min<small>🔒 adulto</small></button>
+        <button class="btn" id="bMore" aria-label="Mais 15 minutos, um adulto libera">🔒 +15 min</button>
         <button class="btn alt" id="bMenu">Menu</button>
       </div>`);
     cssFrame($('limitHero'), ART.strips.hero, 0);
@@ -982,24 +956,27 @@ class Game {
     this.on('#bMenu', () => this.menu());
   }
 
+  /** the kid mode: one switch, the daily limit (the clock and five numbers), what an adult unlocks,
+   *  one button (Dec 3 2026: the old screen said "limite", "adulto" and "min" twice each) */
   async kidsSettings(): Promise<void> {
     if (this.kids.on && !(await this.kids.gate())) return;
     const k = { ...this.kids.prefs };
     await modal(`
       <h1 class="txt">Modo criança</h1>
-      <div class="kid-facts"><span>⏱ Limite por dia</span><span>🔒 Adulto libera vídeo e links</span><span>Sem anúncios</span></div>
-      <div class="seg-row" id="kOn"><button data-v="1">Ligado</button><button data-v="0">Desligado</button></div>
-      <div class="seg-row" id="kLim" aria-label="Tempo por dia"><i class="seg-ico" aria-hidden="true">⏱</i>${[15, 30, 45, 60, 0].map((m) => `<button data-v="${m}" ${m ? '' : 'aria-label="sem limite"'}>${m ? `${m} min` : '∞'}</button>`).join('')}</div>
-      <button class="btn" id="kSave">Salvar</button>
-      <button class="btn alt" id="kClose">Cancelar</button>`, (root, close) => {
+      <button class="g-switch kid-switch" id="kOn" aria-label="Modo criança"><i></i></button>
+      <div class="seg-row" id="kLim" aria-label="Minutos por dia"><i class="seg-ico" aria-hidden="true">⏱</i>${[15, 30, 45, 60, 0].map((m) => `<button data-v="${m}" aria-label="${m ? `${m} minutos` : 'sem limite'}">${m || '∞'}</button>`).join('')}</div>
+      <p class="kid-lock">🔒 vídeo e links</p>
+      <button class="btn" id="kSave">Pronto</button>`, (root, close) => {
       const paint = () => {
-        root.querySelectorAll<HTMLElement>('#kOn button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === k.on));
+        const sw = root.querySelector<HTMLElement>('#kOn')!;
+        sw.classList.toggle('on', k.on);
+        sw.setAttribute('aria-pressed', String(k.on));
+        root.querySelector('#kLim')!.classList.toggle('off', !k.on);
         root.querySelectorAll<HTMLElement>('#kLim button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === k.limit));
       };
-      root.querySelectorAll<HTMLElement>('#kOn button').forEach((b) => b.addEventListener('click', () => { k.on = b.dataset.v === '1'; paint(); }));
+      root.querySelector('#kOn')!.addEventListener('click', () => { k.on = !k.on; paint(); });
       root.querySelectorAll<HTMLElement>('#kLim button').forEach((b) => b.addEventListener('click', () => { k.limit = Number(b.dataset.v); paint(); }));
       root.querySelector('#kSave')!.addEventListener('click', () => { this.kids.prefs = k; this.kids.save(); close(); });
-      root.querySelector('#kClose')!.addEventListener('click', () => close());
       paint();
     });
     if (this.screen === 'menu') this.menu();

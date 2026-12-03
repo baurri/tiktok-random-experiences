@@ -1,6 +1,5 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
-import type { Pot } from '../sim/pot.ts';
-import { BABA, R, TOP } from '../sim/rules.ts';
+import { R, TOP } from '../sim/rules.ts';
 import { THEME, hexColor } from '../themes.ts';
 import { ART } from './assets.ts';
 import { mix } from './heat.ts';
@@ -23,12 +22,6 @@ import { mix } from './heat.ts';
  * the textures are drawn once on 2D canvases (shared by the game and the clip renderers), and the
  * only Graphics redrawn each frame holds the skins and strands of the last 0.13 s. With
  * prefers-reduced-motion the old pieces just fade into the new one, with a few slow seeds.
- *
- * The baba do quiabo experiment (Pot.baba): the strands that tie equal pieces (Pot.links) are drawn
- * every frame over the pieces: a glossy bead of slime gluing them where they touch, stretching into a
- * thinner, sagging strand as they part, with a drop hanging from it when it is about to snap; a group
- * cooking before it fuses swells and pulses. A group that fuses: the two
- * nearest pieces make the normal fusion, the others burst as slime (groupBurst).
  */
 
 /** slime of each tier: the token's own color (0-5, a little brighter), then the specials (6-8) */
@@ -293,8 +286,6 @@ export class Fusion {
 
 export class Goo {
   readonly layer = new Container();
-  /** the baba strands (under the flying slime) */
-  private strandG = new Graphics();
   private shapes = new Container();
   private lines = new Graphics();
   private bitLayer = new Container();
@@ -306,7 +297,7 @@ export class Goo {
   private serials = 0;
 
   constructor() {
-    this.layer.addChild(this.strandG, this.shapes, this.lines, this.bitLayer);
+    this.layer.addChild(this.shapes, this.lines, this.bitLayer);
     // draw the common textures now, not in the middle of the first fusion
     okraTex();
     seedTex(false);
@@ -733,86 +724,7 @@ export class Goo {
     g.moveTo(x0, y0).quadraticCurveTo(mx, my, b.x, b.y).stroke({ width: w, color: c, alpha: 0.95 * (1 - u * 0.5), cap: 'round' });
   }
 
-  // ----------------------------------------------------------------------------------- baba do quiabo
-
-  /** the strands between tied pieces (Pot.links), redrawn every frame behind the pieces */
-  strands(p: Pot): void {
-    const g = this.strandG;
-    g.clear();
-    if (!p.baba || !p.links.length) return;
-    const at = new Map<number, Pot['pieces'][number]>();
-    for (const q of p.pieces) at.set(q.id, q);
-    for (const [ia, ib] of p.links) {
-      const a = at.get(ia);
-      const b = at.get(ib);
-      if (!a || !b || a.tier < 0) continue;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const d = Math.hypot(dx, dy) || 0.01;
-      const ux = dx / d;
-      const uy = dy / d;
-      const nx = -uy;
-      const ny = ux;
-      const rr = a.r + b.r;
-      // 0: touching .. 1: about to snap
-      const s = clamp01((d - rr) / (rr * (BABA.snap - 1)));
-      const r = Math.min(a.r, b.r);
-      // a group of 3+ cooking before it fuses: the strands swell and pulse (in the Pot's steps)
-      const cook = Math.min(1, Math.min(a.bt ?? 0, b.bt ?? 0) / Math.max(1, BABA.wait * 60));
-      const beat = cook > 0 && !lessMotion() ? 0.5 + 0.5 * Math.sin(p.steps * 0.7) : 0.5;
-      const w0 = Math.max(4, r * 0.3 * (1 - 0.35 * s) * (1 + 0.35 * cook));
-      const wm = Math.max(1.8, r * (0.22 - 0.2 * s), cook > 0 ? r * (0.16 + 0.12 * cook) * (0.85 + 0.3 * beat) : 0);
-      // from just inside each piece's outline: a bead where they touch, sagging as it stretches
-      const ax = a.x + ux * a.r * 0.78;
-      const ay = a.y + uy * a.r * 0.78;
-      const bx = b.x - ux * b.r * 0.78;
-      const by = b.y - uy * b.r * 0.78;
-      const sx = (ax + bx) / 2;
-      const sy = (ay + by) / 2;
-      const mx = sx;
-      const my = sy + s * d * 0.14;
-      // quadratic controls that put the middle of each edge at the middle ± wm
-      const c1x = 2 * mx - sx + nx * (2 * wm - w0);
-      const c1y = 2 * my - sy + ny * (2 * wm - w0);
-      const c2x = 2 * mx - sx - nx * (2 * wm - w0);
-      const c2y = 2 * my - sy - ny * (2 * wm - w0);
-      const col = SLIME[a.tier] ?? OKRA_SLIME;
-      const fill = { color: mix(col, 0xffffff, 0.22 + 0.35 * cook * beat), alpha: 0.9 };
-      // a round glob melting onto each piece, the neck between them, an outline only along its sides
-      g.circle(ax, ay, w0 * 1.08).fill(fill);
-      g.circle(bx, by, w0 * 1.08).fill(fill);
-      g.moveTo(ax + nx * w0, ay + ny * w0)
-        .quadraticCurveTo(c1x, c1y, bx + nx * w0, by + ny * w0)
-        .lineTo(bx - nx * w0, by - ny * w0)
-        .quadraticCurveTo(c2x, c2y, ax - nx * w0, ay - ny * w0)
-        .closePath()
-        .fill(fill);
-      const ink = { width: 2.5 + 1.5 * cook, color: INK, alpha: 0.7, cap: 'round' as const };
-      g.moveTo(ax + nx * w0, ay + ny * w0).quadraticCurveTo(c1x, c1y, bx + nx * w0, by + ny * w0).stroke(ink);
-      g.moveTo(ax - nx * w0, ay - ny * w0).quadraticCurveTo(c2x, c2y, bx - nx * w0, by - ny * w0).stroke(ink);
-      // shine along the upper edge
-      const top = ny < 0 ? 1 : -1;
-      g.moveTo(ax + nx * w0 * 0.45 * top, ay + ny * w0 * 0.45 * top)
-        .quadraticCurveTo((c1x + c2x) / 2 + nx * wm * 0.45 * top, (c1y + c2y) / 2 + ny * wm * 0.45 * top, bx + nx * w0 * 0.45 * top, by + ny * w0 * 0.45 * top)
-        .stroke({ width: Math.max(1.5, wm * 0.5), color: 0xffffff, alpha: 0.55, cap: 'round' });
-      // about to snap: a drop hangs from the middle
-      if (s > 0.5) {
-        const k = (s - 0.5) / 0.5;
-        g.circle(mx, my + wm + 2 + 5 * k, 2.5 + 3 * k).fill(col).stroke({ width: 2.5, color: INK, alpha: 0.8 });
-      }
-    }
-  }
-
-  /** a baba group fused: a piece other than the two nearest bursts as slime where it was */
-  groupBurst(x: number, y: number, r: number, tier: number, gold: boolean, cx: number, cy: number): void {
-    const col = gold ? mix(SLIME[tier], GOLD, 0.5) : SLIME[tier];
-    if (lessMotion()) { this.splash(x, y, 2, col, 0, r * 0.22); return; }
-    this.burst(x, y, r, col, cx, cy);
-    this.splash(x + (cx - x) * 0.35, y + (cy - y) * 0.35, 3, col, 110, Math.max(4, r * 0.18), 0.2);
-  }
-
   clear(): void {
-    this.strandG.clear();
     for (const f of this.fusions) { this.release(f); this.idle.push(f); }
     this.fusions.length = 0;
     for (const b of this.bits) { b.sp.visible = false; this.spare.push(b); }

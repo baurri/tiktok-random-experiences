@@ -5,14 +5,14 @@ import { THEME, pieceSrc } from './themes.ts';
 import { fmt, pts } from './ui.ts';
 
 /**
- * Sharing without a server: a short spoiler-free text (like Wordle's squares: the title, the ladder of
- * the pieces reached, the score, the link), a card image, and the "Consegue me superar?" link that
+ * Sharing without a server: a short text (the panela's number and the score, the call, the link on a
+ * line of its own), a card image (the day, the theme, the ladder of the pieces reached: the old row of
+ * the best piece of each tenth was pretty but nobody understood it), and the "Consegue me superar?" link that
  * carries everything needed to replay the same panela (the day or the seed) plus the score to beat.
  * Solo play carries no names. One panela, one attempt that counts (main.ts): a practice ("treino")
  * says so and carries no challenge, only the game's link.
  */
 
-const EMOJI = ['🟢', '🟡', '🟠', '🔴', '🟣', '🔵', '😎', '👞', '👑'];
 
 export interface ShareCtx {
   /** a challenge: the score that was to beat */
@@ -38,23 +38,11 @@ export function shortDate(n: number): string {
   return dayDate(n).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '');
 }
 
-/** the ladder of the pieces (Semente → Lendário): the ones reached in this panela lit, the rest dark.
- *  The same picture as the menu's ladder, so it reads without words (Dec 3 2026: the old row, the best
- *  piece of each tenth of the panela, was pretty but nobody understood it) */
-export function row(r: Result): string {
-  return EMOJI.map((e, i) => (i <= r.tier ? e : '⚫')).join('');
-}
-
-/** the line under the title, the same on the result screen, the card and the text: the day and the
+/** the line under the title, the same on the result screen, the card and the clip: the day and the
  *  day's theme (the free panela: its name and the theme); a practice says so */
 export function subtitle(r: Result, practice = r.kind === 'practice'): string {
   if (r.kind === 'duo') return 'Panela a dois';
   return `${r.day !== null ? shortDate(r.day) : 'Panela livre'} · ${THEME.name}${practice ? ' · treino' : ''}`;
-}
-
-export function title(r: Result, practice = r.kind === 'practice'): string {
-  if (r.kind === 'duo') return 'Panela a dois 🍲';
-  return `Panela do Quiabo 🍲 ${subtitle(r, practice)}`;
 }
 
 /** where the Panela do Dia stopped, as numbers ("34/80"); the free panela has no end to count to */
@@ -62,20 +50,17 @@ export function stopAt(r: Result): string {
   return r.length !== null ? `${r.at}/${r.length}` : '';
 }
 
+/** the text that goes with a share (on WhatsApp often alone): which panela and the score, the call, and
+ *  the link on a line of its own (Dec 3 2026: the emoji ladder, the day and the theme were noise there;
+ *  the card image carries them) */
 export function shareText(r: Result, ctx: ShareCtx, link: string | null): string {
   const practice = !!ctx.practice;
-  const lines = [title(r, practice)];
   if (r.kind === 'duo' && r.names && r.scores) {
-    lines.push(`${r.names[0]} ${fmt(r.scores[0])} × ${fmt(r.scores[1])} ${r.names[1]}`);
-    if (r.loser !== undefined && r.loser >= 0) lines.push(`💥 ${r.names[r.loser]}`);
-  } else {
-    // the ladder reached, then the score and how the panela ended (completed ✅, whistled 💥 at piece n)
-    lines.push(row(r));
-    const end = r.complete ? ' ✅' : r.overflow && r.length !== null ? ` 💥 ${stopAt(r)}` : '';
-    lines.push(`${pts(r.score)}${end}`);
-    if (!practice && ctx.target && r.score > ctx.target.score) lines.push(`🎯 Superei ${fmt(ctx.target.score)}!`);
+    return [`🍲 Panela a dois · ${r.names[0]} ${fmt(r.scores[0])} × ${fmt(r.scores[1])} ${r.names[1]}`, ...(link ? [link] : [])].join('\n');
   }
-  if (link) lines.push(`${practice ? 'Bora jogar?' : 'Consegue me superar?'} ${link}`);
+  const which = `Panela do Quiabo${r.day !== null ? ` #${r.day}` : ''}${practice ? ' (treino)' : ''}`;
+  const lines = [`🍲 ${which} · ${pts(r.score)}`];
+  if (link) lines.push(practice ? 'Bora jogar?' : 'Consegue me superar?', link);
   return lines.join('\n');
 }
 
@@ -215,17 +200,12 @@ export interface GaleraSummary {
   minutes: number;
 }
 
-const PLACE = ['🥇', '🥈', '🥉'];
 
-/** WhatsApp-friendly text: the ranking with each player's color (the piece emojis) and burns, the time, the link */
+/** WhatsApp-friendly text: the winner and the call, the link on its own line (the ranking and the stats
+ *  are on the card image) */
 export function galeraText(s: GaleraSummary, link: string): string {
-  const lines = ['Panela da Galera 🍲🔥'];
-  s.players.forEach((p, i) => {
-    lines.push(`${PLACE[i] ?? `${i + 1}º`} ${EMOJI[p.color] ?? '⚪'} ${p.name} ${p.burns ? '🔥'.repeat(p.burns) : '✨'}`);
-  });
-  lines.push(`⏱️ ${Math.max(1, Math.round(s.minutes))} min`);
-  lines.push(link);
-  return lines.join('\n');
+  const win = s.players[0];
+  return [`🍲 Panela da Galera${win ? ` · ${win.name} venceu!` : ''}`, 'Bora jogar?', link].join('\n');
 }
 
 /** the Galera's card, 1080x1350 PNG: the winner, the ranking in player colors, the stats */

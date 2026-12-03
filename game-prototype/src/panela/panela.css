@@ -144,9 +144,13 @@ img.gold { filter: sepia(1) saturate(5) hue-rotate(-12deg) brightness(1.08) drop
 .keypad button:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
 .gate-q { font-size: 72px; line-height: 1.1; color: var(--white); margin: 6px 0 10px; }
 .gate-answer { font-size: 56px; min-height: 76px; margin: 6px auto 0; max-width: 300px; border-radius: 18px; background: rgba(27, 13, 38, .85); border: 4px solid #6b4a8f; }
-/* the kid mode in three short facts */
-.kid-facts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 10px 0 14px; }
-.kid-facts span { font-size: 24px; padding: 6px 14px; border-radius: 16px; background: rgba(27, 13, 38, .7); border: 3px solid #6b4a8f; }
+/* the kid mode: one big switch, the limit, what an adult unlocks */
+.g-switch.kid-switch { margin: 12px auto 4px; padding: 10px 14px; width: fit-content; }
+.g-switch.kid-switch i { width: 84px; height: 46px; border-radius: 23px; }
+.g-switch.kid-switch i::after { width: 34px; height: 34px; top: 3px; left: 3px; }
+.g-switch.kid-switch.on i::after { left: 40px; background: #fff; }
+.seg-row.off { opacity: .4; pointer-events: none; }
+.kid-lock { font-size: 24px; color: var(--muted); margin: 4px 0 12px; }
 /* an icon in front of a row of choices (the time limit, the number of players) */
 .seg-row .seg-ico { font-style: normal; font-size: 34px; align-self: center; margin-right: 2px; }
 .gate-answer.wrong { animation: shake .35s; border-color: var(--red); }

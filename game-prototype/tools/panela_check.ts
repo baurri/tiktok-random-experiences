@@ -4,8 +4,7 @@
  * lets it drop pieces, sometimes while still dragging): replayed from the log alone (as the clip
  * does) and with the replay's own hourglass dropping them, both must give the same panela and the
  * same log. The pressure lid (daily and free) moves per drop and fusion inside the Pot: its height
- * must match too, also with the kid mode's gentler lid; and the baba do quiabo experiment (strands,
- * groups of 3+) must replay the same. Then the bounce: how high a piece rises after it
+ * must match too, also with the kid mode's gentler lid. Then the bounce: how high a piece rises after it
  * lands, how long until the pot is still, and the most any piece went up in one go in those panelas
  * (a fusion may shove its neighbors aside, not throw them out of the pot).
  *
@@ -98,19 +97,17 @@ for (const mode of ['daily', 'free', 'duo'] as ModeId[]) {
   if (!timed(mode, 2, CLOCK[mode], 5, true)) bad++;
   if (!timed(mode, 3, CLOCK.kids, 0, true)) bad++;
 }
-/** a variant (kid mode's lid, the baba) played by a bot, then replayed from the log alone */
+/** a variant (the kid mode's lid) played by a bot, then replayed from the log alone */
 function variant(label: string, mode: ModeId, s: number, setup: (p: Pot) => void, kind: 'casual' | 'good' | 'robot'): boolean {
   const seed = hash32(s * 71 + mode.length * 13);
   const make = () => { const p = new Pot(new Seq(seed, MODES[mode]), mode === 'duo'); setup(p); return p; };
   const live = make();
   const bot = new Bot(kind, s);
-  let links = 0, groups = 0, pushes = 0, notches = 0;
+  let pushes = 0, notches = 0;
   while (!live.done && live.steps < 60 * 900) {
     bot.update(live);
     live.step(DT);
     for (const e of live.events) {
-      if (e.t === 'link') links++;
-      if (e.t === 'merge' && e.n) groups++;
       if (e.t === 'lid') { if (e.k === 'push') pushes++; else if (e.k === 'down') notches++; }
     }
     live.events.length = 0;
@@ -123,20 +120,16 @@ function variant(label: string, mode: ModeId, s: number, setup: (p: Pot) => void
     re.events.length = 0;
   }
   const ok = re.score === live.score && re.steps === live.steps && re.index === live.index && re.overflow === live.overflow
-    && re.lidY === live.lidY && JSON.stringify(re.links) === JSON.stringify(live.links);
+    && re.lidY === live.lidY;
   console.log(`${label} #${s}: ${ok ? 'igual' : 'DIFERENTE'} (pontos ${live.score}/${re.score}, peças ${live.index}/${re.index}, `
-    + `tampa ${(live.lidY - live.lidTop).toFixed(1)}/${(re.lidY - re.lidTop).toFixed(1)} px, ${notches} descidas, ${pushes} empurrões`
-    + `${live.baba ? `, ${links} fios, ${groups} grupos de 3+` : ''})`);
-  return ok && notches > 0 && (!live.baba || groups > 0);
+    + `tampa ${(live.lidY - live.lidTop).toFixed(1)}/${(re.lidY - re.lidTop).toFixed(1)} px, ${notches} descidas, ${pushes} empurrões)`);
+  return ok && notches > 0;
 }
 for (let s = 1; s <= 3; s++) {
   if (!variant('daily tampa criança', 'daily', s, (p) => p.setLid(Pot.kidsLid(p.lid)), 'casual')) bad++;
   if (!variant('free tampa criança', 'free', s, (p) => p.setLid(Pot.kidsLid(p.lid)), 'casual')) bad++;
 }
-for (let s = 1; s <= 4; s++) {
-  if (!variant('free baba', 'free', s, (p) => p.setBaba(true), s % 2 ? 'casual' : 'good')) bad++;
-}
-if (!variant('free baba + ampulheta', 'free', 5, (p) => { p.setBaba(true); p.setClock(CLOCK.free); }, 'good')) bad++;
+if (!variant('free ampulheta', 'free', 5, (p) => p.setClock(CLOCK.free), 'good')) bad++;
 console.log(bad ? `${bad} replays diferentes` : 'todos os replays iguais');
 
 /** one piece of `tier` dropped in the middle of the empty pot (pile 0) or on a pile of Maxixes; lid:

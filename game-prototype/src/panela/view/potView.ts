@@ -5,7 +5,7 @@ import { BOX, H, MAXIXE_ART, POT, R, TOP, W } from '../sim/rules.ts';
 import { THEME, hexColor } from '../themes.ts';
 import { ART } from './assets.ts';
 import { Cast } from './cast.ts';
-import { Goo, MAXIXE_SLIME, OKRA_SLIME, SLIME, lessMotion, type Fusion } from './goo.ts';
+import { Goo, MAXIXE_SLIME, OKRA_SLIME, lessMotion, type Fusion } from './goo.ts';
 import { BURNER_AREA, Heat, heatMarks, heatStage, mix } from './heat.ts';
 import { Hourglass, sandColor } from './hourglass.ts';
 import { LidView } from './lid.ts';
@@ -19,8 +19,7 @@ import { LidView } from './lid.ts';
  * clip looks exactly like the game. Nothing here changes the Pot (replays stay identical): fusions
  * happen at once in the Pot, and the slime that replays them (goo.ts) only changes how the pieces look.
  * The held piece has an hourglass beside it (hourglass.ts) when the Pot's per-piece timer is on.
- * In the solo modes the danger line is the pressure-cooker lid (lid.ts), drawn where the Pot has it;
- * with the baba do quiabo experiment, slime strands tie the equal pieces (goo.ts draws them).
+ * In the solo modes the danger line is the pressure-cooker lid (lid.ts), drawn where the Pot has it.
  */
 
 export const PLAYER_COLORS = [0xffd23f, 0xff6fb5];
@@ -256,18 +255,18 @@ export class PotView {
 
   /** a fusion (or a feast) seen in this frame's events: the two old sprites burst as slime and the
    *  piece born from it forms as a slime bubble (goo.ts). Only the drawing changes. */
-  private fuse(x: number, y: number, from: number, to: number, gold: boolean, p: Pot, alive: Set<number>, n = 2): void {
-    // the pieces that fused (two; a baba group: n): the Pot already removed them, their sprites are still here
+  private fuse(x: number, y: number, from: number, to: number, gold: boolean, p: Pot, alive: Set<number>): void {
+    // the two pieces that fused: the Pot already removed them, their sprites are still here
     const r0 = Pot.radius(from);
     const near: { s: PieceSprite; d: number }[] = [];
-    const reach = n > 2 ? r0 * (1.4 + n * 0.9) + 40 : r0 * 2.6 + 24;
+    const reach = r0 * 2.6 + 24;
     for (const [id, s] of this.sprites) {
       if (s.tier !== from || s.gone || alive.has(id)) continue;
       const d = Math.hypot(s.sp.x - x, s.sp.y - y);
       if (d <= reach) near.push({ s, d });
     }
     near.sort((u, v) => u.d - v.d);
-    const olds = near.slice(0, n).map((o) => o.s);
+    const olds = near.slice(0, 2).map((o) => o.s);
     const a = olds[0] ?? null;
     const b = olds[1] ?? null;
     for (const s of olds) {
@@ -276,8 +275,6 @@ export class PotView {
       if (s.glow) s.glow.visible = false;
       if (s.form) { if (s.form.serial === s.formN) this.goo.end(s.form); s.form = null; }
     }
-    // a baba group: the others burst as slime where they were, toward the new piece
-    for (const s of olds.slice(2)) this.goo.groupBurst(s.sp.x, s.sp.y, r0, from, s.gold, x, y);
     const f = this.goo.fusion({
       ax: a ? a.sp.x : x - r0 * 0.9, ay: a ? a.sp.y : y, ra: a ? a.sp.rotation : 0, goldA: a ? a.gold : gold,
       bx: b ? b.sp.x : x + r0 * 0.9, by: b ? b.sp.y : y, rb: b ? b.sp.rotation : 0, goldB: b ? b.gold : false,
@@ -312,13 +309,7 @@ export class PotView {
       switch (e.t) {
         case 'merge': {
           const r = Pot.radius(e.tier);
-          const n = e.n ?? 2;
-          this.fuse(e.x, e.y, e.from ?? e.tier - 1, e.tier, e.gold, p, alive ??= new Set(p.pieces.map((q) => q.id)), n);
-          // baba: a group of 3+ fused at once (5+: two steps up)
-          if (n >= 5) {
-            fx.text(W / 2, BOX.top + 70 - up, 'BABA COMBO!', '#c4e47e', 62, 1.6, -30);
-            fx.shake(0.35 * shake);
-          } else if (n > 2) fx.text(e.x, e.y + r + 12, `BABA x${n}`, '#c4e47e', 32, 0.9, -50);
+          this.fuse(e.x, e.y, e.tier - 1, e.tier, e.gold, p, alive ??= new Set(p.pieces.map((q) => q.id)));
           if (calm) fx.ring(e.x, e.y, r * 0.6, r * 1.4, e.gold ? 0xffd23f : 0xffffff, 0.35, 1);
           // above the new piece, so its slime bubble shows
           fx.text(e.x, e.y - r * 0.8, `+${e.pts}`, e.gold ? '#ffd23f' : '#ffffff', 30 + Math.min(20, e.pts / 3), 0.8, -70);
@@ -345,14 +336,6 @@ export class PotView {
           fx.burst(e.x, e.y, 90, [0xffd23f, 0xffffff, 0xff5fa8, 0x7dff9a], 700, 1.6, 10);
           fx.text(W / 2, BOX.top + 140 - up, 'BANQUETE!', '#ffd23f', 76, 1.8, -30);
           fx.shake(0.7 * shake);
-          break;
-        case 'link':
-          // baba: two equal pieces tied by a strand
-          this.goo.splash(e.x, e.y, 3, SLIME[e.tier], 90, 4, 0.2);
-          break;
-        case 'snap':
-          // baba: a strand pulled too far snaps
-          this.goo.splash(e.x, e.y, 5, SLIME[e.tier], 200, 5, 0.3);
           break;
         case 'pop':
           fx.puff(e.x, e.y, 6, 16);
@@ -523,8 +506,6 @@ export class PotView {
         g.arc(q.x, q.y, q.r + 8, -Math.PI / 2, -Math.PI / 2 + u * Math.PI * 2).stroke({ width: 6, color: 0xff4d5e, alpha: 0.9 });
       }
     }
-    // baba: the slime strands between tied pieces (behind them)
-    this.goo.strands(p);
     const cur = p.current;
     const live = cur !== null && !p.done;
     // a Maxixe in flight from Jiló's hands: the holder shows it when it lands

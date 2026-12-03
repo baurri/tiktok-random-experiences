@@ -26,8 +26,6 @@ export interface Recording {
   clock?: { secs: number[]; from: number } | null;
   /** the pressure lid it had (the kid mode's is gentler); missing: none (recordings before the lid) */
   lid?: LidRules | null;
-  /** the baba do quiabo experiment was on */
-  baba?: boolean;
 }
 
 export interface Outro {
@@ -121,8 +119,7 @@ export class ClipMaker {
     const view = new PotView(app.renderer, info);
     app.stage.addChild(view.root);
     const pot = new Pot(new Seq(rec.seed, MODES[rec.mode]), rec.duo);
-    // the same rules as the game: the baba, the lid it had (none in recordings made before the lid)
-    if (rec.baba) pot.setBaba(true);
+    // the same rules as the game: the lid it had (none in recordings made before the lid)
     pot.setLid(rec.lid ?? null);
     // the hourglass shows as it did, but only the log drops pieces (its timeouts are in the log)
     if (rec.clock) { pot.setClock(rec.clock.secs, rec.clock.from); pot.clockDrops = false; }

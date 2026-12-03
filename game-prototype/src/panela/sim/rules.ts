@@ -76,18 +76,26 @@ export interface SeqRules {
  * pot's center) starts `start` px below the rim, seated in the rim opening, goes down `down` px with every piece dropped
  * (four values: at the first piece and where heat stages 1, 2 and 3 begin, linear in between, like
  * CLOCK) and every fusion pushes it back up by `push[tier]` px (the tier the fusion creates: small
- * fusions a little, big ones a lot); a popped Maxixe pushes `pop`, a banquet `feast`. It never rises
- * above where it started nor goes lower than `low` px below the rim. A piece resting above its underside
- * for R.overTime seconds: the panela whistles (game over). Moved per drop and per fusion inside the Pot
- * (never by the wall clock), so replays, the clip and the bots see exactly the same lid. It glides
- * there `move` px per fixed step (down, up).
+ * fusions a little, big ones a lot; each extra fusion of the same chain pushes `combo` more); a popped
+ * Maxixe pushes `pop`, a banquet `feast`. It always comes down to the food: while more than `room` px of
+ * room is left between it and the pile, each notch also takes `sink` of the extra room (Dec 3 2026: with
+ * fixed small notches it stayed by the rim the whole panela, ~15 px below its start, and changed nothing:
+ * "a tampa não está gerando nenhuma pressão"). It never rises above where it started nor goes lower than
+ * `low` px below the rim. A piece resting above its underside for R.overTime seconds: the panela
+ * whistles (game over). Moved per drop and per fusion inside the Pot (never by the wall clock), so
+ * replays, the clip and the bots see exactly the same lid. It glides there `move` px per fixed step (down, up).
  */
 export interface LidRules {
   start: number;
   down: [number, number, number, number];
   push: number[];
+  /** extra push for each extra fusion of the same chain (×(1 + combo·(chain − 1))) */
+  combo: number;
   pop: number;
   feast: number;
+  /** room (px) the lid leaves above the food before it sinks faster, and the share of the extra room each notch takes */
+  room: number;
+  sink: number;
   low: number;
   move: [number, number];
   /** px between a piece's art and the underside that still counts as pressing it */
@@ -95,12 +103,14 @@ export interface LidRules {
 }
 
 export const LID: Record<'daily' | 'free', LidRules> = {
-  /** seated in the rim opening (54 px: the art's underside), 46 px above the old line (100); calm at
-   *  first (3 px a drop), faster through the heat stages, 7 px in the last 10 pieces */
-  daily: { start: 54, down: [3, 5, 6, 7], push: [0, 2, 4, 7, 12, 20, 32, 48, 66], pop: 14, feast: 80, low: 330, move: [1.5, 5], touch: 10 },
-  /** endless: calm at first, faster at the heat stages (63/117/180 pieces); fusions push harder, so
-   *  skill keeps the lid up for longer */
-  free: { start: 54, down: [3, 6, 8, 10], push: [0, 3, 6, 10, 17, 28, 45, 67, 92], pop: 14, feast: 110, low: 330, move: [1.5, 5], touch: 10 },
+  /** seated in the rim opening (54 px: the art's underside); it closes down to ~240 px above the food in
+   *  the first notches, then 4 px a drop, faster through the heat stages, 7 px in the last 10 pieces.
+   *  Bots, 60 panelas (tools/panela_sim.ts): it rides ~100 px below its start (was 15), the room over
+   *  the food shrinks from ~255 to ~105 px; overflows casual 40% (was 20%), good 25% (was 33%), robot 2% */
+  daily: { start: 54, down: [4, 5, 6, 7], push: [0, 3, 6, 10, 16, 24, 36, 52, 70], combo: 0.3, pop: 14, feast: 90, room: 240, sink: 0.35, low: 330, move: [1.5, 5], touch: 10 },
+  /** endless: faster at the heat stages (63/117/180 pieces); fusions push harder, so skill keeps the lid
+   *  up for longer (bots: over at piece ~110 casual, ~130 good, as before; now the lid is in play) */
+  free: { start: 54, down: [4, 6, 8, 10], push: [0, 3, 6, 10, 17, 28, 45, 67, 92], combo: 0.3, pop: 14, feast: 110, room: 240, sink: 0.35, low: 330, move: [1.5, 5], touch: 10 },
 };
 
 /**
@@ -111,32 +121,8 @@ export const LID: Record<'daily' | 'free', LidRules> = {
  */
 export const LID_SHAPE = { cx: (W - 816 * R.potScale) / 2 + 407 * R.potScale, a: 296 * R.potScale, b: 73.4 * R.potScale };
 
-/** kid mode: the same lid, gentler (it goes down slower and the fusions push it more) */
-export const LID_KIDS = { down: 0.6, push: 1.5 };
-
-/**
- * Baba do quiabo (an experiment: Panela livre only, off by default, never in the Panela do Dia). Equal
- * pieces that touch are tied by a stretchy slime strand instead of fusing; a connected group of `group`
- * or more equal pieces cooks for `wait` seconds (more equal pieces may join it) and then fuses all at
- * once into the next piece (`combo` or more: two steps up, "BABA COMBO!"). A strand pulls its two pieces together (`pull` of the gap per position pass, never adding
- * speed) and snaps when they are pulled farther apart than `snap` times their touching distance.
- * Points: the new piece's value × pieces in the group / 2 (a pair would be ×1). The lid is pushed by
- * push[tier] × `lidK` × pieces / 2. `seq`: spawn weights for it (three of a kind are needed, so more
- * small pieces), replacing the free mode's.
- */
-export const BABA = {
-  group: 3,
-  combo: 5,
-  pull: 0.012,
-  snap: 1.55,
-  lidK: 2,
-  /** seconds a group of 3+ cooks before it fuses (more equal pieces can join it: the way to a combo) */
-  wait: 0.8,
-  seq: {
-    weights: [40, 30, 18, 8, 4],
-    late: [{ at: 60, weights: [34, 30, 20, 10, 6] }, { at: 120, weights: [30, 28, 22, 12, 8] }],
-  } satisfies Partial<SeqRules>,
-};
+/** kid mode: the same lid, gentler (it goes down slower, the fusions push it more, it leaves more room) */
+export const LID_KIDS = { down: 0.6, push: 1.5, room: 60 };
 
 export type ModeId = 'daily' | 'free' | 'duo';
 

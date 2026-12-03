@@ -2,11 +2,13 @@
  * The tester robot (look-ahead, strong) plays each Panela do Dia before it goes live: a sequence it
  * can't finish is replaced by the next candidate seed of that day (up to 6 tries). Then the rival
  * "Robô" printed on the result card (the 'good' bot: a solid player, beatable) plays the chosen
- * sequence. Output: public/panela/daily.json with the seed and the rival's result for every day.
+ * sequence. Output: public/panela/daily.json with the seed and the rival's result for every day. Days
+ * outside the range keep what the file already had (a day already live must keep its sequence).
  *
  *   node tools/panela_daily.ts 1 60     # days #1..#60
+ *   node tools/panela_daily.ts 4 60     # from #4 on, #1..#3 untouched
  */
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { Bot } from '../src/panela/sim/bot.ts';
 import { dailySeed, type DailyTable } from '../src/panela/sim/daily.ts';
 import { Pot } from '../src/panela/sim/pot.ts';
@@ -27,7 +29,8 @@ function play(seed: number, kind: 'robot' | 'good') {
   return { score: pot.score, tier: pot.maxTier, complete: pot.complete };
 }
 
-const days: DailyTable = {};
+const out = new URL('../public/panela/daily.json', import.meta.url);
+const days: DailyTable = existsSync(out) ? (JSON.parse(readFileSync(out, 'utf8')) as { days: DailyTable }).days ?? {} : {};
 let retries = 0;
 for (let n = from; n <= to; n++) {
   let pick: { seed: number; r: ReturnType<typeof play> } | null = null;
@@ -43,6 +46,5 @@ for (let n = from; n <= to; n++) {
   console.log(`#${n}: seed ${pick!.seed} · testador ${pick!.r.score}${pick!.r.complete ? '' : ' (não completou)'} · rival ${rival.score} pts, maior peça ${rival.tier}${rival.complete ? '' : ', transbordou'}`);
 }
 mkdirSync(new URL('../public/panela/', import.meta.url), { recursive: true });
-const out = new URL('../public/panela/daily.json', import.meta.url);
 writeFileSync(out, JSON.stringify({ epoch: '2026-12-01', generated: new Date().toISOString(), days }, null, 0));
 console.log(`ok: ${to - from + 1} dias, ${retries} sequências trocadas`);

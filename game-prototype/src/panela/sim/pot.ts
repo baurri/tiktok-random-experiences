@@ -1,12 +1,11 @@
-import { BABA, BOX, LID_KIDS, LID_SHAPE, R, TOP, type LidRules, type SeqRules } from './rules.ts';
+import { BOX, LID_KIDS, LID_SHAPE, R, TOP, type LidRules, type SeqRules } from './rules.ts';
 import { Seq, type Item } from './seq.ts';
 
 /**
  * The Panela: drop pieces, equal pieces that touch fuse into the next one, Maxixes take room and
  * only pop when a fusion happens next to them. A resting piece above the line for R.overTime
  * seconds overflows the pot. In the solo modes the line is a pressure-cooker lid (LidRules in
- * rules.ts) that goes down with every drop and is pushed back up by fusions. Optional experiment:
- * the baba do quiabo (BABA in rules.ts), where equal pieces tie by strands and groups of 3+ fuse.
+ * rules.ts) that goes down with every drop and is pushed back up by fusions.
  * Pure rules (no drawing, no clock): the game, the bots, the clip replay and the terminal balance
  * runs all use this same class, stepped at a fixed 60 Hz.
  */
@@ -18,22 +17,17 @@ export interface Piece {
   gold: boolean;
   x: number; y: number; px: number; py: number; r: number;
   age: number; dead: boolean;
-  /** baba: fixed steps its group of 3+ has been cooking (it fuses at BABA.wait) */
-  bt?: number;
 }
 
 export type PotEvent =
   | { t: 'drop'; x: number; y: number; tier: number; gold: boolean; who: number }
   /** the hourglass ran out: the piece dropped by itself (the 'drop' event follows) */
   | { t: 'timeout'; x: number; y: number; who: number }
-  /** a fusion; baba: `n` pieces of tier `from` fused at once (from = tier - 1 when missing) */
-  | { t: 'merge'; x: number; y: number; tier: number; gold: boolean; chain: number; pts: number; who: number; from?: number; n?: number }
+  /** a fusion: two pieces of tier - 1 became one of `tier` */
+  | { t: 'merge'; x: number; y: number; tier: number; gold: boolean; chain: number; pts: number; who: number }
   /** the pressure lid moved: down a notch (a drop), pushed up (a fusion of `tier`; -1: a Maxixe popped),
    *  or burst (it whistled: game over). y: its underside now; dy: how much it actually moved */
   | { t: 'lid'; k: 'down' | 'push' | 'burst'; y: number; dy: number; tier: number }
-  /** baba: two equal pieces were tied by a strand (x, y: between them) / a strand snapped */
-  | { t: 'link'; x: number; y: number; tier: number }
-  | { t: 'snap'; x: number; y: number; tier: number }
   | { t: 'feast'; x: number; y: number; pts: number; who: number }
   | { t: 'pop'; x: number; y: number; pts: number; who: number }
   | { t: 'danger' }
@@ -91,8 +85,6 @@ let walls = new Uint8Array(64);
 let pairs = new Int32Array(512);
 let seen = new Int32Array(64 * 64);
 let tick = 0;
-/** baba: the strands of this step as pairs of piece indices */
-let lk = new Int32Array(128);
 
 /** new normal speed of a contact (per substep, + = apart) after the position passes, from the speed it
  *  had before them (vn0) and the one the corrections left (vn): a fast landing keeps a fraction of its
@@ -167,10 +159,6 @@ export class Pot {
   lidY: number = BOX.danger;
   lidGoal: number = BOX.danger;
   lidTop: number = BOX.danger;
-  /** baba do quiabo (BABA in rules.ts): equal pieces tie by strands and groups of 3+ fuse at once */
-  baba = false;
-  /** the strands: pairs of piece ids (smaller first), in the order they were tied */
-  links: [number, number][] = [];
   private nextId = 1;
   private calm = 0;
   private dangerPeak = 0;
@@ -221,15 +209,7 @@ export class Pot {
   static kidsLid(l: LidRules | null): LidRules | null {
     if (!l) return null;
     return { ...l, down: l.down.map((d) => d * LID_KIDS.down) as LidRules['down'], push: l.push.map((p) => p * LID_KIDS.push),
-      pop: l.pop * LID_KIDS.push, feast: l.feast * LID_KIDS.push };
-  }
-
-  /** turn the baba do quiabo on (its own spawn weights: BABA.seq); before the first drop */
-  setBaba(on: boolean): void {
-    if (!on || this.baba || this.index > 0) return;
-    this.baba = true;
-    this.seq = new Seq(this.seq.seed, { ...this.seq.rules, ...BABA.seq });
-    this.marks = stageMarks(this.seq.rules, this.duo);
+      pop: l.pop * LID_KIDS.push, feast: l.feast * LID_KIDS.push, room: l.room + LID_KIDS.room };
   }
 
   /** y nothing may rest above: the lid's underside, or the fixed danger line */
@@ -259,6 +239,22 @@ export class Pot {
     const moved = y - this.lidGoal;
     this.lidGoal = y;
     this.events.push({ t: 'lid', k, y, dy: moved, tier });
+  }
+
+  /** how far the lid goes down at this drop: the stage's notch, plus `sink` of the room above
+   *  `room` px (the room: from where the lid is going to the food under it, along its curved underside).
+   *  So the lid always comes down to the food (at the start it closes in a few big notches) and the
+   *  pile can never leave it hanging far above, out of play */
+  private notch(): number {
+    const l = this.lid!;
+    let food = this.box.bottom;
+    const { cx, a, b } = LID_SHAPE;
+    for (const p of this.pieces) {
+      if (p.age < 0.6) continue;
+      const u = (p.x - cx) / a;
+      food = Math.min(food, p.y - p.r + b - b * Math.sqrt(Math.max(0, 1 - u * u)));
+    }
+    return this.atStage(l.down, this.index - 1) + l.sink * Math.max(0, food - this.lidGoal - l.room);
   }
 
   /** the current piece's limit in fixed steps (0: not timed) */
@@ -303,8 +299,8 @@ export class Pot {
     if (this.duo) this.turn = 1 - this.turn;
     if (it.tier > this.maxTier) this.maxTier = it.tier;
     this.events.push({ t: 'drop', x: this.dropX, y, tier: it.tier, gold: it.gold, who: this.lastDropper });
-    // the pressure lid goes down a notch with every piece
-    if (this.lid) this.moveLid(this.atStage(this.lid.down, this.index - 1), 'down', it.tier);
+    // the pressure lid goes down a notch with every piece, a bigger one while it is far above the food
+    if (this.lid) this.moveLid(this.notch(), 'down', it.tier);
     this.aim(this.dropX);
     return true;
   }
@@ -351,21 +347,6 @@ export class Pot {
     if (seen.length < n * n) seen = new Int32Array(n * n * 2);
     /** deepest any piece was pushed into the lid in this step */
     let pen = 0;
-    // baba: the strands as pairs of indices (the pieces array only changes in merge(), after the physics)
-    let nl = 0;
-    if (this.baba && this.links.length) {
-      if (lk.length < this.links.length * 2) lk = new Int32Array(this.links.length * 4);
-      const at = new Map<number, number>();
-      for (let i = 0; i < n; i++) at.set(ps[i].id, i);
-      for (const [a, c] of this.links) {
-        const ia = at.get(a);
-        const ic = at.get(c);
-        if (ia === undefined || ic === undefined) continue;
-        lk[nl * 2] = ia;
-        lk[nl * 2 + 1] = ic;
-        nl++;
-      }
-    }
     for (let s = 0; s < SUB; s++) {
       if (++tick > 2e9) { seen.fill(0); tick = 1; }
       for (let i = 0; i < n; i++) {
@@ -411,21 +392,6 @@ export class Pot {
             c.x += (dx / d) * k * ma;
             c.y += (dy / d) * k * ma;
           }
-        }
-        // baba: each strand pulls its two pieces (equal, so equally) a little toward touching
-        for (let k = 0; k < nl; k++) {
-          const a = ps[lk[k * 2]];
-          const c = ps[lk[k * 2 + 1]];
-          const dx = c.x - a.x;
-          const dy = c.y - a.y;
-          const d = Math.hypot(dx, dy) || 0.01;
-          const gap = d - a.r - c.r;
-          if (gap <= 0) continue;
-          const m = (BABA.pull * gap) / d / 2;
-          a.x += dx * m;
-          a.y += dy * m;
-          c.x -= dx * m;
-          c.y -= dy * m;
         }
         for (let i = 0; i < n; i++) {
           const p = ps[i];
@@ -496,7 +462,7 @@ export class Pot {
     }
     // a jammed pile pushing into the lid lifts it (it rests on the food, it never crushes it)
     if (lid && pen > 0.25) this.lidY = Math.max(this.lidTop, this.lidY - Math.min(pen, lid.move[1]));
-    if (this.baba) this.babaMerge(h); else this.merge(h);
+    this.merge(h);
     let fast = 0;
     let over = false;
     for (const p of this.pieces) {
@@ -572,8 +538,7 @@ export class Pot {
   }
 
   /**
-   * Equal pieces fuse into one `up` steps higher (two Lendários or more: a banquet, they all leave the
-   * pot). A pair is the normal fusion; the baba fuses groups of 3+ (points and lid push × pieces / 2).
+   * Equal pieces fuse into one `up` steps higher (two Lendários: a banquet, both leave the pot).
    */
   private fuse(g: Piece[], up: number, born: Piece[], h: number): void {
     const n = g.length;
@@ -598,7 +563,6 @@ export class Pot {
     const mult = 1 + R.combo * (this.chain - 1);
     const size = n / 2;
     const l = this.lid;
-    const lk = this.baba ? BABA.lidK * size : 1;
     let r: number;
     if (from >= TOP) {
       // two Lendários: a banquet, both leave the pot
@@ -606,7 +570,7 @@ export class Pot {
       this.credit(pts);
       this.events.push({ t: 'feast', x, y, pts, who: this.lastDropper });
       this.moments.push({ step: this.steps, w: 500 });
-      if (l) this.moveLid(-l.feast * lk, 'push', TOP);
+      if (l) this.moveLid(-l.feast, 'push', TOP);
       r = Pot.radius(TOP);
     } else {
       const tier = Math.min(TOP, from + up);
@@ -619,10 +583,9 @@ export class Pot {
       if (tier > this.maxTier) this.maxTier = tier;
       const cell = this.cellOf(this.index - 1);
       if (cell >= 0 && tier > this.cells[cell]) this.cells[cell] = tier;
-      this.events.push(n > 2 ? { t: 'merge', x, y, tier, gold, chain: this.chain, pts, who: this.lastDropper, from, n }
-        : { t: 'merge', x, y, tier, gold, chain: this.chain, pts, who: this.lastDropper });
+      this.events.push({ t: 'merge', x, y, tier, gold, chain: this.chain, pts, who: this.lastDropper });
       this.moments.push({ step: this.steps, w: tier * tier * (gold ? 2 : 1) * (1 + 0.5 * (this.chain - 1)) * size + (tier === TOP ? 250 : 0) });
-      if (l) this.moveLid(-l.push[tier] * lk, 'push', tier);
+      if (l) this.moveLid(-l.push[tier] * (1 + l.combo * (this.chain - 1)), 'push', tier);
     }
     // Maxixes touching the fusion pop
     for (const q of this.pieces) {
@@ -636,86 +599,6 @@ export class Pot {
         if (l) this.moveLid(-l.pop, 'push', -1);
       }
     }
-  }
-
-  /**
-   * Baba do quiabo, after the physics of each step: strands pulled too far snap, equal pieces that touch
-   * get tied, and every connected group of BABA.group or more equal pieces fuses at once (BABA.combo or
-   * more: two steps up).
-   */
-  private babaMerge(h: number): void {
-    const ps = this.pieces;
-    const n = ps.length;
-    const at = new Map<number, number>();
-    for (let i = 0; i < n; i++) at.set(ps[i].id, i);
-    const key = (a: number, b: number) => a * 2097152 + b;
-    const tied = new Set<number>();
-    // strands of pieces that left, and strands pulled too far, go
-    const kept: [number, number][] = [];
-    for (const lnk of this.links) {
-      const ia = at.get(lnk[0]);
-      const ib = at.get(lnk[1]);
-      if (ia === undefined || ib === undefined) continue;
-      const a = ps[ia];
-      const c = ps[ib];
-      if (a.dead || c.dead) continue;
-      if (Math.hypot(c.x - a.x, c.y - a.y) > (a.r + c.r) * BABA.snap) {
-        this.events.push({ t: 'snap', x: (a.x + c.x) / 2, y: (a.y + c.y) / 2, tier: a.tier });
-        continue;
-      }
-      kept.push(lnk);
-      tied.add(key(lnk[0], lnk[1]));
-    }
-    // equal pieces that touch get tied
-    for (let i = 0; i < n; i++) {
-      const a = ps[i];
-      if (a.dead || a.tier < 0) continue;
-      for (let j = i + 1; j < n; j++) {
-        const c = ps[j];
-        if (c.dead || c.tier !== a.tier) continue;
-        if (Math.hypot(c.x - a.x, c.y - a.y) > a.r + c.r + R.mergeSlack) continue;
-        const k = key(a.id, c.id);
-        if (tied.has(k)) continue;
-        tied.add(k);
-        kept.push([a.id, c.id]);
-        this.events.push({ t: 'link', x: (a.x + c.x) / 2, y: (a.y + c.y) / 2, tier: a.tier });
-      }
-    }
-    // connected groups (union-find over the strands)
-    const up = new Int32Array(n);
-    for (let i = 0; i < n; i++) up[i] = i;
-    const root = (i: number): number => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
-    for (const [a, c] of kept) {
-      const ra = root(at.get(a)!);
-      const rc = root(at.get(c)!);
-      if (ra !== rc) up[Math.max(ra, rc)] = Math.min(ra, rc);
-    }
-    const groups = new Map<number, Piece[]>();
-    for (let i = 0; i < n; i++) {
-      const r = root(i);
-      if (r === i && !groups.has(r)) continue;
-      let g = groups.get(r);
-      if (!g) { g = [ps[r]]; groups.set(r, g); }
-      if (r !== i) g.push(ps[i]);
-    }
-    // a group of 3+ cooks for BABA.wait seconds (more equal pieces may join it), then fuses at once;
-    // a piece out of such a group (a snapped strand) starts over
-    const born: Piece[] = [];
-    const cooking = new Set<Piece>();
-    const wait = Math.round(BABA.wait * 60);
-    for (const g of groups.values()) {
-      if (g.length < BABA.group) continue;
-      let t = 0;
-      for (const q of g) if ((q.bt ?? 0) > t) t = q.bt!;
-      t++;
-      for (const q of g) { q.bt = t; cooking.add(q); }
-      if (t < wait) continue;
-      g.sort((a, b) => a.id - b.id);
-      this.fuse(g, g.length >= BABA.combo ? 2 : 1, born, h);
-    }
-    for (const q of ps) if (q.bt && !cooking.has(q)) q.bt = 0;
-    this.links = kept.filter(([a, c]) => !ps[at.get(a)!].dead && !ps[at.get(c)!].dead);
-    if (born.length || ps.some((p) => p.dead)) this.pieces = ps.filter((p) => !p.dead).concat(born);
   }
 
   /** copy for the bot's look-ahead (no events, same sequence) */
@@ -737,9 +620,7 @@ export class Pot {
     c.lidY = this.lidY;
     c.lidTop = this.lidTop;
     c.lidGoal = this.lidGoal;
-    c.baba = this.baba;
     c.marks = this.marks;
-    c.links = this.links.map(([a, b]) => [a, b] as [number, number]);
     return c;
   }
 
