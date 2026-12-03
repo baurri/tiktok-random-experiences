@@ -6,6 +6,7 @@ Sources (art-gen/theme-chars/sheets/): <theme>_hero.png (hero_actions, 4x2), <th
 (4x2) and <theme>_jilo_walk_roar.png (top row walk, bottom row roar), white background, generated
 from the default sheets (art-gen/theme-chars/prompts.py). A single redrawn frame can replace one cell:
 <theme>_<strip>_f<i>.png (one character on white, i 0-based in the strip), e.g. natal_jilo_roar_f2.png.
+The strip's scale still comes from the sheet, so such a fix leaves the other frames untouched.
 
 Each frame is cut like tools/cut_frames.py does (white background removed, stray motion marks
 dropped), then fitted onto the matching frame of the default strip (public/frames/<strip>.png): one
@@ -134,16 +135,17 @@ def fit(theme: str, strip: str, sheet_img: np.ndarray | None) -> dict:
     refs = [cv2.copyMakeBorder((d[..., 3] > 128).astype(np.float32), PAD, PAD, PAD, PAD, cv2.BORDER_CONSTANT, value=0) for d in dfr]
     # one scale for the strip (coarse at half size, then fine), a shift per frame
     half = [cv2.resize(r, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA) for r in refs]
+    # the strip scale comes from the sheet: a replaced frame is scored with the sheet cell it replaces,
+    # so adding a single-frame fix does not move the other frames
+    sheet_fr = [crop(fr[cell_ids[i]]['img']) if i in fixed else t for i, t in enumerate(themed)]
     def score(s, rs, k):
         tot = 0.0
-        for i, (t, r) in enumerate(zip(themed, rs)):
-            if i in fixed:
-                continue
+        for i, (t, r) in enumerate(zip(sheet_fr, rs)):
             m = cv2.resize((t[..., 3] > 128).astype(np.float32), None, fx=s * k, fy=s * k, interpolation=cv2.INTER_AREA)
             tot += best_shift(r, m)[0]
         return tot
     # the themed frames come from a ~1K sheet: start from the ratio of heights
-    base = np.median([dfr[i][..., 3].any(axis=1).sum() / themed[i].shape[0] for i in range(n)])
+    base = np.median([dfr[i][..., 3].any(axis=1).sum() / sheet_fr[i].shape[0] for i in range(n)])
     coarse = max((base * s for s in SCALES), key=lambda s: score(s, half, 0.5))
     s = max(np.arange(coarse - 0.03, coarse + 0.031, 0.005), key=lambda s: score(s, refs, 1.0))
     placed = []

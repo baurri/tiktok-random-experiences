@@ -1,15 +1,15 @@
 import { dayDate } from './sim/daily.ts';
-import { CELLS } from './sim/pot.ts';
 import { NAMES, TOP } from './sim/rules.ts';
 import type { Result } from './store.ts';
 import { THEME, pieceSrc } from './themes.ts';
 import { fmt, pts } from './ui.ts';
 
 /**
- * Sharing without a server: a short spoiler-free text (like Wordle's squares: the title, the row of
- * the panela, the best piece and the score, the link), a card image, and the "Bate a minha?" link
- * that carries everything needed to replay the same panela (the day or the seed) plus the score to
- * beat. Solo play carries no names.
+ * Sharing without a server: a short spoiler-free text (like Wordle's squares: the title, the ladder of
+ * the pieces reached, the score, the link), a card image, and the "Consegue me superar?" link that
+ * carries everything needed to replay the same panela (the day or the seed) plus the score to beat.
+ * Solo play carries no names. One panela, one attempt that counts (main.ts): a practice ("treino")
+ * says so and carries no challenge, only the game's link.
  */
 
 const EMOJI = ['🟢', '🟡', '🟠', '🔴', '🟣', '🔵', '😎', '👞', '👑'];
@@ -17,6 +17,8 @@ const EMOJI = ['🟢', '🟡', '🟠', '🔴', '🟣', '🔵', '😎', '👞', '
 export interface ShareCtx {
   /** a challenge: the score that was to beat */
   target?: { score: number } | null;
+  /** a practice ("treino"): it beats nobody and challenges nobody */
+  practice?: boolean;
 }
 
 export function baseUrl(): string {
@@ -36,26 +38,23 @@ export function shortDate(n: number): string {
   return dayDate(n).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '');
 }
 
-/** the row of the card: best piece of each tenth, 💥 where it overflowed */
+/** the ladder of the pieces (Semente → Lendário): the ones reached in this panela lit, the rest dark.
+ *  The same picture as the menu's ladder, so it reads without words (Dec 3 2026: the old row, the best
+ *  piece of each tenth of the panela, was pretty but nobody understood it) */
 export function row(r: Result): string {
-  if (r.length === null) {
-    // endless: the ladder reached
-    return EMOJI.map((e, i) => (i <= r.tier ? e : '⚫')).join('');
-  }
-  let s = '';
-  for (let i = 0; i < CELLS; i++) {
-    if (r.overflow && i === r.overCell) s += '💥';
-    else if (r.overflow && i > r.overCell) s += '⚫';
-    else s += r.cells[i] >= 0 ? EMOJI[r.cells[i]] : '⚪';
-  }
-  return s;
+  return EMOJI.map((e, i) => (i <= r.tier ? e : '⚫')).join('');
 }
 
-export function title(r: Result): string {
+/** the line under the title, the same on the result screen, the card and the text: the day and the
+ *  day's theme (the free panela: its name and the theme); a practice says so */
+export function subtitle(r: Result, practice = r.kind === 'practice'): string {
+  if (r.kind === 'duo') return 'Panela a dois';
+  return `${r.day !== null ? shortDate(r.day) : 'Panela livre'} · ${THEME.name}${practice ? ' · treino' : ''}`;
+}
+
+export function title(r: Result, practice = r.kind === 'practice'): string {
   if (r.kind === 'duo') return 'Panela a dois 🍲';
-  const tag = r.kind === 'practice' ? ' · treino' : r.kind === 'challenge' ? ' · desafio' : '';
-  if (r.day !== null) return `Panela do Quiabo #${r.day}${tag} 🍲`;
-  return `Panela do Quiabo · livre${tag} 🍲`;
+  return `Panela do Quiabo 🍲 ${subtitle(r, practice)}`;
 }
 
 /** where the Panela do Dia stopped, as numbers ("34/80"); the free panela has no end to count to */
@@ -64,18 +63,19 @@ export function stopAt(r: Result): string {
 }
 
 export function shareText(r: Result, ctx: ShareCtx, link: string | null): string {
-  const lines = [title(r)];
+  const practice = !!ctx.practice;
+  const lines = [title(r, practice)];
   if (r.kind === 'duo' && r.names && r.scores) {
     lines.push(`${r.names[0]} ${fmt(r.scores[0])} × ${fmt(r.scores[1])} ${r.names[1]}`);
     if (r.loser !== undefined && r.loser >= 0) lines.push(`💥 ${r.names[r.loser]}`);
   } else {
-    // the row already shows where it whistled (💥) or that it was completed
+    // the ladder reached, then the score and how the panela ended (completed ✅, whistled 💥 at piece n)
     lines.push(row(r));
-    const t = Math.max(0, r.tier);
-    lines.push(`${EMOJI[t]} ${pts(r.score)}`);
-    if (ctx.target && r.score > ctx.target.score) lines.push(`🎯 Bati ${fmt(ctx.target.score)}!`);
+    const end = r.complete ? ' ✅' : r.overflow && r.length !== null ? ` 💥 ${stopAt(r)}` : '';
+    lines.push(`${pts(r.score)}${end}`);
+    if (!practice && ctx.target && r.score > ctx.target.score) lines.push(`🎯 Superei ${fmt(ctx.target.score)}!`);
   }
-  if (link) lines.push(`Bate a minha? ${link}`);
+  if (link) lines.push(`${practice ? 'Bora jogar?' : 'Consegue me superar?'} ${link}`);
   return lines.join('\n');
 }
 
@@ -86,6 +86,32 @@ function loadImg(src: string): Promise<HTMLImageElement> {
     im.onerror = rej;
     im.src = src;
   });
+}
+
+/** the piece's shape filled with one color, on a canvas M px bigger on each side */
+const M = 3;
+function shape(im: HTMLImageElement, size: number, color: string): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = size + 2 * M;
+  const g = c.getContext('2d')!;
+  g.drawImage(im, M, M, size, size);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = color;
+  g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
+/** a piece still to reach: its shape, dark, with a thin light edge (the menu's secret look); drawn
+ *  M px up and left of the piece's own box */
+function silhouette(im: HTMLImageElement, size: number): HTMLCanvasElement {
+  const light = shape(im, size, 'rgba(255,255,255,0.5)');
+  const dark = shape(im, size, '#2a1838');
+  const c = document.createElement('canvas');
+  c.width = c.height = size + 2 * M;
+  const g = c.getContext('2d')!;
+  for (const [dx, dy] of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]]) g.drawImage(light, dx, dy);
+  g.drawImage(dark, 0, 0);
+  return c;
 }
 
 function outlined(g: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, fill: string, stroke = 14): void {
@@ -124,9 +150,8 @@ export async function cardImage(r: Result, ctx: ShareCtx, linkText: string): Pro
     g.fillRect(0, 300, 1080, 1050);
   } catch { /* plain background */ }
   outlined(g, 'PANELA DO QUIABO', 540, 110, 100, '#ffd23f', 18);
-  const tag = r.kind === 'practice' ? ' · treino' : r.kind === 'challenge' ? ' · desafio' : '';
-  const sub = r.kind === 'duo' ? 'Panela a dois' : r.day !== null ? `Panela do Dia #${r.day}${tag || ` · ${shortDate(r.day)}`}` : `Panela livre${tag}`;
-  outlined(g, sub, 540, 200, 50, '#ffffff', 12);
+  const practice = !!ctx.practice;
+  outlined(g, subtitle(r, practice), 540, 200, 50, '#ffffff', 12);
   const t = Math.max(0, r.tier);
   // the best piece, with a glow
   const glow = g.createRadialGradient(540, 470, 40, 540, 470, 300);
@@ -143,36 +168,35 @@ export async function cardImage(r: Result, ctx: ShareCtx, linkText: string): Pro
     if (r.loser !== undefined && r.loser >= 0) outlined(g, `${r.names[r.loser]} transbordou!`, 540, 940, 54, '#ff8a8a', 12);
   } else {
     outlined(g, pts(r.score), 540, 830, 112, '#ffd23f', 20);
-    // the row: one piece per tenth (or the ladder in endless mode)
-    const n = r.length === null ? TOP + 1 : CELLS;
-    const size = 84;
-    const gap = 10;
+    // the ladder: every piece from the Semente up, the ones reached in color (the best one ringed), the
+    // rest as dark silhouettes, still to reach
+    const n = TOP + 1;
+    const size = 88;
+    const gap = 26;
     const x0 = 540 - (n * size + (n - 1) * gap) / 2 + size / 2;
+    const y = 975;
     for (let i = 0; i < n; i++) {
       const x = x0 + i * (size + gap);
-      const y = 965;
-      let tier: number;
-      if (r.length === null) tier = i <= r.tier ? i : -2;
-      else if (r.overflow && i === r.overCell) tier = -3;
-      else if (r.overflow && i > r.overCell) tier = -2;
-      else tier = r.cells[i];
-      g.beginPath();
-      g.arc(x, y, size / 2, 0, Math.PI * 2);
-      g.fillStyle = tier === -3 ? '#e0283c' : 'rgba(27,13,38,0.85)';
-      g.fill();
-      g.lineWidth = 4;
-      g.strokeStyle = 'rgba(255,255,255,0.25)';
-      g.stroke();
-      const im = tier >= 0 ? pieces[tier] : null;
-      if (im) g.drawImage(im, x - size / 2 + 4, y - size / 2 + 4, size - 8, size - 8);
-      else if (tier === -3) outlined(g, '!', x, y + 2, 56, '#ffffff', 8);
+      if (i > 0) outlined(g, '›', x - (size + gap) / 2, y - 2, 40, 'rgba(255,255,255,0.55)', 6);
+      const im = pieces[i];
+      if (i === t) {
+        const ring = g.createRadialGradient(x, y, size * 0.35, x, y, size * 0.85);
+        ring.addColorStop(0, 'rgba(255,210,63,0.75)');
+        ring.addColorStop(1, 'rgba(255,210,63,0)');
+        g.fillStyle = ring;
+        g.fillRect(x - size, y - size, size * 2, size * 2);
+      }
+      if (!im) continue;
+      const s2 = i === t ? size * 1.12 : size;
+      if (i <= t) g.drawImage(im, x - s2 / 2, y - s2 / 2, s2, s2);
+      else g.drawImage(silhouette(im, size), x - size / 2 - M, y - size / 2 - M);
     }
-    // one short line under the row: completed, where it stopped (numbers), a challenge beaten
-    const end = r.complete ? 'Completa!' : stopAt(r);
-    if (end) outlined(g, end, 540, 1068, 48, r.complete ? '#7dff9a' : '#ffb3b3', 12);
-    if (ctx.target && r.score > ctx.target.score) outlined(g, 'Meta batida!', 540, 1138, 44, '#7dff9a', 10);
+    // one short line under it: completed, or where it whistled (piece n of the panela), a challenge beaten
+    const end = r.complete ? 'Completa!' : r.overflow && r.length !== null ? `Apitou! ${stopAt(r)}` : '';
+    if (end) outlined(g, end, 540, 1078, 48, r.complete ? '#7dff9a' : '#ffb3b3', 12);
+    if (!practice && ctx.target && r.score > ctx.target.score) outlined(g, 'Meta batida!', 540, 1144, 44, '#7dff9a', 10);
   }
-  outlined(g, 'Bate a minha?', 540, 1236, 62, '#ffd23f', 14);
+  outlined(g, practice ? 'Bora jogar?' : 'Consegue me superar?', 540, 1236, 62, '#ffd23f', 14);
   outlined(g, linkText, 540, 1302, 36, '#ffffff', 9);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('toBlob'))), 'image/png'));
 }

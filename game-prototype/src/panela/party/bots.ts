@@ -8,7 +8,7 @@ import { PARTY, type Match, type Play } from './match.ts';
  * Robots for the Panela da Galera: the terminal balance runs (tools/panela_party.ts) and the autoplay
  * (?bot=1&mode=galera). Each turn a fresh solo Bot aims and drops (sim/bot.ts); around it, a simple
  * card sense: answer attacks on the hand-off (stack a +2, Não! against a skip or 3+ Maxixes), and on
- * the turn play one card most of the time (+4 on whoever leads, the spoon when the pile is high).
+ * the turn play its card most of the time (+4 on whoever leads, the spoon when the pile is high).
  * Seeded: the same match seed gives the same choices.
  */
 export class PartyBots {
@@ -63,7 +63,7 @@ export class PartyBots {
         case 'mais2': return 7;
         case 'coringa': return 6;
         case 'pula': return 5;
-        case 'troca': return m.players[richest].hand.length > me.hand.length ? 6 : 0;
+        case 'troca': return m.players[richest].hand.length > 0 ? 6 : 0;
         case 'inverte': return 3;
         default: return 0;
       }
@@ -71,7 +71,7 @@ export class PartyBots {
     let best = opts[0];
     for (const o of opts) if (want(o.c) > want(best.c)) best = o;
     if (want(best.c) <= 0) return null;
-    // +4 on whoever leads (among the others); Troca with whoever has the most cards
+    // +4 on whoever leads (among the others); Rouba! from whoever holds a card
     const lead = m.rank().find((i) => i !== m.cur) ?? others[0];
     const target = best.c === 'mais4' ? lead : best.c === 'troca' ? richest : -1;
     return m.play(best.k, target, best.c === 'coringa' ? coringaTier(m) : -1);

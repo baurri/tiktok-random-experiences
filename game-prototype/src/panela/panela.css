@@ -117,10 +117,18 @@ img.gold { filter: sepia(1) saturate(5) hue-rotate(-12deg) brightness(1.08) drop
 .result p.win, .result p.lose { margin: 8px 0; }
 .result .stats { margin-top: 12px; }
 .result .stats div { padding: 9px 6px; }
-.cells { display: flex; justify-content: center; gap: 6px; margin: 10px 0 2px; }
-.cells i { width: 50px; height: 50px; border-radius: 50%; background: rgba(27, 13, 38, .85); border: 3px solid rgba(255, 255, 255, .2); display: flex; align-items: center; justify-content: center; font-style: normal; }
-.cells img { width: 42px; height: 42px; }
-.cells i.boom { background: #e0283c; font-size: 30px; }
+/* the result's ladder: the pieces reached in this panela lit, the best one bigger and glowing */
+.result-ladder { margin: 10px auto 2px; gap: 1px; }
+.result-ladder img { width: 48px; height: 48px; }
+.result-ladder img.best { width: 66px; height: 66px; filter: drop-shadow(0 0 9px #ffd23f) drop-shadow(0 3px 0 var(--ink)); }
+.result-ladder i { font-size: 18px; }
+/* a challenge already played: their result × yours */
+.versus { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 8px 0 4px; }
+.versus > div { display: flex; flex-direction: column; align-items: center; }
+.versus .piece { width: 120px; height: 120px; margin: 0; }
+.card .versus p.score { font-size: 40px; margin: 4px 0 0; }
+.versus .vs { font-size: 46px; color: var(--muted); }
+.versus span { font-size: 22px; color: var(--muted); }
 .card p.status { font-family: 'Lilita One'; font-size: 30px; color: var(--muted); margin: 6px 0; }
 .card p.win { color: var(--green); font-weight: 700; }
 .card p.lose { color: #ffb3b3; font-weight: 700; }
@@ -186,8 +194,20 @@ img.gold { filter: sepia(1) saturate(5) hue-rotate(-12deg) brightness(1.08) drop
 .chip .burns { display: flex; font-size: 17px; line-height: 1.1; }
 .burns i { font-style: normal; filter: grayscale(1) brightness(.55); opacity: .45; }
 .burns i.on { filter: none; opacity: 1; }
-.chip .hand { display: flex; gap: 3px; align-items: center; min-height: 17px; font-family: system-ui, sans-serif; font-size: 14px; color: var(--muted); }
-.chip .hand i { width: 11px; height: 15px; border-radius: 3px; background: linear-gradient(135deg, #ffd23f, #ff4d5e); border: 2px solid var(--ink); }
+.chip .hand { display: flex; gap: 5px; align-items: center; min-height: 22px; font-family: system-ui, sans-serif; font-size: 14px; color: var(--muted); }
+.chip .hand i { width: 15px; height: 21px; border-radius: 4px; background: var(--cc, #ff4d5e); border: 2.5px solid var(--ink); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .55); }
+/* the tempero meter: METER notches, filled by fusions (a combo fills it all); full: it glows */
+.meter { display: flex; gap: 3px; padding: 2px 3px; border-radius: 10px; }
+.meter b { width: 14px; height: 14px; border-radius: 50%; background: rgba(255, 255, 255, .22); border: 2px solid rgba(0, 0, 0, .6); }
+.meter b.on { background: #ffd23f; border-color: var(--ink); }
+.meter.full b { background: #ffe37a; box-shadow: 0 0 8px #ffd23f; }
+.meter.full { animation: meterGlow 1.2s ease-in-out infinite alternate; }
+.meter.pop { animation: meterPop .35s cubic-bezier(.2, 1.8, .4, 1); }
+.meter.pop-full { animation: meterPop .5s cubic-bezier(.2, 2, .4, 1) 2, meterGlow 1.2s ease-in-out 1s infinite alternate; }
+@keyframes meterPop { 40% { transform: scale(1.5); } }
+@keyframes meterGlow { to { background: rgba(255, 210, 63, .35); } }
+.chip.sm .meter b { width: 11px; height: 11px; }
+.chip.sm .hand i { width: 12px; height: 17px; }
 .chip.sm { flex-basis: 104px; padding: 4px 4px 3px; opacity: .9; }
 .chip.sm img { width: 26px; height: 26px; }
 .chip.sm b { font-size: 19px; }
@@ -306,6 +326,7 @@ button.gcard:active:not(.off) { transform: translateY(5px); box-shadow: 0 2px 0 
 .gfx-dir { font-family: system-ui, sans-serif; font-weight: 800; font-size: 96px; line-height: 1; }
 .gfx.earn { animation: gfxIn .35s cubic-bezier(.2, 1.5, .4, 1) both, gfxOut .3s ease-in 1.3s forwards; background: radial-gradient(ellipse at center, rgba(27, 13, 38, .7) 0%, rgba(27, 13, 38, 0) 70%); }
 .gfx.earn .gfx-card { margin-top: 10px; }
+.gfx-combo { font-size: 64px; line-height: 1; color: #ff8fd0; text-shadow: 0 5px 0 var(--ink), 4px 0 0 var(--ink), -4px 0 0 var(--ink), 0 -4px 0 var(--ink), 0 0 30px #ff8fd0; animation: gfxBig .45s cubic-bezier(.2, 1.6, .4, 1) both; }
 .gfx.burn { background: radial-gradient(ellipse at center, rgba(120, 10, 0, .78) 0%, rgba(80, 0, 0, .45) 50%, rgba(80, 0, 0, 0) 75%); animation: gfxIn .3s cubic-bezier(.2, 1.5, .4, 1) both; }
 .gfx.burn .gfx-big { font-size: 104px; color: #ffb02e; --cc: #ff3b30; animation: gfxBig .5s cubic-bezier(.2, 1.6, .4, 1) both, burnShake .12s linear .5s 6 alternate; }
 @keyframes burnShake { from { transform: translateX(-6px) rotate(-1deg); } to { transform: translateX(6px) rotate(1deg); } }
@@ -371,7 +392,7 @@ button.gcard:active:not(.off) { transform: translateY(5px); box-shadow: 0 2px 0 
 .g-target b { flex: 1; text-align: left; font-weight: 400; }
 .g-target .burns { font-size: 26px; }
 .g-target .hand { display: flex; gap: 4px; align-items: center; font-size: 24px; color: var(--muted); }
-.g-target .hand i { width: 18px; height: 26px; border-radius: 4px; background: linear-gradient(135deg, #ffd23f, #ff4d5e); border: 3px solid var(--ink); }
+.g-target:disabled { opacity: .4; filter: grayscale(.6); }
 .g-target .lead { font-size: 30px; }
 /* a picker's head: the card being played and the question in two words */
 .g-pick { display: flex; align-items: center; justify-content: center; gap: 16px; }
@@ -400,5 +421,5 @@ button.gcard:active:not(.off) { transform: translateY(5px); box-shadow: 0 2px 0 
 .stats.awards img.mx { width: 40px; height: 40px; display: inline-block; margin: 0; }
 .stats.awards span { display: block; font-size: 18px; line-height: 1.2; }
 @media (prefers-reduced-motion: reduce) {
-  .h-avatar, .galera-end .piece.win, .h-attack, .h-attack .h-icons img, .gfx.burn .gfx-big { animation: none; }
+  .h-avatar, .galera-end .piece.win, .h-attack, .h-attack .h-icons img, .gfx.burn .gfx-big, .meter.full, .meter.pop, .meter.pop-full, .gfx-combo { animation: none; }
 }

@@ -203,6 +203,19 @@ Para gerar de novo: `game-prototype/review/ux/shoot.mjs`.
 | efeitos das cartas: "Bia perde a vez", "com 2 jogadores, Bia perde a vez", "A roda virou ↻" + "agora vai pro Caio", "4 Maxixes de batata quente!", "cada fusão na vez dele cancela 1", "escolheu a vítima!", "não perde a vez!" / "cancelou 2 Maxixes!", "as mãos foram trocadas", "a peça cai pesada e a colher mexe a panela" | removidos: carta + palavra grande + "Lu → Bia" (Inverte: só a seta ↻ grande) |
 | Coringa jogado: "Lu escolheu" + [peça] "Semente" | "Lu" + a peça grande |
 | carta ganha: "Lu ganhou uma carta!" + o texto longo da carta | "Lu +1 carta!" + a dica de 2 a 4 palavras |
+
+**3 de dezembro: menos cartas.** Com carta quase toda vez, a partida travava; a panela é o jogo e a carta é
+tempero. Agora a carta vem do medidor (4 bolinhas no chip de cada um): cada fusão enche 1, um combo enche
+tudo; medidor cheio no fim da vez e mão vazia = 1 carta, mais forte quanto maior a fusão ou o combo desde a
+última. Só 1 carta na mão. Nos robôs: de ~25 para ~11 cartas por partida (tools/panela_party.ts).
+
+| Antes | Depois |
+|---|---|
+| [carta] "Fusão dá carta" | [carta] "Combo ou 4 fusões: carta" |
+| "1 carta por vez · até 3 na mão" | "1 carta na mão · use pra ganhar outra" |
+| Troca: "Troque as cartas" · "Com quem?" · "TROCA!" Lu ⇆ Bia | Rouba!: "Pegue a carta de alguém" · "De quem?" (com a carta de cada um à mostra) · "ROUBOU!" Lu ← Bia |
+| chip: um retângulo por carta na mão | a carta na mão (na cor dela) + o medidor de 4 bolinhas |
+| carta ganha: "Lu +1 carta!" | combo: "COMBO!" em cima de "Lu +1 carta!" |
 | alvo: "Trocar a sua mão com quem?" / "Mandar 4 Maxixes para quem?" | [carta] "Com quem?" / "Pra quem?" |
 | alvo: "2 cartas" / "1 queimada · na frente" | cartinhas / 🔥 acesos e 👑 para quem lidera |
 | Coringa: "Coringa" + "Escolha a sua peça:" + o nome de cada peça | [carta] "Escolha a peça" + só as figuras |
@@ -242,3 +255,30 @@ dinâmica: um espaço novo que quebra para a linha seguinte no começo de uma ch
 as letras seguintes são pintadas por cima das antigas. O HUD mostrava "Tpçoxiл" no lugar de "TREINO".
 O conserto (em `view/potView.ts`) põe o espaço no atlas antes de qualquer outro texto, então nenhuma
 chamada posterior traz um espaço novo. Vale para todos os textos bitmap (HUD, efeitos, tutorial, clipe).
+
+**3 de dezembro: compartilhar, desafio e gênero.**
+
+- **Um desafio, uma tentativa valendo.** Antes, quem já tinha jogado a panela podia refazer o desafio
+  (e até recomeçar no meio) até bater a meta, enquanto quem desafiou teve uma tentativa só. Agora vale a
+  regra do Wordle para todo mundo: cada panela tem uma tentativa que conta por pessoa (a do Dia, ou a
+  primeira tentativa no desafio). Quem já jogou vê os dois resultados lado a lado e só pode treinar; o
+  treino aparece como "treino" e não desafia ninguém (o link vai só para o jogo).
+- **Gênero neutro na Galera:** ninguém é chamado de "o" ou "a"; fala-se da vez, não da pessoa.
+
+| Antes | Depois |
+|---|---|
+| "Bate a minha?" (cartão, texto, vídeo) | "Consegue me superar?" (treino: "Bora jogar?") |
+| "🎯 Bati 12.345!" | "🎯 Superei 12.345!" |
+| botão do desafio "Bate?" | "Aceito!" · valendo! |
+| desafio já jogado: "Bate?" de novo | a peça e os pontos de quem desafiou × os seus + "Meta batida!" / "faltou…" · "Treinar" |
+| "Tentar de novo" depois do desafio | "Treinar" |
+| "BATER O DESAFIO" / "Bater o desafio" (depois do tutorial) | "DESAFIO" / "Desafio" |
+| subtítulo do cartão: "Panela do Dia #3 · 3 de dez" (normal) / "Panela do Dia #3 · desafio" (desafio) | "3 de dez · Piquenique no Parque" nos dois (livre: "Panela livre · tema"; treino: "· treino") |
+| subtítulo do resultado: "Panela do Dia #3" / "Desafio · Panela do Dia #3" | o mesmo do cartão |
+| fileira de 10 bolinhas (a maior peça de cada décimo da panela) + "Completa!" ou "34/80" | a escada das peças (Semente → Lendário): as alcançadas acesas, a maior em destaque, as outras escuras; embaixo "Completa!" ou "Apitou! 34/80" |
+| texto: 10 bolinhas coloridas + "👞 12.345 pontos" | a escada em emojis (⚫ no que falta) + "12.345 pontos ✅" ou "💥 34/80" |
+| Galera: "Passa pro Caio!" | "Vez de Caio!" |
+| Galera: "Empilhar +2 · +4 pro Caio" | "Empilhar +2 · +4 → Caio" |
+| Galera: nomes padrão "Jogador 1"… | vazio, com o nome da cor de exemplo; vazio = a cor ("Verde", "Roxo"…) |
+| Pula!: "Próximo perde a vez" · +2: "Pro próximo" | "Pula a próxima vez" · "Na próxima vez" |
+

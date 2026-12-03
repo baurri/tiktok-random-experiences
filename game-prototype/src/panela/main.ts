@@ -2,10 +2,10 @@ import { Application, Container } from 'pixi.js';
 import { Audio } from './audio.ts';
 import { ClipMaker, type Recording } from './clip.ts';
 import { Kids } from './kids.ts';
-import { cardImage, challengeUrl, download, shareNative, shareText, shortDate, stopAt, whatsappUrl, type ShareCtx } from './share.ts';
+import { baseUrl, cardImage, challengeUrl, download, shareNative, shareText, shortDate, stopAt, subtitle, whatsappUrl, type ShareCtx } from './share.ts';
 import { Bot } from './sim/bot.ts';
 import { dailySeed, dayNumber, type DailyEntry, type DailyTable } from './sim/daily.ts';
-import { CELLS, Pot, type PotEvent } from './sim/pot.ts';
+import { Pot, type PotEvent } from './sim/pot.ts';
 import { CLOCK, H, MODES, NAMES, TOP, W, type ModeId } from './sim/rules.ts';
 import { Seq } from './sim/seq.ts';
 import { store, type Result } from './store.ts';
@@ -69,7 +69,8 @@ interface Run {
   mode: ModeId;
   seed: number;
   day: number | null;
-  /** the one attempt that counts for today's Panela do Dia */
+  /** the one attempt that counts for this panela: today's Panela do Dia, or the first try at a challenge
+   *  (kept under tryKey: the day's, or the seed's) */
   counted: boolean;
   /** a challenge: the score to beat (solo challenges carry no names) */
   target: { score: number; tier: number } | null;
@@ -320,10 +321,21 @@ class Game {
     return store.get<SavedDay | null>(`day.${this.today}`, null);
   }
 
+  /** where the attempt that counts for a panela is kept: a day's (Panela do Dia, played on its day or
+   *  from a challenge later) or a free panela's seed (a challenge) */
+  tryKey(day: number | null, seed: number): string {
+    return day !== null ? `day.${day}` : `try.${seed}`;
+  }
+
+  /** the attempt that counts this player already made at a challenge's panela, if any */
+  attemptAt(ch: Challenge): Result | null {
+    return store.get<Result | null>(this.tryKey(ch.day, ch.seed ?? 0), null);
+  }
+
   labelFor(run: Run): string {
     if (run.practice) return 'TREINO';
     if (run.kind === 'daily') return `PANELA DO DIA #${run.day}`;
-    if (run.kind === 'practice') return `TREINO · DIA #${run.day}`;
+    if (run.kind === 'practice') return run.day !== null ? `TREINO · DIA #${run.day}` : 'TREINO';
     if (run.kind === 'challenge') return 'DESAFIO';
     return this.babaFor(run) ? 'PANELA LIVRE · BABA' : 'PANELA LIVRE';
   }
@@ -584,7 +596,7 @@ class Game {
     this.pending = false;
     this.audio.muffle(true);
     const then = this.run?.then;
-    const real = then ? (then.kind === 'daily' ? `PANELA DO DIA #${then.day}` : 'BATER O DESAFIO') : '';
+    const real = then ? (then.kind === 'daily' ? `PANELA DO DIA #${then.day}` : 'DESAFIO') : '';
     this.showScreen(`
       <div class="card">
         <h1 class="txt">Pronto!</h1>
@@ -690,8 +702,8 @@ class Game {
     };
     this.endCoach(false);
     let record = false;
-    if (run.counted && run.day !== null) {
-      store.set(`day.${run.day}`, { ...r, rec: this.recording } satisfies SavedDay);
+    if (run.counted) {
+      store.set(this.tryKey(run.day, run.seed), { ...r, rec: this.recording } satisfies SavedDay);
       store.del('live');
     }
     if (run.kind === 'free' && !run.practice) {
@@ -710,8 +722,9 @@ class Game {
   /** a counted attempt left in the middle (app closed, reload) keeps the points it had */
   closeAbandoned(): void {
     const live = store.get<Result | null>('live', null);
-    if (!live || live.day === null) return;
-    if (!store.get(`day.${live.day}`, null)) store.set(`day.${live.day}`, { ...live, abandoned: true });
+    if (!live) return;
+    const key = this.tryKey(live.day, live.seed);
+    if (!store.get(key, null)) store.set(key, { ...live, abandoned: true });
     store.del('live');
   }
 
@@ -905,28 +918,52 @@ class Game {
     return { day, seed, score: Math.floor(p), tier };
   }
 
+  /**
+   * A friend's link. One panela, one attempt that counts, for everybody (Dec 3 2026: whoever had already
+   * played could replay a challenge until beating it, while the friend had one try). Not played yet:
+   * this is the attempt that counts ("valendo!"; today's panela: it is also the Panela do Dia). Already
+   * played (the Panela do Dia, or this challenge before): the two results side by side, and only a
+   * practice ("Treinar") from there, which beats nobody.
+   */
   challengeScreen(ch: Challenge): void {
     this.screen = 'menu';
     if (!this.demo) this.showBackdrop();
     this.audio.muffle(true);
-    const counts = ch.day === this.today && !this.savedToday();
-    // the piece and the score to beat; "valendo!" when it is the player's one Panela do Dia of today
-    this.showScreen(`
-      <div class="card">
-        <h1 class="txt">Desafio!</h1>
-        <h2>${ch.day ? `Panela do Dia #${ch.day}` : 'Panela livre'}</h2>
-        <img class="piece" src="${pieceSrc(ch.tier)}" alt="${NAMES[ch.tier]}">
-        <p class="score txt">${pts(ch.score)}</p>
-        <button class="btn" id="bGo">Bate?${counts ? '<small>valendo!</small>' : ''}</button>
-        <button class="btn alt" id="bMenu">Agora não</button>
-      </div>`);
-    this.on('#bGo', () => {
-      const target = { score: ch.score, tier: ch.tier };
-      let run: Run;
-      if (ch.day) run = { ...this.dailyRun(ch.day, counts ? 'daily' : 'challenge'), target };
-      else run = { ...this.freeRun(ch.seed!), kind: 'challenge', target };
-      this.begin(run);
-    });
+    const mine = this.attemptAt(ch);
+    const where = `${ch.day ? shortDate(ch.day) : 'Panela livre'} · ${THEME.name}`;
+    const target = { score: ch.score, tier: ch.tier };
+    const run = (): Run => (ch.day ? this.dailyRun(ch.day, 'challenge') : { ...this.freeRun(ch.seed!), kind: 'challenge' });
+    if (mine) {
+      const beat = mine.score > ch.score;
+      const t = Math.max(0, mine.tier);
+      this.showScreen(`
+        <div class="card">
+          <h1 class="txt">Desafio!</h1>
+          <h2>${where}</h2>
+          <div class="versus">
+            <div><img class="piece" src="${pieceSrc(ch.tier)}" alt="${NAMES[ch.tier]}"><p class="score txt">${pts(ch.score)}</p></div>
+            <b class="vs txt">×</b>
+            <div class="me"><img class="piece" src="${pieceSrc(t)}" alt="${NAMES[t]}"><p class="score txt">${pts(mine.score)}</p><span>você</span></div>
+          </div>
+          ${beat ? '<p class="win">🎯 Meta batida!</p>' : `<p class="lose">🎯 ${missing(ch.score - mine.score + 1)}</p>`}
+          <button class="btn" id="bGo">Treinar</button>
+          <button class="btn alt" id="bMenu">Menu</button>
+        </div>`);
+      this.on('#bGo', () => this.begin({ ...run(), kind: 'practice', counted: false, target }));
+    } else {
+      // the attempt that counts: today's is the Panela do Dia itself
+      const today = ch.day === this.today;
+      this.showScreen(`
+        <div class="card">
+          <h1 class="txt">Desafio!</h1>
+          <h2>${where}</h2>
+          <img class="piece" src="${pieceSrc(ch.tier)}" alt="${NAMES[ch.tier]}">
+          <p class="score txt">${pts(ch.score)}</p>
+          <button class="btn" id="bGo">Aceito!<small>valendo!</small></button>
+          <button class="btn alt" id="bMenu">Agora não</button>
+        </div>`);
+      this.on('#bGo', () => this.begin({ ...(today ? this.dailyRun(ch.day!, 'daily') : run()), counted: true, target }));
+    }
     this.on('#bMenu', () => this.menu());
   }
 
@@ -971,21 +1008,15 @@ class Game {
   // ------------------------------------------------------------------ result, share, clip
 
   shareCtx(run: Run): ShareCtx {
-    return { target: run.target ? { score: run.target.score } : null };
+    return { target: run.target ? { score: run.target.score } : null, practice: run.kind === 'practice' || !!run.practice };
   }
 
-  cellsHtml(r: Result): string {
-    const n = r.length === null ? TOP + 1 : CELLS;
-    let s = '';
-    for (let i = 0; i < n; i++) {
-      let tier: number;
-      if (r.length === null) tier = i <= r.tier ? i : -2;
-      else if (r.overflow && i === r.overCell) tier = -3;
-      else if (r.overflow && i > r.overCell) tier = -2;
-      else tier = r.cells[i];
-      s += tier >= 0 ? `<i><img src="${pieceSrc(tier)}" alt=""></i>` : tier === -3 ? '<i class="boom">!</i>' : '<i></i>';
-    }
-    return `<div class="cells">${s}</div>`;
+  /** the ladder of this panela: the pieces reached lit (the best one bigger), the rest still to reach */
+  resultLadder(best: number): string {
+    return `<div class="ladder result-ladder">${Array.from({ length: TOP + 1 }, (_, i) => {
+      const cls = i === best ? 'best' : i < best ? '' : this.secret(i) ? 'secret' : 'dim';
+      return `<img src="${pieceSrc(i)}" alt="${i <= best || !this.secret(i) ? NAMES[i] : '?'}" class="${cls}">`;
+    }).join('<i>›</i>')}</div>`;
   }
 
   showResult(r: Result, run: Run, record: boolean): void {
@@ -1009,7 +1040,7 @@ class Game {
       // the solo modes have the pressure lid: losing is the pressure cooker whistling. One word on
       // top; the piece, the score and the row of the panela say the rest.
       const head = r.abandoned ? 'Encerrada' : r.complete ? 'Completa!' : 'Apitou!';
-      const sub = run.practice ? 'Treino' : r.day !== null ? `${run.kind === 'practice' ? 'Treino · ' : run.kind === 'challenge' ? 'Desafio · ' : ''}Panela do Dia #${r.day}` : run.kind === 'challenge' ? 'Desafio · Panela livre' : 'Panela livre';
+      const sub = run.practice ? 'Treino' : subtitle(r, run.kind === 'practice');
       let vs = '';
       if (run.target) {
         const diff = r.score - run.target.score;
@@ -1023,7 +1054,7 @@ class Game {
         <img class="piece" src="${pieceSrc(t)}" alt="">
         <p class="piece-name">${NAMES[t]}</p>
         <p class="score txt">${pts(r.score)}${record ? ' <small>🏆 recorde!</small>' : ''}</p>
-        ${this.cellsHtml(r)}
+        ${this.resultLadder(t)}
         ${at}
         ${vs}
         <div class="stats four">
@@ -1034,9 +1065,9 @@ class Game {
         </div>`;
     }
     // play again only where it means something new: the Panela do Dia has one try (the Panela livre is
-    // on the menu); a challenge can be tried again; the tutorial's practice leads on to the real game
-    const again = run.then ? (run.then.kind === 'daily' ? `Panela do Dia #${run.then.day}` : 'Bater o desafio') : run.practice ? 'Panela livre'
-      : r.kind === 'duo' ? 'Revanche' : r.kind === 'challenge' ? 'Tentar de novo' : r.kind === 'free' ? 'Jogar de novo' : '';
+    // on the menu); a challenge too, after it only a practice; the tutorial's practice leads on to the real game
+    const again = run.then ? (run.then.kind === 'daily' ? `Panela do Dia #${run.then.day}` : 'Desafio') : run.practice ? 'Panela livre'
+      : r.kind === 'duo' ? 'Revanche' : r.kind === 'challenge' || r.kind === 'practice' ? 'Treinar' : r.kind === 'free' ? 'Jogar de novo' : '';
     this.showScreen(`
       <div class="card result">
         ${body}
@@ -1060,19 +1091,20 @@ class Game {
       else if (run.practice) this.begin(this.freeRun());
       else if (r.kind === 'duo') this.begin({ ...run, seed: randomSeed() });
       else if (r.kind === 'free') this.begin(this.freeRun());
-      else this.begin({ ...run, counted: false, kind: 'challenge' });
+      else this.begin({ ...run, counted: false, kind: 'practice' });
     });
     this.on('#bMenu', () => this.menu());
   }
 
-  linkFor(r: Result): string | null {
+  /** the link a share carries: a challenge to beat this score, or (a practice) only the game */
+  linkFor(r: Result, run: Run): string | null {
     if (r.kind === 'duo') return null;
-    return challengeUrl(r);
+    return this.shareCtx(run).practice ? baseUrl() : challengeUrl(r);
   }
 
   async share(r: Result, run: Run, how: 'native' | 'whatsapp'): Promise<void> {
     if (!(await this.kids.guard())) return;
-    const link = this.linkFor(r);
+    const link = this.linkFor(r, run);
     const text = shareText(r, this.shareCtx(run), link);
     if (how === 'whatsapp') { window.open(whatsappUrl(text), '_blank', 'noopener'); return; }
     let file: File | null = null;
@@ -1106,7 +1138,7 @@ class Game {
         (root, close) => root.querySelector('#mOk')!.addEventListener('click', () => close()));
       return;
     }
-    const link = (this.linkFor(r) ?? location.host).replace(/^https?:\/\//, '').replace(/\?.*$/, '');
+    const link = (this.linkFor(r, run) ?? location.host).replace(/^https?:\/\//, '').replace(/\?.*$/, '');
     // the replay heats up like the game did (music, roar, countdown in the video's sound)
     const info: HudInfo = {
       label: this.labelFor(run), names: run.names, target: run.target ? { score: run.target.score } : null, brand: { link },
@@ -1115,8 +1147,9 @@ class Game {
     const outro = {
       score: r.kind === 'duo' && r.scores ? `${fmt(r.scores[0])} × ${fmt(r.scores[1])}` : pts(r.score),
       tier: r.tier,
-      label: r.day !== null ? `Panela do Dia #${r.day}` : r.kind === 'duo' ? 'Panela a dois' : 'Panela livre',
+      label: subtitle(r, this.shareCtx(run).practice),
       link,
+      cta: this.shareCtx(run).practice ? 'Bora jogar?' : 'Consegue me superar?',
     };
     let result: { blob: Blob; mime: string; ext: string } | null = null;
     await modal(`
@@ -1144,7 +1177,7 @@ class Game {
       root.querySelector('#cShare')!.addEventListener('click', async () => {
         if (!result) return;
         const file = new File([result.blob], `panela-do-quiabo.${result.ext}`, { type: result.mime });
-        if (!(await shareNative(shareText(r, this.shareCtx(run), this.linkFor(r)), file))) download(file, file.name);
+        if (!(await shareNative(shareText(r, this.shareCtx(run), this.linkFor(r, run)), file))) download(file, file.name);
       });
       root.querySelector('#cSave')!.addEventListener('click', () => { if (result) download(result.blob, `panela-do-quiabo.${result.ext}`); });
       root.querySelector('#cClose')!.addEventListener('click', () => close());

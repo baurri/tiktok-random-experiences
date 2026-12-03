@@ -1,7 +1,7 @@
 import { Rng } from '../../game/sim/rng.ts';
 import { Pot, type Piece, type PotEvent } from '../sim/pot.ts';
 import { BOX, TOP, type SeqRules } from '../sim/rules.ts';
-import { CARDS, HAND, dealWeights, earnChance, type CardId } from './cards.ts';
+import { CARDS, COMBO, HAND, METER, dealWeights, level, type CardId, type Level, type Meter } from './cards.ts';
 import { PartySeq } from './seq.ts';
 
 /**
@@ -13,8 +13,9 @@ import { PartySeq } from './seq.ts';
  * a skip), then the player may play one card and drops ONE piece under the hourglass ('aim', stage
  * 'own'). While the pile settles ('settle'), every fusion cancels one Maxixe owed by this player
  * (like garbage in Puyo Puyo); the Maxixes left go into the sequence and the player drops each one,
- * aiming it (stage 'maxixe'). When everything is still and nothing is above the line, the turn ends
- * (a card may be earned) and the phone passes. A resting piece above the line for R.overTime burns the
+ * aiming it (stage 'maxixe'). Every fusion fills the player's tempero meter (a combo fills it at once,
+ * cards.ts). When everything is still and nothing is above the line, the turn ends (a full meter and
+ * an empty hand: a card) and the phone passes. A resting piece above the line for R.overTime burns the
  * pot ('burn'): +1 burn for this player, the Maxixes still owed blow away, the pot vents (its top
  * layer disappears) and play goes on. At PARTY.burns burns the match is over: fewest burns wins,
  * points from fusions made on your own turns break ties.
@@ -106,6 +107,8 @@ export interface Player {
   color: number;
   burns: number;
   hand: CardId[];
+  /** the tempero meter: full at the end of a turn with an empty hand gives a card */
+  meter: Meter;
   incoming: Incoming;
   stats: PlayerStats;
 }
@@ -137,7 +140,10 @@ export type Note =
   | { t: 'heavy'; x: number; y: number }
   | { t: 'burn'; who: number; burns: number; lost: number }
   | { t: 'vent'; pieces: Piece[]; y: number }
-  | { t: 'earn'; who: number; card: CardId }
+  /** combo: the meter was filled by a combo (the card comes with a "COMBO!") */
+  | { t: 'earn'; who: number; card: CardId; level: Level; combo: boolean }
+  /** a fusion filled a notch of the meter (full: it just got full) */
+  | { t: 'meter'; who: number; n: number; full: boolean; combo: boolean }
   | { t: 'pass'; who: number }
   | { t: 'turn'; who: number }
   | { t: 'over'; winner: number };
@@ -194,7 +200,7 @@ export class Match {
     this.pot.setClock(clock);
     this.rng = new Rng((setup.seed ^ 0x9a1e7a) >>> 0);
     this.players = setup.names.map((name, i) => ({
-      name, color: setup.colors[i], burns: 0, hand: [], incoming: { skip: 0, chain: 0, plus4: [] },
+      name, color: setup.colors[i], burns: 0, hand: [], meter: emptyMeter(), incoming: { skip: 0, chain: 0, plus4: [] },
       stats: { best: 0, sent: 0, stack: 0, played: 0, merges: 0, cancels: 0 },
     }));
     this.cur = setup.first !== undefined ? setup.first : this.rng.int(this.n);
@@ -379,6 +385,7 @@ export class Match {
     if (!this.cardsOpen()) return false;
     if (card === 'nao') return false;
     if (card === 'mais4' && this.leader(this.cur)) return false;
+    if (card === 'troca' && !this.targets().some((i) => this.players[i].hand.length > 0)) return false;
     return true;
   }
 
@@ -387,6 +394,7 @@ export class Match {
     // a few words on the card itself (it is greyed out)
     if (card === 'nao') return 'na hora do ataque';
     if (card === 'mais4' && this.leader(this.cur)) return 'líder não pode';
+    if (card === 'troca' && this.cardsOpen() && !this.targets().some((i) => this.players[i].hand.length > 0)) return 'ninguém tem';
     if (this.cardUsed) return '1 por vez';
     return this.canPlay(card) ? '' : 'antes de soltar';
   }
@@ -402,6 +410,7 @@ export class Match {
     const card = me.hand[k];
     if (!card || !this.canPlay(card)) return null;
     if (CARDS[card].target && (target < 0 || target >= this.n || target === this.cur)) return null;
+    if (card === 'troca' && !this.players[target].hand.length) return null;
     me.hand.splice(k, 1);
     this.cardUsed = true;
     me.stats.played++;
@@ -441,10 +450,9 @@ export class Match {
         break;
       }
       case 'troca': {
+        // Rouba!: their card comes to your (now empty) hand
         const o = this.players[target];
-        const mine = me.hand;
-        me.hand = o.hand;
-        o.hand = mine;
+        me.hand.push(...o.hand.splice(0));
         play.target = target;
         break;
       }
@@ -492,6 +500,16 @@ export class Match {
     this.turnBest = Math.max(this.turnBest, tier);
     me.stats.merges++;
     me.stats.best = Math.max(me.stats.best, tier);
+    // the tempero meter: one notch per fusion, a combo (COMBO fusions from one drop) fills it at once
+    const mt = me.meter;
+    const was = mt.n;
+    const chain = e.t === 'merge' ? e.chain : this.pot.chain;
+    const combo = chain >= COMBO;
+    if (combo && mt.n < METER) mt.combo = true;
+    mt.n = combo ? METER : Math.min(METER, mt.n + 1);
+    mt.best = Math.max(mt.best, tier);
+    mt.chain = Math.max(mt.chain, chain);
+    if (this.setup.cards && mt.n > was) this.notes.push({ t: 'meter', who: this.cur, n: mt.n, full: mt.n >= METER, combo });
     // while the own piece settles, each fusion cancels one Maxixe owed
     if (this.stage === 'own' && this.phase === 'settle' && this.pending > 0) {
       this.pending--;
@@ -593,13 +611,13 @@ export class Match {
 
   private endTurn(): void {
     const me = this.me;
-    if (this.setup.cards && me.hand.length < HAND) {
-      const c = earnChance(this.turnBest, this.turnMerges);
-      if (c > 0 && this.rng.next() < c) {
-        const card = this.deal(this.cur);
-        me.hand.push(card);
-        this.notes.push({ t: 'earn', who: this.cur, card });
-      }
+    // a full meter and an empty hand: a card, as strong as the best fusion since the last one
+    if (this.setup.cards && me.meter.n >= METER && me.hand.length < HAND) {
+      const lv = level(me.meter);
+      const card = this.deal(this.cur, lv);
+      me.hand.push(card);
+      this.notes.push({ t: 'earn', who: this.cur, card, level: lv, combo: me.meter.combo });
+      me.meter = emptyMeter();
     }
     const who = this.cur;
     this.turns++;
@@ -613,9 +631,10 @@ export class Match {
     this.notes.push({ t: 'turn', who });
   }
 
-  /** a card for player i, by standing (Mario Kart): behind → stronger attacks, in the lead → defenses */
-  private deal(i: number): CardId {
-    return this.rng.pick(dealWeights(this.standing(i), this.n));
+  /** a card for player i of this level, by standing (Mario Kart): behind → stronger attacks, in the
+   *  lead → defenses */
+  private deal(i: number, lv: Level): CardId {
+    return this.rng.pick(dealWeights(this.standing(i), this.n, lv));
   }
 
   private burn(): void {
@@ -649,4 +668,8 @@ export class Match {
     this.stage = 'last';
     this.toSettle();
   }
+}
+
+function emptyMeter(): Meter {
+  return { n: 0, best: 0, chain: 0, combo: false };
 }

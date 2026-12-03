@@ -11,7 +11,7 @@ import { PotView, type HudInfo } from './view/potView.ts';
  * The automatic 15 s clip. The game is deterministic, so instead of filming the whole match we
  * keep only the drops (step + aim) and replay the best moment on a second, vertical 720x1280
  * canvas, filmed with MediaRecorder together with the game's own sound, then a 2 s end card with
- * the score and "Bate a minha?". MP4 where the browser can, WebM otherwise.
+ * the score and "Consegue me superar?". MP4 where the browser can, WebM otherwise.
  */
 
 export interface Recording {
@@ -35,6 +35,8 @@ export interface Outro {
   tier: number;
   label: string;
   link: string;
+  /** the call under the score ("Consegue me superar?"; a practice: "Bora jogar?") */
+  cta: string;
 }
 
 const DT = 1 / 60;
@@ -90,7 +92,7 @@ function outroCard(o: Outro): Container {
     label(o.label, 34, 0xffffff, 230),
     label(NAMES[Math.max(0, o.tier)], 44, 0xffffff, 650),
     label(o.score, 70, 0xffd23f, 740),
-    label('Bate a minha?', 80, 0xffd23f, 900),
+    label(o.cta, 60, 0xffd23f, 900),
     label(o.link, 30, 0xffffff, 980));
   return c;
 }

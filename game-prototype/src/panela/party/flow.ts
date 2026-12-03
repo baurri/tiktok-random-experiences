@@ -7,7 +7,7 @@ import { pieceSrc } from '../themes.ts';
 import { $, esc, fmt, modal } from '../ui.ts';
 import type { PotView } from '../view/potView.ts';
 import { PartyBots } from './bots.ts';
-import { CARDS, HAND, SELF_NAMED, type CardId } from './cards.ts';
+import { CARDS, METER, SELF_NAMED, type CardId } from './cards.ts';
 import { COLOR_CSS, COLOR_NAMES, PARTY, type Match, type Note, type PartySetup, type Play } from './match.ts';
 import { PartyView } from './view.ts';
 
@@ -40,12 +40,16 @@ type Mode = 'off' | 'handoff' | 'turn' | 'fx' | 'pick' | 'wait' | 'end';
 
 const MAXIXE_IMG = 'merge/piece_09.png';
 const SPOON_SVG = `<svg viewBox="-30 -70 60 140" class="spoon" aria-hidden="true"><rect x="-7" y="-68" width="14" height="80" rx="7" fill="#c98a4b" stroke="#1b0d26" stroke-width="5"/><ellipse cx="0" cy="34" rx="22" ry="30" fill="#c98a4b" stroke="#1b0d26" stroke-width="5"/><ellipse cx="0" cy="38" rx="13" ry="19" fill="#8f5a2a"/></svg>`;
-const DEFAULT_NAMES = Array.from({ length: 6 }, (_, i) => `Jogador ${i + 1}`);
+/** a name left empty is the player's color ("Verde", "Roxo"...): nobody's gender is guessed */
+const OLD_DEFAULT = /^Jogador \d$/;
 
 const randomSeed = () => Math.floor(Math.random() * 4294967295) >>> 0;
 const burnsHtml = (n: number) => `${'<i class="on">🔥</i>'.repeat(n)}${'<i>🔥</i>'.repeat(Math.max(0, PARTY.burns - n))}`;
-/** "pro Caio" (the brief's wording for everybody) */
-const pro = (name: string) => `pro ${name}`;
+
+/** the tempero meter as METER notches, n of them filled (full: it glows, a card is waiting) */
+function meterHtml(n: number): string {
+  return `<span class="meter ${n >= METER ? 'full' : ''}" aria-label="${n} de ${METER}">${Array.from({ length: METER }, (_, i) => `<b class="${i < n ? 'on' : ''}"></b>`).join('')}</span>`;
+}
 
 /** a card as HTML: k: its index in the hand (a button); off: why it cannot be played now. A big
  *  symbol and a one-word name (none when the symbol is the name: +2, +4, NÃO!) */
@@ -75,7 +79,9 @@ export class Galera {
   private trayKey = '';
   private pendKey = '';
   private t0 = 0;
-  private earned: { who: number; card: CardId } | null = null;
+  private earned: { who: number; card: CardId; combo: boolean } | null = null;
+  /** a notch of the current player's meter just filled (the chip's meter pops once) */
+  private meterPop: '' | 'one' | 'full' = '';
   private setupState: { n: number; cards: boolean; stack: boolean; colors: number[]; names: string[] } | null = null;
 
   constructor(host: Host) {
@@ -96,7 +102,7 @@ export class Galera {
         <li><i>📱</i><span>1 peça e passa</span></li>
         <li><i>🔥</i><span>Passou da linha: queimou!</span></li>
         <li><i>🏆</i><span>Quem queimar menos vence</span></li>
-        <li>${cardHtml('mais2', -1, '', 'tiny')}<span>Fusão dá carta</span></li>
+        <li>${cardHtml('mais2', -1, '', 'tiny')}<span>Combo ou ${METER} fusões: carta</span></li>
       </ul>`;
   }
 
@@ -116,18 +122,18 @@ export class Galera {
       <h1 class="txt">Panela da Galera</h1>
       ${this.bullets()}
       <div class="g-rules">${(Object.keys(CARDS) as CardId[]).map((c) => `<div>${cardHtml(c, -1, '', 'tiny')}<p><b>${CARDS[c].name}</b>${CARDS[c].text}</p></div>`).join('')}</div>
-      <p class="small">1 carta por vez · até ${HAND} na mão</p>
+      <p class="small">1 carta na mão · use pra ganhar outra</p>
       <button class="btn" id="mOk">Entendi</button>`, (root, close) => root.querySelector('#mOk')!.addEventListener('click', () => close()));
   }
 
   setup(): void {
     const kids = this.host.kids.on;
     const o = store.get('galeraOpts', { n: 4, cards: true, stack: true, colors: [0, 1, 2, 3, 4, 5] });
-    const saved = store.get<string[]>('galeraNames', DEFAULT_NAMES);
+    const saved = store.get<string[]>('galeraNames', []);
     const colors = Array.isArray(o.colors) && o.colors.length === 6 && new Set(o.colors).size === 6 ? [...o.colors] : [0, 1, 2, 3, 4, 5];
     this.setupState ??= {
       n: Math.max(2, Math.min(6, Number(o.n) || 4)), cards: o.cards !== false, stack: o.stack !== false, colors,
-      names: DEFAULT_NAMES.map((d, i) => (kids ? COLOR_NAMES[colors[i]] : typeof saved[i] === 'string' && saved[i] ? saved[i] : d)),
+      names: Array.from({ length: 6 }, (_, i) => (kids ? COLOR_NAMES[colors[i]] : typeof saved[i] === 'string' && !OLD_DEFAULT.test(saved[i]) ? saved[i] : '')),
     };
     this.renderSetup();
   }
@@ -140,7 +146,7 @@ export class Galera {
       // the avatar is a button (its ↻ badge says it changes); the name is typed in place
       return `<div class="g-player" style="--pc:${COLOR_CSS[c]}">
         <button class="g-avatar" data-i="${i}" aria-label="Trocar a cor"><img src="${pieceSrc(c)}" alt="${COLOR_NAMES[c]}"><i aria-hidden="true">↻</i></button>
-        ${kids ? `<b class="g-kidname">${COLOR_NAMES[c]}</b>` : `<input data-i="${i}" maxlength="12" value="${esc(s.names[i])}" aria-label="Nome do jogador ${i + 1}">`}
+        ${kids ? `<b class="g-kidname">${COLOR_NAMES[c]}</b>` : `<input data-i="${i}" maxlength="12" value="${esc(s.names[i])}" placeholder="${COLOR_NAMES[c]}" aria-label="Nome ${i + 1}">`}
       </div>`;
     }).join('');
     this.host.showScreen(`
@@ -188,9 +194,9 @@ export class Galera {
     this.host.on('#gGo', () => {
       keep();
       const clean = (v: string, d: string) => v.replace(/[<>]/g, '').trim().slice(0, 12) || d;
-      const names = Array.from({ length: s.n }, (_, i) => (kids ? COLOR_NAMES[s.colors[i]] : clean(s.names[i], DEFAULT_NAMES[i])));
+      const names = Array.from({ length: s.n }, (_, i) => (kids ? COLOR_NAMES[s.colors[i]] : clean(s.names[i], COLOR_NAMES[s.colors[i]])));
       store.set('galeraOpts', { n: s.n, cards: s.cards, stack: s.stack, colors: s.colors });
-      if (!kids) store.set('galeraNames', DEFAULT_NAMES.map((d, i) => (i < s.n ? names[i] : clean(s.names[i], d))));
+      if (!kids) store.set('galeraNames', s.names.map((v) => clean(v, '')));
       this.host.playGalera({ names, colors: s.colors.slice(0, s.n), cards: s.cards, stack: s.cards && s.stack, seed: randomSeed() });
     });
   }
@@ -272,7 +278,7 @@ export class Galera {
       // the turn ended: the card earned shows, then the hand-off (or the end screen)
       this.mode = 'wait';
       this.waitT = m.phase === 'over' ? 2.6 : this.earned ? 1.6 : 0.7;
-      if (this.earned) this.showEarned(this.earned.who, this.earned.card);
+      if (this.earned) this.showEarned(this.earned.who, this.earned.card, this.earned.combo);
       this.earned = null;
     } else if (this.mode === 'wait') {
       this.waitT -= dt;
@@ -301,7 +307,8 @@ export class Galera {
       case 'cancel': a.play('pop'); a.play('coin', 4); break;
       case 'maxixes': a.play('roar'); break;
       case 'heavy': a.play('feast'); break;
-      case 'earn': this.earned = { who: e.who, card: e.card }; break;
+      case 'earn': this.earned = { who: e.who, card: e.card, combo: e.combo }; break;
+      case 'meter': this.meterPop = e.full ? 'full' : 'one'; if (e.full) a.play('coin', 6); break;
       case 'burn': {
         a.play('over');
         a.play('feast');
@@ -359,7 +366,7 @@ export class Galera {
           <p class="h-tip">Fusão cancela 1</p>
           ${m.canNo() || m.canStack() ? `<div class="row">
             ${m.canNo() ? '<button class="btn no" id="hNo" aria-label="Não! Cancela o ataque">Não!</button>' : ''}
-            ${m.canStack() ? `<button class="btn stack" id="hStack">Empilhar +2<small>+${me.incoming.chain + 2} ${esc(pro(next.name))}</small></button>` : ''}
+            ${m.canStack() ? `<button class="btn stack" id="hStack">Empilhar +2<small>+${me.incoming.chain + 2} → ${esc(next.name)}</small></button>` : ''}
           </div>` : ''}
         </div>`;
       }
@@ -371,7 +378,7 @@ export class Galera {
       <div class="handoff">
         <div class="h-chips">${this.chipsHtml(true)}</div>
         <img class="h-avatar" src="${pieceSrc(me.color)}" alt="">
-        <h1 class="txt">${first ? `${esc(me.name)} começa!` : `Passa ${esc(pro(me.name))}!`}</h1>
+        <h1 class="txt">${first ? `${esc(me.name)} começa!` : `Vez de ${esc(me.name)}!`}</h1>
         ${attack}
         ${hand}
         ${m.skipped() ? '' : '<button class="btn go" id="hGo">Tô pronto</button>'}
@@ -404,7 +411,7 @@ export class Galera {
     return m.players.map((p, i) => `<div class="chip ${i === m.cur ? 'cur' : ''} ${small ? 'sm' : ''}" style="--pc:${COLOR_CSS[p.color]}">
         <img src="${pieceSrc(p.color)}" alt=""><b>${esc(p.name)}</b>
         <span class="burns">${burnsHtml(p.burns)}</span>
-        ${m.setup.cards ? `<span class="hand">${p.hand.length ? '<i></i>'.repeat(p.hand.length) : '–'}</span>` : ''}
+        ${m.setup.cards ? `<span class="hand">${p.hand.map((c) => `<i style="--cc:${CARDS[c].color}"></i>`).join('')}${meterHtml(p.meter.n)}</span>` : ''}
       </div>`).join('');
   }
 
@@ -412,7 +419,7 @@ export class Galera {
     const m = this.match;
     if (!m) return;
     const nx = m.pot.next;
-    const key = `${m.cur}|${m.dir}|${m.players.map((p) => `${p.burns}.${p.hand.length}`).join(',')}|${nx ? nx.tier : 'x'}|${this.mode}`;
+    const key = `${m.cur}|${m.dir}|${m.players.map((p) => `${p.burns}.${p.hand.join('+')}.${p.meter.n}`).join(',')}|${nx ? nx.tier : 'x'}|${this.mode}`;
     if (key === this.hudKey) return;
     this.hudKey = key;
     const me = m.me;
@@ -420,6 +427,9 @@ export class Galera {
       <div class="p-turn txt" style="color:${COLOR_CSS[me.color]}">VEZ DE ${esc(me.name.toUpperCase())}${m.n > 2 ? ` <span class="dir">${m.dir > 0 ? '↻' : '↺'}</span>` : ''}</div>
       <div class="p-row"><div class="p-chips">${this.chipsHtml()}</div>
       ${nx ? `<div class="p-next"><img src="${nx.tier < 0 ? MAXIXE_IMG : pieceSrc(nx.tier)}" alt=""><small>próxima</small></div>` : ''}</div>`;
+    // a notch just filled on this turn: the current player's meter pops (full: a bigger pop)
+    if (this.meterPop) $('pTop').querySelector('.chip.cur .meter')?.classList.add(this.meterPop === 'full' ? 'pop-full' : 'pop');
+    this.meterPop = '';
   }
 
   /** the Maxixes owed this turn (they pop off as fusions cancel them) */
@@ -491,16 +501,18 @@ export class Galera {
   private async pickTarget(k: number, card: CardId): Promise<void> {
     const m = this.match!;
     this.mode = 'pick';
-    // each player with what matters for this card, as pictures: their cards (Troca) or burns and the lead (+4)
+    // each player with what matters for this card, as pictures: the card they hold (Rouba!) or burns and
+    // the lead (+4); nothing to steal: that player can't be picked
     const opts = m.targets().map((i) => {
       const p = m.players[i];
-      const info = card === 'troca' ? `<span class="hand">${p.hand.length ? '<i></i>'.repeat(p.hand.length) : '–'}</span>`
+      const empty = card === 'troca' && !p.hand.length;
+      const info = card === 'troca' ? `<span class="hand">${p.hand.length ? cardHtml(p.hand[0], -1, '', 'tiny') : '–'}</span>`
         : `<span class="burns">${burnsHtml(p.burns)}</span>${m.leader(i) ? '<span class="lead">👑</span>' : ''}`;
-      return `<button class="g-target" data-t="${i}" style="--pc:${COLOR_CSS[p.color]}"><img src="${pieceSrc(p.color)}" alt=""><b>${esc(p.name)}</b>${info}</button>`;
+      return `<button class="g-target" data-t="${i}" style="--pc:${COLOR_CSS[p.color]}" ${empty ? 'disabled' : ''}><img src="${pieceSrc(p.color)}" alt=""><b>${esc(p.name)}</b>${info}</button>`;
     }).join('');
     let chosen = -1;
     await modal(`
-      <div class="g-pick">${cardHtml(card, -1, '', 'mid')}<h1 class="txt">${card === 'troca' ? 'Com quem?' : 'Pra quem?'}</h1></div>
+      <div class="g-pick">${cardHtml(card, -1, '', 'mid')}<h1 class="txt">${card === 'troca' ? 'De quem?' : 'Pra quem?'}</h1></div>
       <div class="g-targets">${opts}</div>
       <button class="btn alt" id="mCancel">Cancelar</button>`, (root, close) => {
       root.querySelectorAll<HTMLElement>('.g-target').forEach((b) => b.addEventListener('click', () => { chosen = Number(b.dataset.t); close(); }));
@@ -545,7 +557,7 @@ export class Galera {
       case 'mais4': big = '+4 MAXIXES!'; line = arrow; break;
       case 'coringa': big = 'CORINGA!'; line = name(who); sub = `<img class="gfx-piece" src="${pieceSrc(p.tier)}" alt="${NAMES[p.tier]}">`; break;
       case 'nao': big = 'NÃO!'; line = name(who); break;
-      case 'troca': big = 'TROCA!'; line = `${name(who)} ⇆ ${tg ? name(tg) : ''}`; break;
+      case 'troca': big = 'ROUBOU!'; line = `${name(who)} ← ${tg ? name(tg) : ''}`; break;
       case 'colher': big = 'COLHER DE PAU!'; line = name(who); break;
     }
     // over the hand-off card the effect gets a solid backdrop (the card behind would show through)
@@ -565,10 +577,11 @@ export class Galera {
     this.fxThen = then;
   }
 
-  private showEarned(who: number, card: CardId): void {
+  private showEarned(who: number, card: CardId, combo: boolean): void {
     const p = this.match!.players[who];
     // the moment a card is new to someone is when its 2–4 word hint is worth showing
     this.overlay(`<div class="gfx earn" style="--cc:${CARDS[card].color}">
+        ${combo ? '<div class="gfx-combo txt">COMBO!</div>' : ''}
         <div class="gfx-line"><b style="color:${COLOR_CSS[p.color]}">${esc(p.name)}</b> +1 carta!</div>
         <div class="gfx-card">${cardHtml(card, -1, '', 'mid')}</div>
         <div class="gfx-sub">${CARDS[card].text}</div>
