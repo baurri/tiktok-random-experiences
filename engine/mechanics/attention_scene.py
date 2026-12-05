@@ -1,6 +1,6 @@
 """Scene games of the lunch series (engine/mechanics/attention.py):
 
-- diferencas, "Ache as diferenças": the same little room twice, top and bottom, with 3-7
+- diferencas, "Ache as diferenças": the same little room twice, top and bottom, with 4-8
   differences (a token of another colour, something missing or extra, mirrored, moved,
   bigger, swapped for another thing, turned). A timer runs, then "Quantas diferenças você
   achou?". The differences are never circled: people compare their counts in the comments.
@@ -23,6 +23,7 @@ import numpy as np
 
 from .. import sprites as sp
 from . import attention as at
+from .attention_games import ramp as subtlety     # the lunch games' day ramp: 0 on day 1, 1 from day 31 on
 from .base import Event
 
 PANEL_X0, PANEL_X1 = 64 / 1080, 1016 / 1080       # 88% of the width
@@ -174,10 +175,11 @@ def _shelf_row(room: Room, rng, s: int, sz: float):
         x += w / 2
 
 
-def make_room(rng, pw: float, ph: float, k: float, scale: float = 1.0) -> Room:
+def make_room(rng, pw: float, ph: float, k: float, scale: float = 1.0, clutter: int = 0) -> Room:
     """A room filled with things, `scale` = item size (1.0 for the 920x470 panels of
-    'diferencas'). The window on one side, a shelf (two in a tall room) and a picture on
-    the other, things on the floor and stickers on the wall; nothing overlaps.
+    'diferencas'), `clutter` = extra tries for things on the floor (and half as many wall
+    stickers): more to look at. The window on one side, a shelf (two in a tall room) and a
+    picture on the other, things on the floor and stickers on the wall; nothing overlaps.
     Deterministic for a given rng."""
     s = pw / 920 * scale
     tall = ph / pw >= 0.8                                 # the big single picture of 'O que mudou?'
@@ -216,7 +218,7 @@ def make_room(rng, pw: float, ph: float, k: float, scale: float = 1.0) -> Room:
         c = _place(room, rng, "crate", sp.PROP, sp.P_CRATE, 88 * s, "floor", flip=bool(rng.random() < 0.5))
         if c:
             room.items.append(c)
-    for _ in range(7 if not tall else 7):
+    for _ in range(7 + clutter):
         if rng.random() < 0.6:
             it = _place(room, rng, "token", sp.TOKEN, int(rng.choice(TOKENS)), 78 * s, "floor")
         else:
@@ -224,7 +226,7 @@ def make_room(rng, pw: float, ph: float, k: float, scale: float = 1.0) -> Room:
                         80 * s, "floor")
         if it:
             room.items.append(it)
-    for _ in range(4):                                    # stickers on the wall
+    for _ in range(4 + clutter // 2):                     # stickers on the wall
         kind, pose = ((sp.TOKEN, int(rng.choice(TOKENS))) if rng.random() < 0.5
                       else (sp.PROP, int(rng.choice([sp.P_HEART, sp.P_COIN, sp.P_CROWN]))))
         it = _place(room, rng, "token" if kind == sp.TOKEN else "prop", kind, pose, 64 * s, "wall")
@@ -237,6 +239,14 @@ def make_room(rng, pw: float, ph: float, k: float, scale: float = 1.0) -> Room:
 OPS = ("cor", "some", "extra", "espelho", "move", "tamanho", "troca", "gira")
 MIRROR_OK = {"hero", "token", "crate"}       # visibly asymmetric sprites only
 MIRROR_ONE = {"hero"}                         # "O que mudou?" (one change only): the big one only
+# Dec 4 2026: every comment got it right, so the changes got subtler (still a clearly visible patch
+# of pixels, tests/test_attention.py): a token turns into the NEIGHBOUR colour (was any colour),
+# sizes change by ~30% and things can also shrink (was always 45% bigger), turns of 29-43 degrees
+# (was 43-60), moves of 1.05-1.5 widths (was 1.15-1.9). `subtle` (0..1, the day's ramp) tightens it
+NEAR_COLOR = {sp.T_GREEN: sp.T_TURQUOISE, sp.T_TURQUOISE: sp.T_GREEN, sp.T_YELLOW: sp.T_ORANGE,
+              sp.T_ORANGE: sp.T_YELLOW, sp.T_PINK: sp.T_PURPLE, sp.T_PURPLE: sp.T_PINK}
+MIN_SIDE = 56.0         # px at 1080 wide: nothing shrinks below this (still easy to see on a phone)
+BIG = {"hero", "mini", "crate"}               # the obvious things in a room
 
 
 def _options(item: Item, ops, single: bool = False) -> list[str]:
@@ -260,33 +270,48 @@ def _options(item: Item, ops, single: bool = False) -> list[str]:
     return out
 
 
-def _change(room: Room, item: Item, op: str, rng) -> Item | None:
+def _change(room: Room, item: Item, op: str, rng, subtle: float = 0.0) -> Item | None:
     """The item as it looks in the other picture (None: it is gone)."""
     k = room.k
     if op == "some":
         return None
     if op == "cor":
+        if item.pose in NEAR_COLOR and rng.random() < 0.6 + 0.4 * subtle:
+            return replace(item, pose=NEAR_COLOR[item.pose])
         return replace(item, pose=int(rng.choice([p for p in TOKENS if p != item.pose])))
     if op == "espelho":
         return replace(item, flip=not item.flip)
-    if op == "gira":
-        return replace(item, angle=item.angle + float(rng.choice([-1, 1]) * rng.uniform(0.75, 1.05)))
-    if op == "troca":
-        if item.tag == "hero":
-            return replace(item, pose=int(rng.choice([p for p in HERO_POSES if p != item.pose])))
-        if item.tag == "mini":
-            return replace(item, pose=sp.M_CHEER if item.pose == sp.M_FRONT else sp.M_FRONT)
-        new = replace(item, pose=int(rng.choice([p for p in PROPS if p != item.pose])))
-        return replace(new, y=item.y + item.h / 2 - new.h / 2) if item.standing else new
+    # what changes shape must still fit where it is: inside the reachable part, clear of the rest
     others = tuple(o for o in room.items if o is not item)
     probe = replace(room, items=list(others))
-    if op == "tamanho":
-        h = item.h * 1.45
-        new = replace(item, h=h, y=item.y + item.h / 2 - h / 2 if item.standing else item.y)
+    if op == "gira":
+        turn = rng.uniform(0.5, 0.75) * (1 - 0.15 * subtle)
+        new = replace(item, angle=item.angle + float(rng.choice([-1, 1]) * turn))
+        # its turned box overestimates a round token, so only the edges are checked (TikTok's buttons)
+        return new if _inside(new.box(), 6 * k, 6 * k, room.pw * REACH, room.ph - 6 * k) else None
+    if op == "troca":
+        if item.tag == "hero":
+            new = replace(item, pose=int(rng.choice([p for p in HERO_POSES if p != item.pose])))
+        elif item.tag == "mini":
+            new = replace(item, pose=sp.M_CHEER if item.pose == sp.M_FRONT else sp.M_FRONT)
+        else:
+            new = replace(item, pose=int(rng.choice([p for p in PROPS if p != item.pose])))
+            new = replace(new, y=item.y + item.h / 2 - new.h / 2) if item.standing else new
         return new if fits(probe, new) else None
+    if op == "tamanho":
+        grow, shrink = 1.32 - 0.07 * subtle, 0.78 + 0.04 * subtle
+        sizes = [grow, shrink] if rng.random() < 0.5 else [shrink, grow]
+        for f in sizes:
+            h = item.h * f
+            if f < 1 and min(h, item.w * f) < MIN_SIDE * k:
+                continue
+            new = replace(item, h=h, y=item.y + item.h / 2 - h / 2 if item.standing else item.y)
+            if fits(probe, new):
+                return new
+        return None
     if op == "move":
         for _ in range(40):
-            d = float(rng.choice([-1, 1]) * rng.uniform(1.15, 1.9)) * max(item.w, 70 * k)
+            d = float(rng.choice([-1, 1]) * rng.uniform(1.05, 1.5)) * max(item.w, 70 * k)
             dy = 0.0 if item.standing else float(rng.uniform(-0.5, 0.5)) * item.h
             new = replace(item, x=item.x + d, y=item.y + dy)
             if fits(probe, new) and not _overlaps(new.box(), item.box()):
@@ -295,7 +320,8 @@ def _change(room: Room, item: Item, op: str, rng) -> Item | None:
     return None
 
 
-OP_WEIGHT = {"cor": 1.0, "some": 1.0, "espelho": 0.8, "move": 0.9, "tamanho": 0.8, "troca": 1.0, "gira": 0.55}
+# Dec 4 2026: fewer of the obvious "it's gone" and more colour / turn changes (was some 1.0, cor 1.0, gira 0.55)
+OP_WEIGHT = {"cor": 1.2, "some": 0.7, "espelho": 0.8, "move": 0.9, "tamanho": 0.8, "troca": 1.0, "gira": 0.75}
 MAX_SAME = 2            # a picture pair never has more than 2 differences of the same kind
 
 
@@ -311,15 +337,19 @@ def _op_order(rng, options: list[str], used: list[str]) -> list[str]:
     return order
 
 
-def differences(room: Room, rng, n: int, ops=OPS, spread: float = 0.17) -> tuple[list, list[dict]]:
+def differences(room: Room, rng, n: int, ops=OPS, spread: float = 0.17,
+                subtle: float = 0.0) -> tuple[list, list[dict]]:
     """The other picture's items and the list of n differences: [{"op", "a": box | None,
     "b": box | None}] (a: where it is in the first picture, b: in the second). Differences
     are far enough apart to count as separate ones (a little closer only if the room is
-    too crowded for n of them)."""
+    too crowded for n of them). A single change ("O que mudou?") goes to one of the small
+    things first (a sticker, a token, a prop: not the hero, a mini or the crate), mostly."""
     items = list(room.items)
     diffs: list[dict] = []
     centres: list[tuple[float, float]] = []
     order = [int(i) for i in rng.permutation(len(items))]
+    if n == 1 and rng.random() < 0.75 + 0.25 * subtle:
+        order.sort(key=lambda i: items[i].tag in BIG)        # stable: still random within each group
     touched: set[int] = set()
 
     def far(x, y, min_d):
@@ -334,7 +364,7 @@ def differences(room: Room, rng, n: int, ops=OPS, spread: float = 0.17) -> tuple
                 continue
             cur = replace(room, items=[it for it in items if it is not None])
             for op in _op_order(rng, _options(item, ops, single=n == 1), [d["op"] for d in diffs]):
-                new = _change(cur, item, str(op), rng)
+                new = _change(cur, item, str(op), rng, subtle)
                 if new is None and op != "some":
                     continue
                 if new is not None and not far(new.x, new.y, min_d):
@@ -492,13 +522,22 @@ def pixels(surf: cairo.ImageSurface) -> np.ndarray:
 
 
 # ------------------------------------------------------------------ diferencas
-SEARCH = 15.0           # seconds on the clock
-DIF_RANGE = (3, 7)
+# Dec 4 2026: every comment got it right, so one clear step harder: 13 s on the clock (was 15),
+# 4-8 differences (was 3-7), subtler ones (see NEAR_COLOR above), a fuller room of slightly
+# smaller things (~17 things, was ~14 at scale 1.2); from day 15 one more in the mix, and the
+# changes keep getting subtler up to day 31 (subtlety())
+SEARCH = 13.0           # seconds on the clock
+DIF_RANGE = (4, 8)
+DIF_SCALE = 1.12        # item size in the two pictures (a token ~90 px tall at 1080 wide)
+CLUTTER = 2             # extra things in a room (make_room; 'diferencas' gets one more)
 
 
-def diff_count(rng) -> int:
-    """How many differences today: 3 to 7, mostly 4-6."""
-    return int(rng.choice([3, 4, 4, 5, 5, 5, 6, 6, 7]))
+def diff_count(rng, day: int = 1) -> int:
+    """How many differences today: 4 to 8, mostly 5-7 (from day 15: a 4 gives way to an 8)."""
+    pool = [4, 5, 5, 6, 6, 6, 7, 7, 8]
+    if max(1, int(day or 1)) >= 15:
+        pool = pool[1:] + [8]
+    return int(rng.choice(pool))
 
 
 def natural_duration_diferencas() -> float:
@@ -515,21 +554,21 @@ def panels(width: int, height: int):
     return (x0, top, x1 - x0, ph), (x0, top + ph + gap, x1 - x0, ph)
 
 
-def build_diferencas(seed_rng, width: int, height: int):
+def build_diferencas(seed_rng, width: int, height: int, day: int = 1):
     """(room, items A, items B, differences) of today's picture pair."""
     k = width / 1080
     (_, _, pw, ph), _ = panels(width, height)
     seed = int(seed_rng.integers(2**31))
-    n = diff_count(np.random.default_rng([seed, 70]))
+    n = diff_count(np.random.default_rng([seed, 70]), day)
     rng = np.random.default_rng([seed, 71])
-    room = make_room(rng, pw, ph, k, scale=1.2)
-    items_b, diffs = differences(room, rng, n)
+    room = make_room(rng, pw, ph, k, scale=DIF_SCALE, clutter=CLUTTER + 1)
+    items_b, diffs = differences(room, rng, n, subtle=subtlety(day))
     return room, list(room.items), items_b, diffs
 
 
 def simulate_diferencas(style, rng, *, width, height, fps, duration, day: int = 1):
     k = width / 1080
-    room, items_a, items_b, diffs = build_diferencas(rng, width, height)
+    room, items_a, items_b, diffs = build_diferencas(rng, width, height, day)
     top_on_b = bool(rng.random() < 0.5)               # which picture is the "changed" one: either
     surf_a, surf_b = render_room(room, items_a), render_room(room, items_b)
     if top_on_b:
@@ -567,9 +606,13 @@ def simulate_diferencas(style, rng, *, width, height, fps, duration, day: int = 
 
 
 # ------------------------------------------------------------------ mudou
-SHOW = (4.0, 4.3, 3.2, 3.4)     # ANTES, DEPOIS, ANTES, DEPOIS (seconds, from T_TITLE)
-BLINK = 0.34                    # the blink hides the swap completely (change blindness)
+# Dec 4 2026: every comment got it right, so one clear step harder: shorter looks (12.8 s in all,
+# was 14.9), a longer blink, a fuller room of smaller things (scale 1.35 + clutter, was 1.6) and
+# the change mostly on one of the small things, subtler (differences(); more so as the days go by)
+SHOW = (3.6, 3.6, 2.8, 2.8)     # ANTES, DEPOIS, ANTES, DEPOIS (seconds, from T_TITLE)
+BLINK = 0.40                    # the blink hides the swap completely (change blindness)
 MUDOU_OPS = ("cor", "some", "extra", "espelho", "move", "tamanho", "troca")
+MUDOU_SCALE = 1.35
 
 
 def natural_duration_mudou() -> float:
@@ -583,12 +626,12 @@ def mudou_panel(width: int, height: int):
     return (x0, top, x1 - x0, at.PLAY_BOTTOM * height - 6 * k - top)
 
 
-def build_mudou(seed_rng, width: int, height: int):
+def build_mudou(seed_rng, width: int, height: int, day: int = 1):
     k = width / 1080
     _, _, pw, ph = mudou_panel(width, height)
     rng = np.random.default_rng([int(seed_rng.integers(2**31)), 72])
-    room = make_room(rng, pw, ph, k, scale=1.6)
-    items_b, diffs = differences(room, rng, 1, ops=MUDOU_OPS)
+    room = make_room(rng, pw, ph, k, scale=MUDOU_SCALE, clutter=CLUTTER)
+    items_b, diffs = differences(room, rng, 1, ops=MUDOU_OPS, subtle=subtlety(day))
     return room, list(room.items), items_b, diffs
 
 
@@ -610,7 +653,7 @@ def showing_after(t: float, marks: list[float]) -> bool:
 
 def simulate_mudou(style, rng, *, width, height, fps, duration, day: int = 1):
     k = width / 1080
-    room, items_a, items_b, diffs = build_mudou(rng, width, height)
+    room, items_a, items_b, diffs = build_mudou(rng, width, height, day)
     surf_a, surf_b = render_room(room, items_a), render_room(room, items_b)
     px, py, pw, ph = mudou_panel(width, height)
     ask_t, end_t = at.windows(duration)

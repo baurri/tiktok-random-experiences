@@ -233,7 +233,7 @@ class CommonTest(TestCase):
     def test_titles_and_end_text(self):
         for game in ATTENTION:
             self.assertNotRegex(at.hook(game, "pt"), r"\d")
-        self.assertTrue(at.end_text("pt", 4).startswith("Comenta sua resposta!\n"))
+        self.assertTrue(at.end_text("pt", 4).startswith("Comenta aí!\n"))
         self.assertNotEqual(at.end_text("pt", 4), at.end_text("pt", 5))   # a new invitation every day
         self.assertNotRegex(at.end_text("pt", 4), r"\d")
         self.assertEqual(len({at.invite("pt", d) for d in range(1, 30)}), len(at.INVITE["pt"]))
@@ -242,11 +242,14 @@ class CommonTest(TestCase):
 class DiferencasTest(TestCase):
     MIN_PIXELS = 1100       # changed pixels per difference at 1080 wide (about a 33 x 33 px patch)
 
-    def test_3_to_7_fair_differences_and_nothing_else(self):
-        for seed in range(10):
-            room, a, b, diffs = sc.build_diferencas(np.random.default_rng([seed, 1]), W, H)
-            want = sc.diff_count(np.random.default_rng([int(np.random.default_rng([seed, 1]).integers(2**31)), 70]))
-            self.assertTrue(3 <= len(diffs) <= 7, seed)
+    def test_4_to_8_fair_differences_and_nothing_else(self):
+        # Dec 4 2026: harder (was 3-7 and bolder changes), still fair: every one a visible patch,
+        # also once the day ramp has made them as subtle as they get (day 40)
+        self.assertEqual(sc.DIF_RANGE, (4, 8))
+        for seed, day in [(s, 1) for s in range(10)] + [(s, 40) for s in range(4)]:
+            room, a, b, diffs = sc.build_diferencas(np.random.default_rng([seed, 1]), W, H, day)
+            want = sc.diff_count(np.random.default_rng([int(np.random.default_rng([seed, 1]).integers(2**31)), 70]), day)
+            self.assertTrue(sc.DIF_RANGE[0] <= len(diffs) <= sc.DIF_RANGE[1], seed)
             self.assertGreaterEqual(len(diffs), want - 1, seed)
             self.assertLessEqual(max([sum(d["op"] == o for d in diffs) for o in sc.OPS]), sc.MAX_SAME)
             pa, pb = sc.pixels(sc.render_room(room, a)), sc.pixels(sc.render_room(room, b))
@@ -288,8 +291,9 @@ class DiferencasTest(TestCase):
 
 class MudouTest(TestCase):
     def test_exactly_one_clear_change(self):
-        for seed in range(10):
-            room, a, b, diffs = sc.build_mudou(np.random.default_rng([seed, 1]), W, H)
+        # Dec 4 2026: a fuller room and a smaller change, still a clearly visible one (also on day 40)
+        for seed, day in [(s, 1) for s in range(10)] + [(s, 40) for s in range(4)]:
+            room, a, b, diffs = sc.build_mudou(np.random.default_rng([seed, 1]), W, H, day)
             self.assertEqual(len(diffs), 1, seed)
             self.assertNotEqual(diffs[0]["op"], "gira")
             diff = changed(sc.pixels(sc.render_room(room, a)), sc.pixels(sc.render_room(room, b)))
@@ -324,12 +328,13 @@ class PanelasTest(TestCase):
             final = ag.pot_states(100.0, moves, W, H, 1.0)          # where each pot really ends
             order = sorted(range(3), key=lambda p: final[p][0])
             self.assertEqual(order.index(start) + 1, answer, seed)
-            self.assertGreaterEqual(len(moves), 10)
+            self.assertGreaterEqual(len(moves), 18)                  # Dec 4 2026: ~21 moves (was >= 10, ~16)
         self.assertEqual(answers, {1, 2, 3})
 
     def test_fast_but_followable(self):
-        for seed in range(15):
-            start, moves, _ = ag.build_panelas(np.random.default_rng([seed, 1]), ag.natural_duration_panelas())
+        # also at the ramp's cap (day 40: as fast as it ever gets)
+        for seed, day in [(s, 1) for s in range(15)] + [(s, 40) for s in range(6)]:
+            start, moves, _ = ag.build_panelas(np.random.default_rng([seed, 1]), ag.natural_duration_panelas(), day)
             for m in moves:
                 self.assertGreaterEqual(m["t1"] - m["t0"], ag.MIN_MOVE - 1e-9)
                 if m["type"] in ("swap", "far", "rotate"):       # mid-swap: one clearly in front of the other
@@ -354,8 +359,12 @@ class PanelasTest(TestCase):
 
 class IntrusoTest(TestCase):
     def test_one_cell_is_different_and_only_one(self):
-        for seed in range(8):
-            variant, pose, col, row, change = ag.build_intruso(np.random.default_rng([seed, 1]))
+        # Dec 4 2026: subtler (smaller turn, closer shade, a 12% smaller piece), still visible at
+        # phone size, also once the day ramp is at its cap (day 40)
+        variants = set()
+        for seed, day in [(s, 1) for s in range(10)] + [(s, 40) for s in range(24, 34)]:
+            variant, pose, col, row, change = ag.build_intruso(np.random.default_rng([seed, 1]), day)
+            variants.add(variant)
             grid = sc.pixels(ag.render_grid(variant, pose, col, row, change, W, H))
             cols, rows, *_ = ag.grid_geometry(variant, W, H)
 
@@ -372,6 +381,7 @@ class IntrusoTest(TestCase):
                 for i in range(cols):
                     if (i, j) != (col, row):
                         self.assertLess(int(changed(cell(i, j), ref, 48).sum()), odd // 6, (seed, i, j))
+        self.assertEqual(variants, set(ag.VARIANTS))
 
     def test_labels_answer_and_never_marked(self):
         tl = simulate("intruso", seed=6)
@@ -398,15 +408,17 @@ class IntrusoTest(TestCase):
 
 class DesfileTest(TestCase):
     def test_fair_parade(self):
+        # Dec 4 2026: faster and denser (~18 walkers, 6-12 that count; was ~15 and 3-11), still
+        # fair, also at the ramp's cap (day 40)
         targets = set()
-        for seed in range(15):
+        for seed, day in [(s, 1) for s in range(15)] + [(s, 40) for s in range(6)]:
             d = ag.natural_duration_desfile()
-            target, walkers = ag.build_desfile(np.random.default_rng([seed, 1]), d, W)
+            target, walkers = ag.build_desfile(np.random.default_rng([seed, 1]), d, W, day)
             targets.add(target)
             ask_t, _ = at.windows(d)
             n = sum(wk["target"] for wk in walkers)
-            self.assertTrue(3 <= n <= 11, (seed, n))
-            self.assertGreaterEqual(len(walkers) - n, 3)
+            self.assertTrue(5 <= n <= 13, (seed, n))
+            self.assertGreaterEqual(len(walkers) - n, 5)
             for wk in walkers:
                 self.assertLessEqual(wk["t1"], ask_t)              # everybody is across before the question
                 if target == "bone":
@@ -444,12 +456,11 @@ class CaptionTest(TestCase):
         for game in ATTENTION:
             tl = simulate(game, seed=1, width=270, height=480)
             cap = attention_caption(game, 7, "pt", tl.meta)
-            self.assertIn("Comenta", cap)
-            self.assertIn("galera", cap)
+            self.assertRegex(cap, "Comenta|Manda")      # the comment ask (Dec 4 2026: looser wording)
             self.assertIn(at.invite("pt", 7), cap)
             self.assertLessEqual(cap.count("#"), 5)
             self.assertNotRegex(cap, r"#\d")
-            self.assertIn("#jogodeatencao", cap)
+            self.assertIn("#testedeatencao", cap)
             self.assertNotIn("resposta", cap)
             if "answer" in tl.meta and game != "panelas":           # "Comenta 1, 2 ou 3" is the ask
                 self.assertNotIn(str(tl.meta["answer"]), cap)

@@ -266,10 +266,10 @@ END_CTAS = {
 # "got it right?": the answer is never shown, people compare numbers in the comments
 SERIES_TITLE = {"pt": "Desafio da contagem", "es": "Reto de conteo", "en": "Counting challenge"}
 # the end text, where the presenter points (engine/mechanics/series.py draws it, not the generic end card)
-SERIES_ASK = {"pt": "Comenta sua resposta!", "es": "¡Comenta tu respuesta!", "en": "Comment your answer!"}
+SERIES_ASK = {"pt": "Comenta aí!", "es": "¡Comenta tu respuesta!", "en": "Comment your answer!"}
 SERIES_INVITE = {
-    "pt": ["Amanhã tem mais!", "Desafie um amigo!", "Acompanhe os próximos jogos!", "Volta amanhã pro próximo!",
-           "Marca quem conta errado!", "Segue pra não perder o próximo!", "Amanhã fica mais difícil!"],
+    "pt": ["Amanhã tem mais!", "Marca quem conta errado!", "Segue que amanhã tem outro!", "Amanhã fica mais difícil!",
+           "Chama a galera pra contar!", "Volta amanhã, valendo!", "Duvido acertar o de amanhã!"],
     "es": ["¡Mañana hay más!", "¡Reta a un amigo!", "¡Sigue los próximos juegos!", "¡Vuelve mañana!",
            "¡Etiqueta a quien cuenta mal!", "¡Síguenos para el próximo!", "¡Mañana es más difícil!"],
     "en": ["More tomorrow!", "Challenge a friend!", "Follow for the next games!", "Come back tomorrow!",

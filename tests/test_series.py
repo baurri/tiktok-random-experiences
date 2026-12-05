@@ -61,8 +61,11 @@ class NumberingTest(TestCase):
     def test_difficulty_grows_slowly_and_stays_fair(self):
         first, month = level(1), level(30)
         self.assertFalse(first["golden"])
-        self.assertGreaterEqual(first["target"], 25)           # a real challenge from day 1 (Dec 2 2026)
-        self.assertGreaterEqual(first["burst"], 3)             # several tokens in the air at once
+        # a real challenge from day 1 (Dec 2 2026); Dec 4 2026: every comment got it right, one step
+        # harder (was >= 25 pieces in bursts of up to 4, a burst every 1.25 s)
+        self.assertGreaterEqual(first["target"], 38)
+        self.assertGreaterEqual(first["burst"], 5)             # several tokens in the air at once
+        self.assertLessEqual(first["gap"], 1.05)
         self.assertLess(first["total"], month["total"])         # more pieces as the month goes on
         self.assertGreater(first["gap"], month["gap"])
         # what is counted changes every day, in turn: okra tokens, maxixes, life cycle, moccasins...
@@ -72,7 +75,11 @@ class NumberingTest(TestCase):
         for n in range(1, 200):
             lv = level(n)
             self.assertGreaterEqual(lv["gap"], 0.8)            # each burst still reads as one
+            self.assertLessEqual(lv["burst"], 7)               # capped: never unfair
+            self.assertLessEqual(lv["total"], 56)              # ...and the pile never squeezes
+            self.assertLessEqual(lv["near"], 0.6)
             self.assertLessEqual(natural_duration(n), 50)      # always fits duration_range
+            self.assertGreaterEqual(natural_duration(n), 20)
 
 
 class TokenLookTest(TestCase):
@@ -124,8 +131,21 @@ class TokenLookTest(TestCase):
             for t in tok:
                 sp._source(sp.POSES[sp.TOKEN][t])                  # every piece exists
         from app.captions import series_caption
-        self.assertIn("MAXIXES", series_caption(2, "pt"))
-        self.assertIn("MOCASSINS", series_caption(4, "pt"))
+        self.assertIn("MAXIXE", series_caption(2, "pt"))
+        self.assertIn("MOCASSIM", series_caption(4, "pt"))
+
+    def test_decoys_wear_the_targets_colours_but_are_never_the_target(self):
+        # Dec 4 2026: the colour alone never gives the target away (harder), the piece always does
+        for n in (2, 5, 6, 7, 26, 31):
+            lv = level(n)
+            tok, counts = series.pick_tokens(lv, np.random.default_rng(n))
+            near = np.isin(tok[~counts], series.LOOKALIKE[lv["variant"]]).mean()
+            self.assertGreater(near, 0.2, lv["variant"])
+            self.assertFalse(set(tok[counts]) & set(tok[~counts]), lv["variant"])
+        for n in (4, 12, 20):                                      # a moccasin's disc is always a decoy colour too
+            tok, counts = series.pick_tokens(level(n), np.random.default_rng(n))
+            decoy_colours = set(tok[~counts].tolist())
+            self.assertTrue({sp.T_MOC.index(t) for t in tok[counts]} <= decoy_colours)
 
     def test_bursts_fall_together_and_the_answer_is_never_shown(self):
         from engine.styles import STYLES
@@ -157,6 +177,20 @@ class TokenLookTest(TestCase):
             self.assertTrue((d >= 0.96 * (r[:, None] + r[None])).all(), "visible discs overlap")
         gold = rows[:, EXPR] == sp.T_GOLD
         self.assertEqual(int(gold.sum()), level(8)["target"])
+
+    def test_the_fullest_jar_still_never_squeezes(self):
+        # Dec 4 2026: more pieces; when the floor almost fits one more token, one used to wedge into
+        # the bottom row (visible discs overlapping): the token size steps around that
+        from engine.styles import STYLES
+        for seed, ep in ((7, 41), (11, 1)):                        # 56 pieces (the cap), 38 (day 1)
+            tl = series.simulate_series(STYLES["glitch"], np.random.default_rng([seed, 1]), width=1080, height=1920,
+                                        fps=30, duration=natural_duration(ep), episode=ep)
+            rows = tl.frames[int((tl.duration - 0.1) * 30)]
+            rows = rows[rows[:, ALPHA] > 0.01]
+            self.assertEqual(len(rows), level(ep)["total"])
+            xy, r = rows[:, [X, Y]], rows[:, R]
+            d = np.hypot(*(xy[:, None] - xy[None]).transpose(2, 0, 1)) + np.eye(len(r)) * 1e9
+            self.assertTrue((d >= 0.96 * (r[:, None] + r[None])).all(), (seed, ep))
 
 
 class PlannerSlotRuleTest(TempDB):
@@ -343,11 +377,11 @@ class SeriesTextTest(TestCase):
         from engine.hooks import series_cta, series_hook
         self.assertEqual(series_hook("pt", 12), "Desafio da contagem")
         self.assertNotRegex(series_cta("pt", 12), r"\d")
-        self.assertIn("Comenta sua resposta!", series_cta("pt", 12))
+        self.assertIn("Comenta aí!", series_cta("pt", 12))
         self.assertNotEqual(series_cta("pt", 12), series_cta("pt", 13))   # the invitation changes daily
         cap = series_caption(12, "pt")
         self.assertNotRegex(cap, r"n[º°] ?\d")
-        self.assertIn("Comenta seu número e compara com a galera", cap)
+        self.assertIn("Manda seu número", cap)
         self.assertNotIn("resposta", cap)                      # the answer is never shown
         self.assertNotRegex(cap, r"#\d")                       # "#12" would become a TikTok hashtag
         self.assertLessEqual(cap.count("#"), 5)

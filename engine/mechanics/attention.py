@@ -3,7 +3,7 @@ attention, never a tap. Something to look for, a timer, then the question; the a
 NEVER shown: people compare and argue in the comments (the creator, Dec 2 2026).
 
 The games (one a day in the attention slot, 12:30, rotating: app/planner.py attention_game):
-- diferencas: two copies of a scene, top and bottom, with 3-7 differences    (attention_scene.py)
+- diferencas: two copies of a scene, top and bottom, with 4-8 differences    (attention_scene.py)
 - mudou:      one scene, a blink, the same scene with ONE change, twice       (attention_scene.py)
 - panelas:    the okra hides in one of 3 pots, the pots shuffle               (attention_games.py)
 - intruso:    a grid of identical pieces, one is slightly different           (attention_games.py)
@@ -57,8 +57,8 @@ TITLE = {
     "diferencas": {"pt": "Ache as diferenças", "es": "Encuentra las diferencias", "en": "Spot the difference"},
     "mudou": {"pt": "O que mudou?", "es": "¿Qué cambió?", "en": "What changed?"},
     "panelas": {"pt": "Onde está o quiabo?", "es": "¿Dónde está el quimbombó?", "en": "Where is the okra?"},
-    "intruso": {"pt": "Ache o diferente", "es": "Encuentra el diferente", "en": "Find the odd one"},
-    "desfile": {"pt": "Preste atenção!", "es": "¡Presta atención!", "en": "Pay attention!"},
+    "intruso": {"pt": "Ache o impostor", "es": "Encuentra el diferente", "en": "Find the odd one"},
+    "desfile": {"pt": "Olho vivo!", "es": "¡Presta atención!", "en": "Pay attention!"},
 }
 ASK = {
     "diferencas": {"pt": "Quantas diferenças\nvocê achou?", "es": "¿Cuántas diferencias\nencontraste?",
@@ -71,12 +71,12 @@ ASK = {
     "desfile": {"pt": "Quantos {what}\npassaram?", "es": "¿Cuántos {what}\npasaron?",
                 "en": "How many {what}\nwent by?"},
 }
-END_ASK = {"pt": "Comenta sua resposta!", "es": "¡Comenta tu respuesta!", "en": "Comment your answer!"}
+END_ASK = {"pt": "Comenta aí!", "es": "¡Comenta tu respuesta!", "en": "Comment your answer!"}
 # the day's invitation back (a different one each day; the counting series has its own list in
 # engine/hooks.py). Short: it shares the talk zone with the presenter
 INVITE = {
-    "pt": ["Amanhã tem mais!", "Desafie um amigo!", "Marca quem não achou!", "Volta amanhã pro próximo!",
-           "Segue pra não perder!", "Amanhã tem outro jogo!"],
+    "pt": ["Amanhã tem mais!", "Marca quem não achou!", "Chama a galera pra jogar!", "Segue que amanhã tem outro!",
+           "Duvido achar o de amanhã!", "Volta amanhã, valendo!"],
     "es": ["¡Mañana hay más!", "¡Reta a un amigo!", "¡Etiqueta a quien no lo vio!", "¡Vuelve mañana!",
            "¡Síguenos para no perderte!", "¡Mañana hay otro juego!"],
     "en": ["More tomorrow!", "Challenge a friend!", "Tag someone who missed it!", "Come back tomorrow!",

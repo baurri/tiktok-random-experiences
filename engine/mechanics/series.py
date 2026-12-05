@@ -8,7 +8,7 @@ circle, so neighbours touch but never cover each other once they settle.
 
 Challenging from episode #1 (the creator, Dec 2 2026: counting 18 slow tokens one at a time
 "não tem graça nenhuma"):
-- the spout fires BURSTS of 2-4 tokens at once (more later), fanned out, so several are in
+- the spout fires BURSTS of 2-5 tokens at once (more later), fanned out, so several are in
   the air together;
 - they bounce (restitution BOUNCE): off the floor, the walls and each other, for a while,
   before the pile settles; no note per token, so nobody counts by ear;
@@ -39,9 +39,16 @@ TAU = 2 * math.pi
 # what each episode counts, in turn (Dec 2 2026: "seria divertido contar mocassins, contar jilós,
 # contar maxixes"): the okra tokens, then only the maxixes among them, the okra life cycle, only
 # the moccasins, only the jilós, only the flowers, only the Quiabos in sunglasses, only the golden.
-# "all" variants count every piece; the others hide the targets among decoys that look nothing alike
+# "all" variants count every piece; the others hide the targets among decoys that are never the same piece
 CYCLE = ("classic", "maxixe", "life", "mocassim", "jilo", "flor", "oculos", "gold")
-ONLY_SHARE = 0.45  # an "only the X" episode: this share of the pieces counts
+ONLY_SHARE = 0.40  # an "only the X" episode: this share of the pieces counts (Dec 4 2026: was 0.45)
+# "only" episodes (Dec 4 2026, every comment got it right): part of the decoys come in the colours
+# closest to the target's own disc, so the colour alone never gives it away and you have to look
+# at the piece (never the same piece: a pink okra next to the pink flower, purple and turquoise
+# okras next to the blue Jiló...). Their share grows with the episode (level()["near"]). The
+# moccasins also only come in the decoys' own colours. The golden twist keeps its decoys.
+LOOKALIKE = {"maxixe": (sp.T_PINK, sp.T_ORANGE), "jilo": (sp.T_PURPLE, sp.T_TURQUOISE),
+             "flor": (sp.T_PINK,), "oculos": (sp.T_TURQUOISE, sp.T_LIFE[5])}
 T_TASK = 2.8       # "CONTE OS QUIABOS!" pops in (render.HOOK_SHRINK: the title card is up by 2.8 s)
 T_POUR = 3.0       # first burst
 T_CALM = 2.6       # last burst -> the pile has (almost) stopped bouncing: the ask appears
@@ -93,20 +100,26 @@ def variant_of(episode: int) -> str:
 
 def level(episode: int) -> dict:
     """What episode N asks: its `variant` (what to count), `target` pieces that count, `decoys`
-    that don't, bursts of 2..`burst` pieces every ~`gap` seconds."""
+    that don't, bursts of 2..`burst` pieces every ~`gap` seconds, and the share of decoys that
+    look closer to the target (`near`, LOOKALIKE).
+    Dec 4 2026, every comment got it right: one clear step harder (was 30 pieces + 0.8 a day up to
+    56, bursts of 2-4 growing to 6, a burst every 1.25 s down to 0.8 s): 38 pieces + 0.6 a day, still
+    up to 56 (more squeezes the pile), bursts of 2-5 growing to 7, a burst every 1.05 s down to 0.8 s
+    (a burst still reads as one)."""
     n = max(1, int(episode))
     e = n - 1
     variant = variant_of(n)
-    count = min(56, 30 + int(e * 0.8))
-    burst = min(6, 4 + e // 10)
-    gap = max(0.8, 1.25 - 0.012 * e)
+    count = min(56, 38 + int(e * 0.6))
+    burst = min(7, 5 + e // 12)
+    gap = max(0.8, 1.05 - 0.01 * e)
+    near = min(0.6, 0.35 + 0.01 * e)
     if variant in ("classic", "life"):
         target, decoys = count, 0
     else:
-        target = max(10, round(count * ONLY_SHARE))
+        target = max(12, round(count * ONLY_SHARE))
         decoys = count - target
     return {"episode": n, "variant": variant, "golden": variant == "gold", "target": target, "decoys": decoys,
-            "total": target + decoys, "burst": burst, "gap": gap}
+            "total": target + decoys, "burst": burst, "gap": gap, "near": near}
 
 
 def burst_sizes(lv: dict, rng) -> list[int]:
@@ -154,9 +167,10 @@ def burst_schedule(lv: dict, sizes: list[int], duration: float, rng) -> np.ndarr
 def pick_tokens(lv: dict, rng) -> tuple[np.ndarray, np.ndarray]:
     """Which token each of the episode's pieces is (sprite TOKEN pose), and which ones count.
     classic: 4 of the 6 okra token colours, all count. life: the okra life cycle, all count.
-    The "only" variants hide `target` pieces among decoys that look nothing like them: maxixes,
+    The "only" variants hide `target` pieces among decoys that are never the same piece: maxixes,
     jilós or moccasins among okra tokens; flowers or the Quiabo in sunglasses among the other
-    life-cycle tokens; golden coins among decoys that can never pass for gold."""
+    life-cycle tokens; golden coins among decoys that can never pass for gold. A share
+    lv["near"] of the decoys wears the colours closest to the target's (LOOKALIKE)."""
     total, target, v = lv["total"], lv["target"], lv["variant"]
     counts = np.ones(total, bool)
     okra = rng.permutation(sp.T_GOLD)[:COLORS]               # poses 0..5: the coloured okra tokens
@@ -172,11 +186,15 @@ def pick_tokens(lv: dict, rng) -> tuple[np.ndarray, np.ndarray]:
     elif v in ("maxixe", "jilo", "mocassim"):
         decoy = rng.choice(okra, total)
         hit = {"maxixe": np.full(n, sp.T_MAXIXE), "jilo": np.full(n, sp.T_JILO),
-               "mocassim": rng.choice(np.array(sp.T_MOC), n)}[v]
+               # a moccasin on one of the decoys' own colours: the disc never gives it away
+               "mocassim": np.array(sp.T_MOC)[rng.choice(okra, n)]}[v]
     else:                                                    # flor, oculos: among the life cycle
         others = [t for t in sp.T_LIFE if t != sp.T_LIFE[3]]
         decoy = rng.choice(np.array(others), total)
         hit = np.full(n, sp.T_LIFE[3]) if v == "flor" else rng.choice(np.array([sp.T_MINI, sp.T_MOCASSIM]), n)
+    if v in LOOKALIKE:                                       # look-alike colours, never the same piece
+        near = rng.random(total) < lv.get("near", 0.0)
+        decoy = np.where(near, rng.choice(np.array(LOOKALIKE[v]), total), decoy)
     tok = decoy.copy()
     tok[counts] = hit
     return tok.astype(int), counts
@@ -249,13 +267,20 @@ def simulate_series(style: Style, rng, *, width, height, fps, duration, episode:
     tok, counts = pick_tokens(lv, srng)
     is_gold = counts if golden else np.zeros(total, bool)
     is_target = counts if only else np.ones(total, bool)
+    shown = list(dict.fromkeys(tok[counts].tolist()))[:2]   # the target's look(s), shown beside the task
     col = (len(style.palette_rgb()) + tok).astype(float)    # the tokens' own colours (meta extra_colors)
 
     jx0, jx1 = aw * 0.12, aw * 0.88                         # a wide jar: room to bounce around
     jy0, jy1 = ah * 0.27, ah - 24 * k
     spout_y = jy0 - 70 * k
     grav = 2600 * k
-    rr_all = (float(np.clip(44 - 0.25 * (total - 30), 34, 44)) + srng.uniform(-1.5, 1.5, total)) * k
+    r0 = float(np.clip(44 - 0.25 * (total - 30), 34, 44))
+    across = (jx1 - jx0) / (2 * r0 * k)                    # how many tokens fit side by side on the floor
+    if across % 1 > 0.45:
+        # almost one more: a falling token wedges into the floor row and squeezes it against a wall
+        # (visible discs overlapping, Dec 4 2026); a touch bigger instead, so the row fits with room
+        r0 = (jx1 - jx0) / (2 * (math.floor(across) + 0.25) * k)
+    rr_all = (r0 + srng.uniform(-1.5, 1.5, total)) * k
     vmax = 2600 * k                                          # nothing ever flies off the screen
     sph = float(srng.uniform(0, TAU))
 
@@ -438,9 +463,15 @@ def simulate_series(style: Style, rng, *, width, height, fps, duration, episode:
         if T_TASK <= t < t_ask:                              # the task, once the title card is up
             text = _t(TASK, variant, lang)
             u = min(1.0, (t - T_TASK) / 0.2) * (1.0 - float(np.clip((t - t_ask + 0.3) / 0.3, 0, 1)))
-            _label(ctx, text, ox + aw / 2, y, gametext.fit(ctx, text, 70 * kk, aw * 0.94), style, u,
-                   scale=1 + 0.25 * math.exp(-(t - T_TASK) * 8) + 0.03 * math.sin(t * 5),
-                   fill=GOLD if only else WHITE)
+            pop = 1 + 0.25 * math.exp(-(t - T_TASK) * 8) + 0.03 * math.sin(t * 5)
+            _label(ctx, text, ox + aw / 2, y, gametext.fit(ctx, text, 70 * kk, aw * (0.70 if only else 0.94)),
+                   style, u, scale=pop, fill=GOLD if only else WHITE)
+            if only:
+                # the piece that counts, on both sides of the task (Dec 4 2026: "nobody knows that red
+                # ball is the maxixe"): it pops in with the task and stays while they fall
+                for side, pose in ((-1, shown[0]), (1, shown[-1])):
+                    sp.draw(ctx, sp.TOKEN, pose, ox + aw / 2 + side * aw * 0.42, y, 112 * kk * pop,
+                            alpha=u, angle=0.14 * side * math.sin(t * 4.5))
         from ..render import draw_hook_card                   # local import: avoids a cycle
         if t_ask <= t < end_t + 0.3:                         # the ask, over the closing count; no answer, ever
             a = min(1.0, (t - t_ask) / 0.25) * (1.0 - float(np.clip((t - end_t) / 0.3, 0, 1)))

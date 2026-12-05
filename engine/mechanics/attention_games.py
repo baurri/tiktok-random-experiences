@@ -7,10 +7,14 @@
   can always follow it. Then the pots get numbers: "Em qual panela está? Comenta 1, 2 ou 3!".
   The lids never open again.
 - intruso, "Ache o diferente": a grid of identical pieces with lettered columns and numbered
-  rows; one piece is slightly different (mirrored, turned, a slightly different shade).
-  "Achou? Comenta a linha e a coluna!". Never highlighted.
+  rows; one piece is slightly different (mirrored, turned, a slightly different shade, a
+  little smaller). "Achou? Comenta a linha e a coluna!". Never highlighted.
 - desfile, "Preste atenção!": mini okras and the Quiabo Mocassim walk past in three lanes;
-  count only the ones with a crown / with a heart / with a cap. Never counted on screen.
+  count only the ones with a crown / with a heart / with a cap, among look-alikes. Never
+  counted on screen.
+
+Difficulty (Dec 4 2026: every comment got every game right): one clear step harder for all
+three, plus a gentle ramp by `day`, capped so it never becomes unfair.
 
 meta "answer" keeps the answer for the creator (the video's json and the panel); it is
 never drawn and never goes in the caption.
@@ -32,10 +36,16 @@ POT_Y = 1080 / 1920                 # pot body centre (while playing: the stage 
 POT_W, POT_H = 252 / 1080, 186 / 1080
 T_LIDS_UP, T_JUMP, T_IN, T_SINK, T_LIDS_DOWN = 2.85, 3.25, 3.95, 4.2, 4.25
 T_SHUFFLE = 5.35                    # first move ("SIGA A PANELA!" before it)
-SHUFFLE = 11.0                      # natural seconds of moves
+# Dec 4 2026: every comment got it right, so one clear step harder (was 11 s of moves, 0.72 ->
+# 0.38 s each, never under 0.34 s, 0.20 -> 0.06 s apart, ~16 moves): ~21 moves that end chained
+# back to back, more crossings and rotations, and a little faster every day (capped)
+SHUFFLE = 12.0                      # natural seconds of moves
 REST = 0.9                          # last move -> the numbers -> the question
-D_START, D_END = 0.72, 0.38         # move durations, slow to fast
-MIN_MOVE = 0.34                     # never faster than this (a careful eye can follow)
+D_START, D_END = 0.58, 0.30         # move durations (a swap of neighbours), slow to fast
+MIN_MOVE = 0.28                     # never faster than this (a careful eye can follow)
+FAR_MIN = 0.40                      # a move across the middle (0.56 of the width) never faster: a glide, not a jump
+GAP_START, GAP_END = 0.14, 0.02     # pause between two moves: at the end they chain back to back
+SPEED_RAMP, SPEED_MAX = 0.01, 1.12  # 1% faster every day, never more than 12% faster
 DEPTH = 104 / 1080                  # how far a pot passes in front / behind
 TEXT_PANELAS = {"follow": {"pt": "SIGA A PANELA!", "es": "¡SIGUE LA OLLA!", "en": "FOLLOW THE POT!"}}
 
@@ -44,30 +54,35 @@ def natural_duration_panelas() -> float:
     return round(T_SHUFFLE + SHUFFLE + REST + at.ASK_SECONDS + at.FINALE, 1)
 
 
-def plan_moves(rng, t0: float, t1: float) -> list[dict]:
+def plan_moves(rng, t0: float, t1: float, day: int = 1) -> list[dict]:
     """The shuffle between t0 and t1: [{"t0", "t1", "type", "slots": {pot: (from, to)}, "front": pot,
     ...}]. Types: swap (adjacent), far (the two ends, across the middle), rotate (all three),
-    hop and feint (fake moves: nobody changes place)."""
+    hop and feint (fake moves: nobody changes place). Later days: a bit faster, a bit more
+    crossing (capped: SPEED_MAX, and never under MIN_MOVE / FAR_MIN)."""
     span = t1 - t0
+    day = max(1, int(day or 1))
+    speed = min(SPEED_MAX, 1.0 + SPEED_RAMP * (day - 1))
+    mix = min(1.0, (day - 1) / 20)                       # crossings grow over the first 3 weeks
+    p_swap, p_far, p_rotate = 0.42 - 0.06 * mix, 0.64 - 0.03 * mix, 0.86
     moves, kinds = [], []
     t, i = 0.0, 0
     while True:
         u = min(1.0, t / span)
-        d = D_START + (D_END - D_START) * u
+        d = max(MIN_MOVE, (D_START + (D_END - D_START) * u) / speed)
         r = rng.random()
-        if i == 0 or r < 0.52:
+        if i == 0 or r < p_swap:
             kind = "swap"
-        elif r < 0.72:
+        elif r < p_far:
             kind = "far"
-        elif r < 0.85:
+        elif r < p_rotate:
             kind = "rotate"
         else:
             kind = "hop" if rng.random() < 0.5 else "feint"
         if kind in ("hop", "feint") and kinds and kinds[-1] in ("hop", "feint"):
             kind = "swap"
         if kind in ("far", "rotate"):
-            d *= 1.2                                     # longer way: a little more time
-        gap = 0.20 + (0.06 - 0.20) * u
+            d = max(FAR_MIN, d * 1.3)                    # longer way: a little more time
+        gap = GAP_START + (GAP_END - GAP_START) * u
         if t + d > span:
             break
         moves.append({"t0": t, "t1": t + d, "type": kind})
@@ -283,11 +298,11 @@ def _cloth(ctx, w, h, kk):
     ctx.stroke()
 
 
-def build_panelas(seed_rng, duration: float):
+def build_panelas(seed_rng, duration: float, day: int = 1):
     rng = np.random.default_rng([int(seed_rng.integers(2**31)), 73])
     start = int(rng.integers(0, 3))
     ask_t, _ = at.windows(duration)
-    moves = plan_moves(rng, T_SHUFFLE, ask_t - REST)
+    moves = plan_moves(rng, T_SHUFFLE, ask_t - REST, day)
     moves, final = assign_moves(moves, rng)
     pot = start                                          # the okra's pot keeps its index; it ends in final[pot]
     return start, moves, final[pot] + 1
@@ -295,7 +310,7 @@ def build_panelas(seed_rng, duration: float):
 
 def simulate_panelas(style, rng, *, width, height, fps, duration, day: int = 1):
     w, h, k = width, height, width / 1080
-    start, moves, answer = build_panelas(rng, duration)
+    start, moves, answer = build_panelas(rng, duration, day)
     ask_t, end_t = at.windows(duration)
     t_last = moves[-1]["t1"] if moves else T_SHUFFLE
 
@@ -362,15 +377,29 @@ def simulate_panelas(style, rng, *, width, height, fps, duration, day: int = 1):
 
 
 # ================================================================== intruso
-SEARCH_INTRUSO = 13.0
+# Dec 4 2026: every comment got it right, so one clear step harder: 11 s on the clock (was 13),
+# a smaller turn (18-26 degrees, 11-15 for the standing figure; was 31-43), the shade always a
+# touch lighter (was lighter at 24% or darker at 22%: darker turned orange brown, an easy find,
+# and barely showed on green/purple/turquoise), the hero grid one row taller (5x6, was 5x5)
+# and a new subtle variant (one piece 12% smaller). The grid itself
+# can't grow: 5x7 is the most that keeps cells >= 150 px and clear of TikTok's buttons
+SEARCH_INTRUSO = 11.0
 LETTERS = "ABCDEFGH"
 # variant: (piece, what is different). Pieces: a token pose, or the hero
-VARIANTS = ("espelho", "giro", "tom", "heroi")
+VARIANTS = ("espelho", "giro", "tom", "heroi", "tamanho")
 TOKEN_SETS = {
     "espelho": [*sp.T_MOC, sp.T_GREEN, sp.T_PINK, sp.T_TURQUOISE, sp.T_JILO, sp.T_MAXIXE, sp.T_MOCASSIM],
     "giro": [sp.T_GREEN, sp.T_ORANGE, sp.T_PINK, sp.T_PURPLE, *sp.T_MOC[:3], sp.T_MINI],
     "tom": [sp.T_GREEN, sp.T_PINK, sp.T_PURPLE, sp.T_TURQUOISE, sp.T_ORANGE],
+    "tamanho": [sp.T_GREEN, sp.T_ORANGE, sp.T_PINK, sp.T_PURPLE, sp.T_TURQUOISE, *sp.T_MOC[:3], sp.T_MAXIXE],
 }
+UPRIGHT = {sp.T_MINI: 0.6}          # a standing figure's tilt shows far more than a leaning okra's: a smaller turn
+RAMP_DAYS = 30                     # the lunch games' subtlety ramp: day 1 -> day 31, then it stays
+
+
+def ramp(day: int) -> float:
+    """0 on day 1, growing to 1 by day 1 + RAMP_DAYS, then capped (never becomes unfair)."""
+    return min(1.0, (max(1, int(day or 1)) - 1) / RAMP_DAYS)
 
 
 def natural_duration_intruso() -> float:
@@ -381,7 +410,7 @@ def grid_geometry(variant: str, width: int, height: int):
     """(cols, rows, x0, y0, cell_w, cell_h, piece height) of the grid. Whole pixels: every piece
     is drawn at the same sub-pixel offset, so the identical ones are identical to the pixel."""
     k = width / 1080
-    cols, rows = (5, 5) if variant == "heroi" else (5, 7)
+    cols, rows = (5, 6) if variant == "heroi" else (5, 7)
     top, bottom = round(at.GAME_TOP * height + 66 * k), at.PLAY_BOTTOM * height - 18 * k
     ch = int((bottom - top) / rows)
     cw = int(min(160 * k, ch))
@@ -391,15 +420,20 @@ def grid_geometry(variant: str, width: int, height: int):
 
 
 def build_intruso(seed_rng, day: int = 1):
-    """(variant, piece pose, odd col, odd row, odd change) for today."""
+    """(variant, piece pose, odd col, odd row, odd change) for today. change: the turn (rad) for
+    giro, the shade's alpha (+ lighter, - darker) for tom, the size for tamanho. Subtler as the
+    days go by (ramp), always a clearly visible patch of pixels (tests/test_attention.py)."""
     rng = np.random.default_rng([int(seed_rng.integers(2**31)), 74])
+    u = ramp(day)
     variant = VARIANTS[int(rng.integers(len(VARIANTS)))]
     pose = sp.H_PEACE if variant == "heroi" else int(rng.choice(TOKEN_SETS[variant]))
-    cols, rows = (5, 5) if variant == "heroi" else (5, 7)
+    cols, rows = (5, 6) if variant == "heroi" else (5, 7)
     col, row = int(rng.integers(0, cols)), int(rng.integers(0, rows))
-    change = {"espelho": 1.0, "heroi": 1.0, "giro": float(rng.choice([-1, 1]) * rng.uniform(0.55, 0.75)),
-              "tom": float(rng.choice([-1, 1]))}[variant]
-    return variant, pose, col, row, change
+    turn = float(rng.choice([-1, 1]) * rng.uniform(0.32, 0.45) * (1 - 0.2 * u)) * UPRIGHT.get(pose, 1.0)
+    change = {"espelho": 1.0, "heroi": 1.0, "giro": turn,
+              "tom": 0.22 - 0.01 * u,                  # always a lighter shade: a darker one turns orange brown
+              "tamanho": 0.88 + 0.03 * u}[variant]
+    return variant, pose, col, row, float(change)
 
 
 def draw_piece(ctx, variant: str, pose: int, x: float, y: float, size: float, odd: bool, change: float) -> None:
@@ -407,10 +441,12 @@ def draw_piece(ctx, variant: str, pose: int, x: float, y: float, size: float, od
         sp.draw(ctx, sp.HERO, pose, x, y, size, flip=odd)
         return
     angle = change if (odd and variant == "giro") else 0.0
+    if odd and variant == "tamanho":                     # the same piece, a little smaller
+        size *= change
     sp.draw(ctx, sp.TOKEN, pose, x, y, size, flip=odd and variant == "espelho", angle=angle)
     if odd and variant == "tom":                         # a slightly different shade of the same token
         ctx.arc(x, y, size * 0.47, 0, at.TAU)
-        ctx.set_source_rgba(*((1, 1, 1) if change > 0 else (0, 0, 0)), 0.24 if change > 0 else 0.22)
+        ctx.set_source_rgba(*((1, 1, 1) if change > 0 else (0, 0, 0)), abs(change))
         ctx.fill()
 
 
@@ -490,10 +526,16 @@ def simulate_intruso(style, rng, *, width, height, fps, duration, day: int = 1):
 PARADE = 15.0
 T_PARADE = 4.0                      # first walker enters (the task card before it)
 LANES = (640 / 1920, 1000 / 1920, 1360 / 1920)    # feet of each lane
-LANE_CROSS = (3.0, 2.7, 3.3)        # seconds to cross, per lane: one speed per lane, nobody catches up
-ENTRY_GAP = (0.7, 1.05)             # between two entries (any lanes)
-SAME_LANE = 1.35                    # between two entries in the same lane
-MAX_ON = 4                          # never more than this many walkers on screen
+# Dec 4 2026: every comment got it right, so one clear step harder (was 3.0/2.7/3.3 s to cross,
+# entries 0.7-1.05 s apart, 1.35 s in a lane, 4 on screen, ~15 walkers): faster and denser
+# (~18 walkers, ~20 by day 26), look-alike decoys (gold stars over the head next to the crowns; a coin or a
+# trophy in the hand where the heart would be), and every day a little faster (capped)
+LANE_CROSS = (2.5, 2.25, 2.75)      # seconds to cross, per lane: one speed per lane, nobody catches up
+ENTRY_GAP = (0.55, 0.85)            # between two entries (any lanes)
+SAME_LANE = 1.1                     # between two entries in the same lane (still > 470 px apart)
+MAX_ON = 5                          # never more than this many walkers on screen
+PACE_RAMP, PACE_MAX = 0.004, 1.10   # 0.4% faster and denser every day, never more than 10%
+TARGET_SHARE = (0.35, 0.6)          # share of the walkers that count
 WALK_H = 265 / 1080                 # walker height
 STAGE = (64 / 1080, 330 / 1920, 1016 / 1080, 1534 / 1920)   # the card they walk across (while playing)
 DESFILE_TARGETS = {
@@ -513,38 +555,48 @@ def natural_duration_desfile() -> float:
     return round(T_PARADE + PARADE + at.ASK_SECONDS + at.FINALE, 1)
 
 
-def build_desfile(seed_rng, duration: float, width: int):
+# decoys' items per target: the look-alikes come twice (gold on the head next to the crowns, something
+# held at the heart's place next to the hearts), always distinguishable at a glance that looks
+DECOY_ITEMS = {"coroa": ["stars", "stars", "heart", "coin", None],
+               "coracao": ["coin", "coin", "trophy", "crown", None],
+               "bone": ["crown", "stars", "heart", "coin", None]}
+
+
+def build_desfile(seed_rng, duration: float, width: int, day: int = 1):
     """(target, walkers): walkers = [{"t0", "t1", "lane", "dir", "who", "item", "target"}]. who:
-    "mini" or "hero" (the Quiabo Mocassim wears the cap); item: "crown", "heart", "coin" or None.
+    "mini" or "hero" (the Quiabo Mocassim wears the cap); item: "crown", "heart", "coin",
+    "trophy", "stars" (dizzy stars over the head) or None.
     Fair: one speed per lane (nobody overtakes or covers anybody), entries at least ENTRY_GAP
     apart, at most MAX_ON on screen, and everybody is fully across before the question."""
     rng = np.random.default_rng([int(seed_rng.integers(2**31)), 75])
     target = ("coroa", "coracao", "bone")[int(rng.integers(3))]
+    pace = min(PACE_MAX, 1.0 + PACE_RAMP * (max(1, int(day or 1)) - 1))
+    cross = [c / pace for c in LANE_CROSS]
     ask_t, _ = at.windows(duration)
     t_end = ask_t - 0.5
     walkers, last_in_lane, t = [], [-9.0] * 3, T_PARADE
     while t < t_end:
-        lanes = [ln for ln in range(3) if t - last_in_lane[ln] >= SAME_LANE and t + LANE_CROSS[ln] <= t_end]
+        lanes = [ln for ln in range(3) if t - last_in_lane[ln] >= SAME_LANE / pace and t + cross[ln] <= t_end]
         if not lanes or sum(1 for wk in walkers if wk["t0"] <= t < wk["t1"]) >= MAX_ON:
             t += 0.1
             continue
         lane = int(rng.choice(lanes))
-        walkers.append({"t0": round(t, 3), "t1": round(t + LANE_CROSS[lane], 3), "lane": lane,
+        walkers.append({"t0": round(t, 3), "t1": round(t + cross[lane], 3), "lane": lane,
                         "dir": -1 if lane == 1 else 1})
         last_in_lane[lane] = t
-        t += float(rng.uniform(*ENTRY_GAP))
-    n_target = int(round(len(walkers) * float(rng.uniform(0.3, 0.62))))
+        t += float(rng.uniform(*ENTRY_GAP)) / pace
+    n_target = int(round(len(walkers) * float(rng.uniform(*TARGET_SHARE))))
     kinds = np.array([True] * n_target + [False] * (len(walkers) - n_target))
     rng.shuffle(kinds)
     want = {"coroa": "crown", "coracao": "heart"}.get(target)
     for wk, is_target in zip(walkers, kinds):
         if target == "bone":
-            who, item = ("hero", None) if is_target else ("mini", rng.choice(["crown", "heart", "coin", None]))
+            who, item = ("hero", None) if is_target else ("mini", rng.choice(DECOY_ITEMS["bone"]))
         elif is_target:
             who, item = "mini", want
         else:
-            who = "hero" if rng.random() < 0.25 else "mini"
-            item = None if who == "hero" else rng.choice([x for x in ("crown", "heart", "coin") if x != want] + [None])
+            who = "hero" if rng.random() < 0.2 else "mini"
+            item = None if who == "hero" else rng.choice(DECOY_ITEMS[target])
         wk.update(who=who, item=None if item is None else str(item), target=bool(is_target))
     return target, walkers
 
@@ -576,10 +628,13 @@ def draw_walker(ctx, wk: dict, x: float, y: float, kk: float, t: float) -> None:
     item = wk["item"]
     if item == "crown":
         sp.draw(ctx, sp.PROP, sp.P_CROWN, x, y - hh * 0.86 - 2 * kk, hh * 0.30)
-    elif item in ("heart", "coin"):
+    elif item == "stars":                                # gold over the head, but no crown
+        sp.draw(ctx, sp.PROP, sp.P_DIZZY, x, y - hh * 0.86 - 6 * kk, hh * 0.21,
+                angle=0.12 * math.sin(t * 5 + wk["t0"]))
+    elif item in ("heart", "coin", "trophy"):
         side = 1 if wk["dir"] > 0 else -1
-        sp.draw(ctx, sp.PROP, sp.P_HEART if item == "heart" else sp.P_COIN, x + side * hh * 0.30,
-                y - hh * 0.40, hh * 0.30)
+        pose = {"heart": sp.P_HEART, "coin": sp.P_COIN, "trophy": sp.P_TROPHY}[item]
+        sp.draw(ctx, sp.PROP, pose, x + side * hh * 0.30, y - hh * 0.40, hh * 0.30)
 
 
 def draw_stage(ctx, width: int, height: int, kk: float) -> None:
@@ -615,7 +670,7 @@ def draw_stage(ctx, width: int, height: int, kk: float) -> None:
 
 
 def simulate_desfile(style, rng, *, width, height, fps, duration, day: int = 1):
-    target, walkers = build_desfile(rng, duration, width)
+    target, walkers = build_desfile(rng, duration, width, day)
     ask_t, end_t = at.windows(duration)
     x0, y0, x1, y1 = STAGE[0] * width, STAGE[1] * height, STAGE[2] * width, STAGE[3] * height
 

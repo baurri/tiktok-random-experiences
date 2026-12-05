@@ -50,9 +50,9 @@ TAGS = {
 # Daily counting series. No episode number (Dec 2 2026: "#2" read as noise to viewers): the
 # task, the comment ask, and an invitation back that changes every day (engine/hooks.py).
 SERIES_CAPTION = {
-    "pt": {"all": "Desafio da contagem: quantos quiabos caíram no pote?",
-           "gold": "Desafio da contagem: quantos quiabos DOURADOS caíram no pote? Só os dourados contam!",
-           "ask": "Comenta seu número e compara com a galera 👇"},
+    "pt": {"all": "Conta comigo: quantos quiabos caíram no pote? 🫙",
+           "gold": "Só os DOURADOS valem ✨ Quantos caíram no pote? Olho de águia, hein!",
+           "ask": "Manda seu número aí 👇 e vê se a galera contou igual"},
     "es": {"all": "Reto de conteo: ¿cuántos quimbombós cayeron en el frasco?",
            "gold": "Reto de conteo: ¿cuántos quimbombós DORADOS cayeron? ¡Solo cuentan los dorados!",
            "ask": "Comenta tu número y compáralo con los demás 👇"},
@@ -60,14 +60,15 @@ SERIES_CAPTION = {
            "gold": "Counting challenge: how many GOLDEN okras fell in? Only the golden ones count!",
            "ask": "Comment your number and compare 👇"},
 }
-# what each episode counts (engine/mechanics/series.py CYCLE): the caption says it too
+# what each episode counts (engine/mechanics/series.py CYCLE): the caption says it too. Dec 4 2026:
+# informal and playful, the way the Quiabo Mocassim talks to kids and teens (no "Desafio da contagem:")
 SERIES_TASK_PT = {
-    "maxixe": "Desafio da contagem: quantos MAXIXES caíram no pote? Só os maxixes contam!",
-    "life": "Desafio da contagem: quantas fichas caíram no pote?",
-    "mocassim": "Desafio da contagem: quantos MOCASSINS caíram no pote? Só os mocassins contam!",
-    "jilo": "Desafio da contagem: quantos JILÓS caíram no pote? Só os jilós contam!",
-    "flor": "Desafio da contagem: quantas FLORES caíram no pote? Só as flores contam!",
-    "oculos": "Desafio da contagem: quantos quiabos DE ÓCULOS caíram no pote?",
+    "maxixe": "Só vale MAXIXE 🔴 Quantos caíram no pote? Quiabo não conta, hein 😏",
+    "life": "Todas as fichas valem, então sem moleza 👀 Quantas caíram no pote?",
+    "mocassim": "Hoje é dia de MOCASSIM 👞 Quantos caíram no pote? O resto não conta!",
+    "jilo": "Caça aos JILÓS 👑 Quantos caíram no pote? Foco, que o resto não vale 😤",
+    "flor": "Só as FLORZINHAS contam 🌸 Quantas caíram no pote?",
+    "oculos": "Só os quiabos DE ÓCULOS contam 😎 Quantos estilosos caíram no pote?",
 }
 SERIES_TAGS = {
     "pt": ["#quiabomocassim", "#desafiodacontagem", "#desafio", "#jogo", "#fyp"],
@@ -86,24 +87,20 @@ def series_caption(episode: int, lang: str = "pt", golden: bool = False) -> str:
     variant = "gold" if golden else variant_of(episode)
     task = SERIES_TASK_PT.get(variant) if lang == "pt" else None
     task = task or t["gold" if variant == "gold" else "all"]
-    body = f"{task} {t['ask']}\n{series_invite(lang, episode)}"
+    body = f"{task}\n{t['ask']}\n\n{series_invite(lang, episode)}"
     return f"{body}\n\n{' '.join(SERIES_TAGS[lang][:MAX_TAGS])}"
 
 
-# Daily lunch series "Jogo de atenção" (Dec 2026): what to look for, the comment ask (compare with
+# Daily lunch series (attention games, Dec 2026): what to look for, the comment ask (compare with
 # the others: the answer is never shown, not here either), the day's invitation back
 # (engine/mechanics/attention.py) and hashtags; no number of any kind
 ATTENTION_CAPTION = {
     "pt": {
-        "diferencas": "Jogo de atenção: ache as diferenças entre as duas imagens! Quantas você achou? "
-                      "Comenta e compara com a galera 👇",
-        "mudou": "Jogo de atenção: a imagem pisca e uma coisa muda. O que mudou? "
-                 "Comenta e vê se a galera viu o mesmo 👇",
-        "panelas": "Jogo de atenção: o quiabo se escondeu numa das panelas. Em qual ele está? "
-                   "Comenta 1, 2 ou 3 e compara com a galera 👇",
-        "intruso": "Jogo de atenção: um deles é diferente dos outros. Achou? "
-                   "Comenta a linha e a coluna e compara com a galera 👇",
-        "desfile": "Jogo de atenção: quantos {what} passaram? Comenta seu número e compara com a galera 👇",
+        "diferencas": "Achou todas as diferenças ou travou no meio? 👀 Comenta quantas você achou, sem pausar hein 😏",
+        "mudou": "Piscou, mudou. Você viu o quê? 👀 Comenta aí, quem viu de primeira é brabo",
+        "panelas": "O quiabo entrou numa panela e começou o embaralho 🍲 Em qual ele tá? Comenta 1, 2 ou 3 👇",
+        "intruso": "Tem um impostor no meio 🕵️ Achou? Manda a linha e a coluna aí 👇",
+        "desfile": "Quantos quiabinhos {what} passaram? Olho vivo, que é rápido 👀 Manda seu número 👇",
     },
     "es": {
         "diferencas": "Juego de atención: ¡encuentra las diferencias! ¿Cuántas encontraste? Comenta y compara 👇",
@@ -122,7 +119,7 @@ ATTENTION_CAPTION = {
 }
 ATTENTION_TAG = {"diferencas": "#acheasdiferencas", "mudou": "#oquemudou", "panelas": "#testedeatencao",
                  "intruso": "#acheodiferente", "desfile": "#testedeatencao"}
-ATTENTION_TAGS = {"pt": ["#quiabomocassim", "#jogodeatencao", None, "#desafio", "#fyp"],
+ATTENTION_TAGS = {"pt": ["#quiabomocassim", "#testedeatencao", None, "#desafio", "#fyp"],
                   "es": ["#quiabomocassim", "#juegodeatencion", "#reto", "#juego", "#fyp"],
                   "en": ["#quiabomocassim", "#attentiontest", "#challenge", "#game", "#fyp"]}
 
@@ -138,7 +135,7 @@ def attention_caption(game: str, day: int, lang: str = "pt", meta: dict | None =
     body = ATTENTION_CAPTION[lang].get(game, ATTENTION_CAPTION[lang]["diferencas"]).format(what=what)
     tags = [t or ATTENTION_TAG.get(game, "#testedeatencao") for t in ATTENTION_TAGS[lang]]
     tags = list(dict.fromkeys(tags))[:MAX_TAGS]
-    return f"{body}\n{attention.invite(lang, day)}\n\n{' '.join(tags)}"
+    return f"{body}\n\n{attention.invite(lang, day)}\n\n{' '.join(tags)}"
 
 
 def make_caption(hook: str, style: str, mechanic: str, seed: int, lang: str = "pt") -> str:
