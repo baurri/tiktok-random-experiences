@@ -1,11 +1,21 @@
 {
  "img": "jilo_roar.png",
  "frames": 4,
- "w": 300,
- "h": 320,
- "ax": 0.4048913043478261,
- "ay": 0.9846938775510204,
- "source": "jilo_walk_roar.png",
+ "w": 304,
+ "h": 343,
+ "ax": 0.40614273455377575,
+ "ay": 0.9871779615636342,
+ "source": "default_jilo_walk_roar.png",
  "groundPerFrame": 25.1,
- "stand": 294.9
+ "stand": 294.9,
+ "fit": {
+  "scale": 0.817,
+  "iou": [
+   0.92,
+   0.93,
+   0.94,
+   0.93
+  ],
+  "ground": 21.5
+ }
 }

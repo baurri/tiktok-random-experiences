@@ -358,10 +358,12 @@ export class Cast {
     else { f = 0; breathe = mood.stage >= 3 ? 0.028 : 0.02; }
     this.bossK += (target - this.bossK) * Math.min(1, dt * 4);
     const h = BOSS.h * this.bossK;
-    frame(this.boss, S[key], f, h, -1);
+    // the v2 strips are drawn facing left, toward the Quiabo across the pot: not mirrored (Dec 4 2026:
+    // mirrored, as the old boss art needed, he stood with his back to the Quiabo)
+    frame(this.boss, S[key], f, h);
     const k = this.boss.scale.y;
     this.boss.scale.y = k * (1 + Math.sin(t * (mood.stage >= 2 ? 5 : 2.6)) * breathe);
-    this.boss.position.set(BOSS.x + BODY[key][f] * h + dx, BOSS.y + dy);
+    this.boss.position.set(BOSS.x - BODY[key][f] * h + dx, BOSS.y + dy);
     this.boss.rotation = rot;
     // rage: in the last heat stage his skin ripens to orange (fades back when beaten or calmer)
     const rageTo = !mood.calm && !p.complete && mood.stage >= 3 ? 1 : 0;
@@ -389,7 +391,8 @@ export class Cast {
     if (this.held.visible) {
       const h = BOSS.h * this.bossK;
       this.held.width = this.held.height = d * 1.1;
-      this.held.position.set(BOSS.x - 0.06 * h, BOSS.y - h * 1.15 + Math.sin(t * 7) * 3);
+      // 1.2: the tamancos (Dec 4 2026) made him ~10 px taller, the Maxixe stays clear of the crown
+      this.held.position.set(BOSS.x - 0.06 * h, BOSS.y - h * 1.2 + Math.sin(t * 7) * 3);
       this.held.rotation = Math.sin(t * 3) * 0.12;
     }
     // thrown into the drop holder

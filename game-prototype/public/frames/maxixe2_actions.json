@@ -1,11 +1,25 @@
 {
  "img": "maxixe2_actions.png",
  "frames": 8,
- "w": 276,
- "h": 320,
- "ax": 0.46439628482972134,
- "ay": 0.9466666666666667,
- "source": "maxixe2_actions.png",
+ "w": 280,
+ "h": 337,
+ "ax": 0.4649049093321539,
+ "ay": 0.9582591493570722,
+ "source": "default_maxixe2_actions.png",
  "groundPerFrame": 35.4,
- "stand": 289.7
+ "stand": 289.7,
+ "fit": {
+  "scale": 0.851,
+  "iou": [
+   0.86,
+   0.88,
+   0.91,
+   0.83,
+   0.89,
+   0.9,
+   0.92,
+   0.94
+  ],
+  "ground": 18.0
+ }
 }

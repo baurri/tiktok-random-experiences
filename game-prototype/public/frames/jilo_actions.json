@@ -1,11 +1,25 @@
 {
  "img": "jilo_actions.png",
  "frames": 8,
- "w": 302,
- "h": 320,
- "ax": 0.39487179487179486,
- "ay": 0.9830508474576272,
- "source": "jilo_actions.png",
+ "w": 306,
+ "h": 336,
+ "ax": 0.3962460197754315,
+ "ay": 0.9868341404358354,
+ "source": "default_jilo_actions.png",
  "groundPerFrame": 19.5,
- "stand": 272.7
+ "stand": 272.7,
+ "fit": {
+  "scale": 0.77,
+  "iou": [
+   0.9,
+   0.95,
+   0.94,
+   0.92,
+   0.93,
+   0.93,
+   0.93,
+   0.93
+  ],
+  "ground": 15.0
+ }
 }

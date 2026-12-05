@@ -1,12 +1,14 @@
 /**
- * Sound for the Panela: the studio-rendered effects and the music loops (public/audio), played with
+ * Sound for the Panela: the studio-rendered effects (public/audio/sfx) and the music, played with
  * Web Audio. Same engine as the first prototype plus a tap for the 15 s clip: `tap()` hands out a
  * MediaStream with everything the game is playing, so the video gets the sound too.
  *
- * The music follows the panela's heat (`setIntensity`, stages 0..3): the lofi loop starts a little
- * muffled and opens up and speeds up as it heats; in the last stage (the final countdown of the
- * Panela do Dia) Jiló Rei's loop, the boss music of the first prototype, takes over.
+ * The music is made on the spot (music.ts: a light baião/bossa, no files) and follows the panela's
+ * heat (`setIntensity`, stages 0..3) by adding light layers, never by speeding up. It plays a little
+ * under the effects, on its own bus: Music (high-passed, compressed) -> on/off gain -> muffle -> master.
  */
+
+import { Music } from './music.ts';
 
 // effect name -> [file, volume, random pitch spread in semitones]
 const SFX: Record<string, [string, number, number]> = {
@@ -60,14 +62,12 @@ function synth(ctx: BaseAudioContext, name: string): AudioBuffer {
   return buf;
 }
 
-/** per heat stage: lofi speed, lofi brightness (lowpass Hz) and volume; stage 3 hands over to the boss loop */
-const LOFI_RATE = [1, 1.03, 1.06, 1.08];
-const LOFI_TONE = [5200, 9000, 16000, 20000];
-const LOFI_GAIN = [0.9, 0.97, 1.05, 1.05];
-const BOSS_GAIN = 0.85;
-
-interface Loop { buf: AudioBuffer; start: number; end: number }
-interface Playing { src: AudioBufferSourceNode; gain: GainNode }
+/** music level when on (the effects' bus is at 0.8: the music sits under them) */
+const MUSIC_VOL = 0.12;
+/** the music is written this far ahead (s): enough for a busy frame on a slow phone */
+const AHEAD = 0.4;
+/** the muffled music's lowpass (menus, pause): behind the glass but still there */
+const MUFFLED = 480;
 
 export class Audio {
   private ctx: AudioContext | null = null;
@@ -76,13 +76,9 @@ export class Audio {
   private sfxBus!: GainNode;
   private musicBus!: GainNode;
   private muffleFilter!: BiquadFilterNode;
-  private tone!: BiquadFilterNode;
   private bufs = new Map<string, AudioBuffer>();
-  private loop: Loop | null = null;
-  private bossLoop: Loop | null = null;
   private last: Record<string, number> = {};
-  private music: Playing | null = null;
-  private boss: Playing | null = null;
+  private music: Music | null = null;
   private wantMusic = false;
   private level = 0;
   private dest: MediaStreamAudioDestinationNode | null = null;
@@ -115,30 +111,14 @@ export class Audio {
     this.muffleFilter = ctx.createBiquadFilter();
     this.muffleFilter.type = 'lowpass';
     this.muffleFilter.frequency.value = 20000;
+    // no resonant bump at the cutoff (Q is in dB for a lowpass): muffled means softer, not boomier
+    this.muffleFilter.Q.value = -3.01;
+    this.muffleFilter.frequency.automationRate = 'k-rate';
     this.musicBus = ctx.createGain();
-    this.musicBus.gain.value = this.musicOn ? 0.4 : 0;
+    this.musicBus.gain.value = this.musicOn ? MUSIC_VOL : 0;
     this.musicBus.connect(this.muffleFilter).connect(this.master);
-    this.tone = ctx.createBiquadFilter();
-    this.tone.type = 'lowpass';
-    this.tone.frequency.value = LOFI_TONE[this.level];
-    this.tone.connect(this.musicBus);
     void this.load();
-  }
-
-  private async loadLoop(name: string): Promise<Loop | null> {
-    const ctx = this.ctx!;
-    try {
-      const meta: Record<string, { file: string; seconds: number }> = await (await fetch('audio/music.json')).json();
-      const m = meta[name];
-      const buf = await ctx.decodeAudioData(await (await fetch(`audio/${m.file}`)).arrayBuffer());
-      const ch = buf.getChannelData(0);
-      let lead = 0;
-      while (lead < ch.length && Math.abs(ch[lead]) < 1e-3) lead++;
-      const start = Math.max(0, lead - 22) / buf.sampleRate;
-      return { buf, start, end: Math.min(buf.duration, start + m.seconds) };
-    } catch {
-      return null;
-    }
+    if (this.wantMusic) this.startMusic();
   }
 
   private async load(): Promise<void> {
@@ -150,16 +130,12 @@ export class Audio {
         this.bufs.set(f, await ctx.decodeAudioData(await (await fetch(`audio/sfx/${f}.wav`)).arrayBuffer()));
       } catch { /* a missing sound just stays silent */ }
     }));
-    this.loop = await this.loadLoop('panela');
-    if (this.wantMusic) this.startMusic();
-    // Jiló's loop for the final stage, after everything else
-    this.bossLoop = await this.loadLoop('boss');
-    this.applyLevel(0.5);
   }
 
   setMusic(on: boolean): void {
     this.musicOn = on;
-    if (this.ctx) this.musicBus.gain.setTargetAtTime(on ? 0.4 : 0, this.ctx.currentTime, 0.1);
+    if (this.music) this.music.enabled = on;
+    if (this.ctx) this.musicBus.gain.setTargetAtTime(on ? MUSIC_VOL : 0, this.ctx.currentTime, 0.1);
   }
 
   setSfx(on: boolean): void {
@@ -169,50 +145,18 @@ export class Audio {
 
   /** menus: the music goes behind the glass */
   muffle(on: boolean): void {
-    if (this.ctx) this.muffleFilter.frequency.setTargetAtTime(on ? 650 : 20000, this.ctx.currentTime, 0.12);
+    if (this.ctx) this.muffleFilter.frequency.setTargetAtTime(on ? MUFFLED : 20000, this.ctx.currentTime, 0.12);
   }
 
-  /** how hot the panela is (0..3): the music follows */
+  /** how hot the panela is (0..3): the music adds (or drops) its light layers */
   setIntensity(level: number): void {
     const l = Math.max(0, Math.min(3, Math.round(level)));
     if (l === this.level) return;
     this.level = l;
-    this.applyLevel(l === 0 ? 0.35 : 1);
+    if (this.ctx && this.music) this.music.setStage(l, this.ctx.currentTime, l === 0 ? 0.35 : 0.6);
   }
 
-  private applyLevel(fade: number): void {
-    const c = this.ctx;
-    if (!c) return;
-    const now = c.currentTime;
-    const l = this.level;
-    const bossOn = l >= 3 && !!this.bossLoop && !!this.music;
-    this.tone.frequency.setTargetAtTime(LOFI_TONE[l], now, fade);
-    if (this.music) {
-      this.music.src.playbackRate.setTargetAtTime(LOFI_RATE[l], now, fade * 1.2);
-      this.music.gain.gain.setTargetAtTime(bossOn ? 0 : LOFI_GAIN[l], now, bossOn ? 0.25 : fade);
-    }
-    if (bossOn && !this.boss) {
-      const loop = this.bossLoop!;
-      const src = c.createBufferSource();
-      src.buffer = loop.buf;
-      src.loop = true;
-      src.loopStart = loop.start;
-      src.loopEnd = loop.end;
-      const gain = c.createGain();
-      gain.gain.value = 0;
-      gain.gain.setTargetAtTime(BOSS_GAIN, now + 0.15, 0.3);
-      src.connect(gain).connect(this.musicBus);
-      src.start(now + 0.05, loop.start);
-      this.boss = { src, gain };
-    } else if (!bossOn && this.boss) {
-      const b = this.boss;
-      this.boss = null;
-      b.gain.gain.setTargetAtTime(0, now, 0.3);
-      b.src.stop(now + 1.6);
-    }
-  }
-
-  /** the lofi loop, started once and kept going */
+  /** the music, started once and kept going */
   playMusic(): void {
     this.wantMusic = true;
     this.startMusic();
@@ -220,20 +164,17 @@ export class Audio {
 
   private startMusic(): void {
     const c = this.ctx;
-    if (!c || !this.loop || this.music) return;
-    const src = c.createBufferSource();
-    src.buffer = this.loop.buf;
-    src.loop = true;
-    src.loopStart = this.loop.start;
-    src.loopEnd = this.loop.end;
-    src.playbackRate.value = LOFI_RATE[this.level];
-    const gain = c.createGain();
-    gain.gain.value = 0;
-    gain.gain.setTargetAtTime(LOFI_GAIN[this.level], c.currentTime, 0.4);
-    src.connect(gain).connect(this.tone);
-    src.start(c.currentTime + 0.05, this.loop.start);
-    this.music = { src, gain };
-    if (this.level >= 3) this.applyLevel(0.5);
+    if (!c || this.music) return;
+    const m = new Music(c);
+    m.output.connect(this.musicBus);
+    m.enabled = this.musicOn;
+    m.setStage(this.level, c.currentTime, 0.05);
+    m.start(c.currentTime + 0.1);
+    this.music = m;
+    // written a little ahead on a timer (Web Audio keeps the timing exact); paused with the context
+    const pump = () => { if (c.state === 'running') m.pump(c.currentTime, c.currentTime + AHEAD); };
+    window.setInterval(pump, 50);
+    pump();
   }
 
   /** play an effect; semis: pitch, vol: a multiplier of its volume */

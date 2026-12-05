@@ -5,10 +5,10 @@ import { THEME, pieceSrc } from './themes.ts';
 import { fmt, pts } from './ui.ts';
 
 /**
- * Sharing without a server: a short text (the panela's number and the score, the call, the link on a
- * line of its own), a card image (the day, the theme, the ladder of the pieces reached: the old row of
- * the best piece of each tenth was pretty but nobody understood it), and the "Consegue me superar?" link that
- * carries everything needed to replay the same panela (the day or the seed) plus the score to beat.
+ * Sharing without a server: a short text (the game, which panela, the score, the call, the link, one
+ * per line), a card image (the mode's badge and colors, the day, the theme, the ladder of the pieces
+ * reached), and the challenge link that carries everything needed to replay the same panela (the day
+ * or the seed) plus the score to beat.
  * Solo play carries no names. One panela, one attempt that counts (main.ts): a practice ("treino")
  * says so and carries no challenge, only the game's link.
  */
@@ -50,18 +50,32 @@ export function stopAt(r: Result): string {
   return r.length !== null ? `${r.at}/${r.length}` : '';
 }
 
-/** the text that goes with a share (on WhatsApp often alone): which panela and the score, the call, and
- *  the link on a line of its own (Dec 3 2026: the emoji ladder, the day and the theme were noise there;
- *  the card image carries them) */
+/** which panela, short: the mode's badge on the card and the line under the game's name in the text */
+export function modeName(r: Result): string {
+  if (r.kind === 'duo') return 'Panela a dois';
+  return r.day !== null ? `Panela do Dia #${r.day}` : 'Panela Livre';
+}
+
+/** the call, the same on the card, in the text and at the end of the clip. Dec 4 2026: "Consegue me
+ *  superar?" read as stiff ("careta"): playful, informal, picked by the score so friends don't all get
+ *  the same line. No double meanings ("bate a minha" was dropped on Dec 3). */
+const CALLS = ['Duvido você passar!', 'Vai encarar?', 'Sua vez. Duvido!', 'Se for brabo, passa essa!', 'Quero ver passar!'];
+export function callLine(r: Result, ctx: ShareCtx): string {
+  if (r.kind === 'duo') return 'Revanche?';
+  if (ctx.practice) return 'Vem jogar também!';
+  if (ctx.target && r.score > ctx.target.score) return 'Passei! Sua vez!';
+  return CALLS[Math.abs(r.score) % CALLS.length];
+}
+
+/** the text that goes with a share (on WhatsApp often alone), one thing per line so nothing wraps in
+ *  the middle (Dec 4 2026): the game, which panela, the score, a blank line, the call, the link. Bold is
+ *  WhatsApp's *...* */
 export function shareText(r: Result, ctx: ShareCtx, link: string | null): string {
-  const practice = !!ctx.practice;
+  const tail = link ? ['', `${callLine(r, ctx)} ${r.kind === 'duo' ? '😏' : '👇'}`, link] : [];
   if (r.kind === 'duo' && r.names && r.scores) {
-    return [`🍲 Panela a dois · ${r.names[0]} ${fmt(r.scores[0])} × ${fmt(r.scores[1])} ${r.names[1]}`, ...(link ? [link] : [])].join('\n');
+    return ['🍲 *PANELA A DOIS*', `${r.names[0]} ${fmt(r.scores[0])} × ${fmt(r.scores[1])} ${r.names[1]}`, ...tail].join('\n');
   }
-  const which = `Panela do Quiabo${r.day !== null ? ` #${r.day}` : ''}${practice ? ' (treino)' : ''}`;
-  const lines = [`🍲 ${which} · ${pts(r.score)}`];
-  if (link) lines.push(practice ? 'Bora jogar?' : 'Consegue me superar?', link);
-  return lines.join('\n');
+  return ['🍲 *PANELA DO QUIABO*', `${modeName(r)}${ctx.practice ? ' (treino)' : ''}`, `🏆 *${pts(r.score)}*`, ...tail].join('\n');
 }
 
 function loadImg(src: string): Promise<HTMLImageElement> {
@@ -111,78 +125,124 @@ function outlined(g: CanvasRenderingContext2D, s: string, x: number, y: number, 
   g.fillText(s, x, y);
 }
 
-/** result card, 1080x1350 PNG (fits WhatsApp, Instagram and stories), over the day's scene */
+/** each mode has its own look on the card, so a friend's score says at a glance where it came from
+ *  (Dec 4 2026: the daily and the free cards were identical): background, badge color */
+const LOOK = {
+  daily: { top: '#3a1d58', bottom: '#140a1e', fade: '20,10,30', badge: '#ff8a3d' },
+  free: { top: '#14485a', bottom: '#08161d', fade: '8,22,29', badge: '#22b8a8' },
+  duo: { top: '#5a1d4a', bottom: '#1e0a18', fade: '30,10,24', badge: '#e8508f' },
+};
+
+/** a pill with outlined text, centered at (x, y) */
+function badge(g: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, fill: string): void {
+  g.font = `${size}px "Lilita One", system-ui, sans-serif`;
+  const w = g.measureText(s).width + size * 1.3;
+  const h = size * 1.55;
+  g.beginPath();
+  if (typeof g.roundRect === 'function') g.roundRect(x - w / 2, y - h / 2, w, h, h / 2); else g.rect(x - w / 2, y - h / 2, w, h);
+  g.fillStyle = fill;
+  g.fill();
+  g.lineWidth = 8;
+  g.strokeStyle = '#1b0d26';
+  g.stroke();
+  outlined(g, s, x, y + 2, size, '#ffffff', 10);
+}
+
+/** result card, 1080x1350 PNG (fits WhatsApp, Instagram and stories), over the day's scene. The blocks
+ *  are stacked with even gaps and the stack is centered (Dec 4 2026: fixed rows left empty bands when a
+ *  line was missing) */
 export async function cardImage(r: Result, ctx: ShareCtx, linkText: string): Promise<Blob> {
+  const W = 1080;
+  const H = 1350;
   const c = document.createElement('canvas');
-  c.width = 1080;
-  c.height = 1350;
+  c.width = W;
+  c.height = H;
   const g = c.getContext('2d')!;
-  const bg = g.createLinearGradient(0, 0, 0, 1350);
-  bg.addColorStop(0, '#3a1d58');
-  bg.addColorStop(1, '#140a1e');
+  const duo = r.kind === 'duo' && !!r.names && !!r.scores;
+  const look = duo ? LOOK.duo : r.day !== null ? LOOK.daily : LOOK.free;
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, look.top);
+  bg.addColorStop(1, look.bottom);
   g.fillStyle = bg;
-  g.fillRect(0, 0, 1080, 1350);
+  g.fillRect(0, 0, W, H);
   try {
     if (!THEME.bgUrl) throw new Error('no scene');
     const k = await loadImg(THEME.bgUrl);
     g.globalAlpha = 0.28;
-    g.drawImage(k, 0, 0, 1080, 1080 * (k.height / k.width));
+    g.drawImage(k, 0, 0, W, W * (k.height / k.width));
     g.globalAlpha = 1;
-    const fade = g.createLinearGradient(0, 300, 0, 1350);
-    fade.addColorStop(0, 'rgba(20,10,30,0)');
-    fade.addColorStop(1, 'rgba(20,10,30,1)');
+    const fade = g.createLinearGradient(0, 300, 0, H);
+    fade.addColorStop(0, `rgba(${look.fade},0)`);
+    fade.addColorStop(1, `rgba(${look.fade},1)`);
     g.fillStyle = fade;
-    g.fillRect(0, 300, 1080, 1050);
+    g.fillRect(0, 300, W, H - 300);
   } catch { /* plain background */ }
-  outlined(g, 'PANELA DO QUIABO', 540, 110, 100, '#ffd23f', 18);
   const practice = !!ctx.practice;
-  outlined(g, subtitle(r, practice), 540, 200, 50, '#ffffff', 12);
   const t = Math.max(0, r.tier);
-  // the best piece, with a glow
-  const glow = g.createRadialGradient(540, 470, 40, 540, 470, 300);
-  glow.addColorStop(0, 'rgba(255,210,63,0.55)');
-  glow.addColorStop(1, 'rgba(255,210,63,0)');
-  g.fillStyle = glow;
-  g.fillRect(200, 150, 680, 640);
   const pieces = await Promise.all(Array.from({ length: TOP + 1 }, (_, i) => loadImg(pieceSrc(i)).catch(() => null)));
-  const big = pieces[t];
-  if (big) g.drawImage(big, 540 - 190, 470 - 190, 380, 380);
-  outlined(g, NAMES[t], 540, 720, 66, '#ffffff', 14);
-  if (r.kind === 'duo' && r.names && r.scores) {
-    outlined(g, `${r.names[0]} ${fmt(r.scores[0])} × ${fmt(r.scores[1])} ${r.names[1]}`, 540, 830, 70, '#ffd23f', 16);
-    if (r.loser !== undefined && r.loser >= 0) outlined(g, `${r.names[r.loser]} transbordou!`, 540, 940, 54, '#ff8a8a', 12);
+
+  // the blocks, top to bottom: [height, draw at the block's center y]
+  const blocks: [number, (y: number) => void][] = [];
+  const gap = (h: number) => blocks.push([h, () => {}]);
+  blocks.push([100, (y) => outlined(g, 'PANELA DO QUIABO', W / 2, y, 96, '#ffd23f', 18)]);
+  gap(26);
+  blocks.push([84, (y) => badge(g, modeName(r).toUpperCase(), W / 2, y, 52, look.badge)]);
+  const detail = duo ? '' : `${r.day !== null ? `${shortDate(r.day)} · ` : ''}${THEME.name}${practice ? ' · treino' : ''}`;
+  if (detail) { gap(14); blocks.push([46, (y) => outlined(g, detail, W / 2, y, 40, '#ffffff', 10)]); }
+  gap(12);
+  blocks.push([330, (y) => {
+    const glow = g.createRadialGradient(W / 2, y, 40, W / 2, y, 260);
+    glow.addColorStop(0, 'rgba(255,210,63,0.55)');
+    glow.addColorStop(1, 'rgba(255,210,63,0)');
+    g.fillStyle = glow;
+    g.fillRect(W / 2 - 300, y - 270, 600, 540);
+    const big = pieces[t];
+    if (big) g.drawImage(big, W / 2 - 165, y - 165, 330, 330);
+  }]);
+  blocks.push([66, (y) => outlined(g, NAMES[t], W / 2, y, 60, '#ffffff', 14)]);
+  gap(16);
+  if (duo) {
+    blocks.push([80, (y) => outlined(g, `${r.names![0]} ${fmt(r.scores![0])} × ${fmt(r.scores![1])} ${r.names![1]}`, W / 2, y, 70, '#ffd23f', 16)]);
+    if (r.loser !== undefined && r.loser >= 0) { gap(10); blocks.push([60, (y) => outlined(g, `${r.names![r.loser!]} transbordou!`, W / 2, y, 52, '#ff8a8a', 12)]); }
   } else {
-    outlined(g, pts(r.score), 540, 830, 112, '#ffd23f', 20);
+    blocks.push([124, (y) => outlined(g, pts(r.score), W / 2, y, 118, '#ffd23f', 20)]);
+    gap(26);
     // the ladder: every piece from the Semente up, the ones reached in color (the best one ringed), the
     // rest as dark silhouettes, still to reach
-    const n = TOP + 1;
-    const size = 88;
-    const gap = 26;
-    const x0 = 540 - (n * size + (n - 1) * gap) / 2 + size / 2;
-    const y = 975;
-    for (let i = 0; i < n; i++) {
-      const x = x0 + i * (size + gap);
-      if (i > 0) outlined(g, '›', x - (size + gap) / 2, y - 2, 40, 'rgba(255,255,255,0.55)', 6);
-      const im = pieces[i];
-      if (i === t) {
-        const ring = g.createRadialGradient(x, y, size * 0.35, x, y, size * 0.85);
-        ring.addColorStop(0, 'rgba(255,210,63,0.75)');
-        ring.addColorStop(1, 'rgba(255,210,63,0)');
-        g.fillStyle = ring;
-        g.fillRect(x - size, y - size, size * 2, size * 2);
+    blocks.push([100, (y) => {
+      const n = TOP + 1;
+      const size = 88;
+      const sp = 26;
+      const x0 = W / 2 - (n * size + (n - 1) * sp) / 2 + size / 2;
+      for (let i = 0; i < n; i++) {
+        const x = x0 + i * (size + sp);
+        if (i > 0) outlined(g, '›', x - (size + sp) / 2, y - 2, 40, 'rgba(255,255,255,0.55)', 6);
+        const im = pieces[i];
+        if (i === t) {
+          const ring = g.createRadialGradient(x, y, size * 0.35, x, y, size * 0.85);
+          ring.addColorStop(0, 'rgba(255,210,63,0.75)');
+          ring.addColorStop(1, 'rgba(255,210,63,0)');
+          g.fillStyle = ring;
+          g.fillRect(x - size, y - size, size * 2, size * 2);
+        }
+        if (!im) continue;
+        const s2 = i === t ? size * 1.12 : size;
+        if (i <= t) g.drawImage(im, x - s2 / 2, y - s2 / 2, s2, s2);
+        else g.drawImage(silhouette(im, size), x - size / 2 - M, y - size / 2 - M);
       }
-      if (!im) continue;
-      const s2 = i === t ? size * 1.12 : size;
-      if (i <= t) g.drawImage(im, x - s2 / 2, y - s2 / 2, s2, s2);
-      else g.drawImage(silhouette(im, size), x - size / 2 - M, y - size / 2 - M);
-    }
-    // one short line under it: completed, or where it whistled (piece n of the panela), a challenge beaten
-    const end = r.complete ? 'Completa!' : r.overflow && r.length !== null ? `Apitou! ${stopAt(r)}` : '';
-    if (end) outlined(g, end, 540, 1078, 48, r.complete ? '#7dff9a' : '#ffb3b3', 12);
-    if (!practice && ctx.target && r.score > ctx.target.score) outlined(g, 'Meta batida!', 540, 1144, 44, '#7dff9a', 10);
+    }]);
+    // one short line: completed or where it whistled (piece n of the panela), and a challenge beaten
+    const end = [r.complete ? 'Completa!' : r.overflow && r.length !== null ? `Apitou! ${stopAt(r)}` : '',
+      !practice && ctx.target && r.score > ctx.target.score ? 'Meta batida!' : ''].filter(Boolean).join(' · ');
+    if (end) { gap(22); blocks.push([52, (y) => outlined(g, end, W / 2, y, 46, r.complete || !r.overflow ? '#7dff9a' : '#ffb3b3', 12)]); }
   }
-  outlined(g, practice ? 'Bora jogar?' : 'Consegue me superar?', 540, 1236, 62, '#ffd23f', 14);
-  outlined(g, linkText, 540, 1302, 36, '#ffffff', 9);
+  gap(44);
+  blocks.push([70, (y) => outlined(g, callLine(r, ctx), W / 2, y, 64, '#ffd23f', 14)]);
+  gap(10);
+  blocks.push([40, (y) => outlined(g, linkText, W / 2, y, 36, '#ffffff', 9)]);
+
+  let y = (H - blocks.reduce((s, [h]) => s + h, 0)) / 2;
+  for (const [h, draw] of blocks) { draw(y + h / 2); y += h; }
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('toBlob'))), 'image/png'));
 }
 
@@ -205,7 +265,7 @@ export interface GaleraSummary {
  *  are on the card image) */
 export function galeraText(s: GaleraSummary, link: string): string {
   const win = s.players[0];
-  return [`🍲 Panela da Galera${win ? ` · ${win.name} venceu!` : ''}`, 'Bora jogar?', link].join('\n');
+  return ['🍲 *PANELA DA GALERA*', ...(win ? [`👑 ${win.name} venceu!`] : []), '', 'Chama a galera e bora 🔥', link].join('\n');
 }
 
 /** the Galera's card, 1080x1350 PNG: the winner, the ranking in player colors, the stats */
@@ -260,7 +320,7 @@ export async function galeraCardImage(s: GaleraSummary, colors: string[], linkTe
     g.fillText(p.burns ? '🔥'.repeat(p.burns) : '✨', 900, cy + 2);
     y += rowH;
   });
-  outlined(g, 'Bora jogar?', 540, 1250, 58, '#ffd23f', 14);
+  outlined(g, 'Chama a galera!', 540, 1250, 58, '#ffd23f', 14);
   outlined(g, linkText, 540, 1312, 34, '#ffffff', 9);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('toBlob'))), 'image/png'));
 }

@@ -85,3 +85,13 @@ Cada prancha mostra:
 - `avatares-teste-circulo.png`: as duas já cortadas em círculo, de 280 px a 40 px.
 
 **Decisão:** qual das duas? Minha sugestão é a 1 para o perfil do personagem e a 2 para o perfil do jogo.
+
+## 7. Sapatos de marca: Rei Jiló Tamancão e Maxixe Pantufa (04/12/2026)
+
+Cada personagem usa sempre o mesmo par de sapatos, em qualquer tema. Desta vez a arte **já foi colocada no jogo** (`public/`), mas nada foi commitado.
+
+- **Rei Jiló Tamancão:** tamancos de madeira clara, sola grossa, tira larga de couro vermelho com tachinhas e um botão dourado no meio, calcanhar aberto. Estão nas 3 tiras do Jiló padrão e nos 10 temas (no Espaço, as botas brancas deram lugar aos tamancos).
+- **Maxixe Pantufa:** pantufas cor-de-rosa fofinhas com punho branco. Estão na ficha vermelha (`merge/piece_09.png`) e na tira `frames/maxixe2_actions` (o maxixe que voa de volta quando estoura).
+- **Como foi feito:** uma folha de referência de cada sapato (`game-prototype/art-gen/shoes/refs/`) foi enviada em todas as edições, para o par sair igual em todos os temas. As folhas antigas e os PNG de antes estão guardados em `game-prototype/art-gen/shoes/orig/` e `art-gen/theme-chars/sheets-pre-shoes/` (fora do git).
+- **Diferenças que dá para ver:** com a sola, o Jiló fica uns 10 px mais alto no aro. Na ficha, o maxixe ficou um pouco menor para caber as pantufas.
+- **Ainda não feito:** as tiras `maxixe2_walk_front` e `maxixe2_walk_side`, que a Panela não usa.

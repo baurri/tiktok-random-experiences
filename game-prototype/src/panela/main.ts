@@ -2,7 +2,7 @@ import { Application, Container } from 'pixi.js';
 import { Audio } from './audio.ts';
 import { ClipMaker, type Recording } from './clip.ts';
 import { Kids } from './kids.ts';
-import { baseUrl, cardImage, challengeUrl, download, shareNative, shareText, shortDate, stopAt, subtitle, whatsappUrl, type ShareCtx } from './share.ts';
+import { baseUrl, callLine, cardImage, challengeUrl, download, shareNative, shareText, shortDate, stopAt, subtitle, whatsappUrl, type ShareCtx } from './share.ts';
 import { Bot } from './sim/bot.ts';
 import { dailySeed, dayNumber, type DailyEntry, type DailyTable } from './sim/daily.ts';
 import { Pot, type PotEvent } from './sim/pot.ts';
@@ -646,7 +646,7 @@ class Game {
       if (this.hintT > 0) {
         this.hintT -= dt;
         // a few words, next to the thing they are about (fixed strings only: innerHTML is safe)
-        text = { maxixe: `<img src="${MAXIXE_IMG}" alt="Maxixe Botina">Fusão ao lado estoura!`, gold: 'Dourada: pontos ×2!',
+        text = { maxixe: `<img src="${MAXIXE_IMG}" alt="Maxixe Pantufa">Fusão ao lado estoura!`, gold: 'Dourada: pontos ×2!',
           line: p.lid ? 'Fusões empurram a tampa!' : 'Não passe da linha!' }[this.pendingHint] ?? '';
       }
     }
@@ -824,7 +824,7 @@ class Game {
         <div><i>☝</i>Arraste e solte</div>
         <div>${HOURGLASS_SVG}Acabou a areia, a peça cai</div>
         <div>${LID_SVG}A tampa desce. Fusões empurram!</div>
-        <div><img src="${MAXIXE_IMG}" alt="Maxixe Botina">Não junta. Fusão ao lado estoura!</div>
+        <div><img src="${MAXIXE_IMG}" alt="Maxixe Pantufa">Não junta. Fusão ao lado estoura!</div>
         <div><img class="gold" src="${pieceSrc(0)}" alt="Peça dourada">Dourada: pontos ×2</div>
         <div><i>#</i>Panela do Dia: 1 tentativa</div>
       </div>
@@ -1126,7 +1126,7 @@ class Game {
       tier: r.tier,
       label: subtitle(r, this.shareCtx(run).practice),
       link,
-      cta: this.shareCtx(run).practice ? 'Bora jogar?' : 'Consegue me superar?',
+      cta: callLine(r, this.shareCtx(run)),
     };
     let result: { blob: Blob; mime: string; ext: string } | null = null;
     await modal(`
